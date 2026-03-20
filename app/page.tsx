@@ -4,20 +4,47 @@ import { useState } from "react"
 import { Sidebar } from "@/components/sidebar"
 import { Topbar } from "@/components/topbar"
 import { DashboardContent } from "@/components/dashboard-content"
+import { TimesheetsViewEdit } from "@/components/timesheets/view-edit"
+import { TimesheetsApprovals } from "@/components/timesheets/approvals"
+import { ActivityScreenshots } from "@/components/activity/screenshots"
+import { ActivityApps } from "@/components/activity/apps"
+import { ActivityURLs } from "@/components/activity/urls"
 
 export default function Home() {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
+  const [activeItem, setActiveItem] = useState("dashboard")
+
+  const renderContent = () => {
+    switch (activeItem) {
+      case "dashboard":
+        return <DashboardContent />
+      case "timesheets-view":
+        return <TimesheetsViewEdit />
+      case "timesheets-approvals":
+        return <TimesheetsApprovals />
+      case "activity-screenshots":
+        return <ActivityScreenshots />
+      case "activity-apps":
+        return <ActivityApps />
+      case "activity-urls":
+        return <ActivityURLs />
+      default:
+        return <DashboardContent />
+    }
+  }
 
   return (
     <div className="flex h-screen bg-[#F8FAFC] overflow-hidden">
       <Sidebar
         isCollapsed={isSidebarCollapsed}
         onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+        activeItem={activeItem}
+        onNavigate={setActiveItem}
       />
       <div className="flex-1 flex flex-col overflow-hidden">
         <Topbar />
         <main className="flex-1 overflow-y-auto">
-          <DashboardContent />
+          {renderContent()}
         </main>
       </div>
     </div>

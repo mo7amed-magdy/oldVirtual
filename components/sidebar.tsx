@@ -24,61 +24,139 @@ import { cn } from "@/lib/utils"
 interface NavItem {
   label: string
   icon: LucideIcon
-  subItems: string[] | null
+  subItems: { label: string; id: string }[] | null
   isFavorite: boolean
+  id: string
 }
 
 const navItems: NavItem[] = [
-  { label: "Favorites", icon: Star, subItems: null, isFavorite: true },
-  { label: "Dashboard", icon: LayoutDashboard, subItems: null, isFavorite: false },
-  { label: "Timesheets", icon: Clock, subItems: ["View & edit", "Approvals"], isFavorite: false },
-  { label: "Activity", icon: Zap, subItems: ["Screenshots", "Apps", "URLs"], isFavorite: false },
+  { label: "Favorites", icon: Star, subItems: null, isFavorite: true, id: "favorites" },
+  { label: "Dashboard", icon: LayoutDashboard, subItems: null, isFavorite: false, id: "dashboard" },
+  {
+    label: "Timesheets",
+    icon: Clock,
+    subItems: [
+      { label: "View & edit", id: "timesheets-view" },
+      { label: "Approvals", id: "timesheets-approvals" },
+    ],
+    isFavorite: false,
+    id: "timesheets",
+  },
+  {
+    label: "Activity",
+    icon: Zap,
+    subItems: [
+      { label: "Screenshots", id: "activity-screenshots" },
+      { label: "Apps", id: "activity-apps" },
+      { label: "URLs", id: "activity-urls" },
+    ],
+    isFavorite: false,
+    id: "activity",
+  },
   {
     label: "Insights",
     icon: TrendingUp,
-    subItems: ["Highlights", "Performance", "Timeline", "Unusual activity", "Smart notifications", "Output"],
+    subItems: [
+      { label: "Highlights", id: "insights-highlights" },
+      { label: "Performance", id: "insights-performance" },
+      { label: "Timeline", id: "insights-timeline" },
+      { label: "Unusual activity", id: "insights-unusual" },
+      { label: "Smart notifications", id: "insights-notifications" },
+      { label: "Output", id: "insights-output" },
+    ],
     isFavorite: false,
+    id: "insights",
   },
-  { label: "Project Management", icon: Folder, subItems: ["Projects", "Tasks", "Clients"], isFavorite: false },
-  { label: "Calendar", icon: Calendar, subItems: ["Schedules", "Time off requests"], isFavorite: false },
+  {
+    label: "Project Management",
+    icon: Folder,
+    subItems: [
+      { label: "Projects", id: "pm-projects" },
+      { label: "Tasks", id: "pm-tasks" },
+      { label: "Clients", id: "pm-clients" },
+    ],
+    isFavorite: false,
+    id: "project-management",
+  },
+  {
+    label: "Calendar",
+    icon: Calendar,
+    subItems: [
+      { label: "Schedules", id: "calendar-schedules" },
+      { label: "Time off requests", id: "calendar-timeoff" },
+    ],
+    isFavorite: false,
+    id: "calendar",
+  },
   {
     label: "Reports",
     icon: BarChart3,
     subItems: [
-      "Time & activity",
-      "Time & activity (Legacy)",
-      "Daily totals (Weekly)",
-      "Amounts owed",
-      "Payments",
-      "All reports",
-      "Customized reports",
+      { label: "Time & activity", id: "reports-time" },
+      { label: "Time & activity (Legacy)", id: "reports-time-legacy" },
+      { label: "Daily totals (Weekly)", id: "reports-daily" },
+      { label: "Amounts owed", id: "reports-amounts" },
+      { label: "Payments", id: "reports-payments" },
+      { label: "All reports", id: "reports-all" },
+      { label: "Customized reports", id: "reports-custom" },
     ],
     isFavorite: false,
+    id: "reports",
   },
-  { label: "People", icon: Users, subItems: ["Members", "Teams"], isFavorite: false },
+  {
+    label: "People",
+    icon: Users,
+    subItems: [
+      { label: "Members", id: "people-members" },
+      { label: "Teams", id: "people-teams" },
+    ],
+    isFavorite: false,
+    id: "people",
+  },
   {
     label: "Financials",
     icon: DollarSign,
-    subItems: ["Overview", "Manage payroll", "Create payments", "Payment records", "Invoices", "Expenses"],
+    subItems: [
+      { label: "Overview", id: "financials-overview" },
+      { label: "Manage payroll", id: "financials-payroll" },
+      { label: "Create payments", id: "financials-create" },
+      { label: "Payment records", id: "financials-records" },
+      { label: "Invoices", id: "financials-invoices" },
+      { label: "Expenses", id: "financials-expenses" },
+    ],
     isFavorite: false,
+    id: "financials",
   },
-  { label: "Silent App", icon: Ghost, subItems: ["How it works"], isFavorite: false },
+  {
+    label: "Silent App",
+    icon: Ghost,
+    subItems: [{ label: "How it works", id: "silent-how" }],
+    isFavorite: false,
+    id: "silent",
+  },
   {
     label: "Settings",
     icon: Settings,
-    subItems: ["All settings", "Activity & tracking", "Integrations", "Billing"],
+    subItems: [
+      { label: "All settings", id: "settings-all" },
+      { label: "Activity & tracking", id: "settings-activity" },
+      { label: "Integrations", id: "settings-integrations" },
+      { label: "Billing", id: "settings-billing" },
+    ],
     isFavorite: false,
+    id: "settings",
   },
 ]
 
 interface SidebarProps {
   isCollapsed: boolean
   onToggleCollapse: () => void
+  activeItem: string
+  onNavigate: (id: string) => void
 }
 
-export function Sidebar({ isCollapsed, onToggleCollapse }: SidebarProps) {
-  const [activeItem, setActiveItem] = useState<string>("Dashboard")
-  const [expandedItems, setExpandedItems] = useState<string[]>([])
+export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate }: SidebarProps) {
+  const [expandedItems, setExpandedItems] = useState<string[]>(["timesheets", "activity"])
 
   const toggleExpand = (label: string) => {
     setExpandedItems((prev) => (prev.includes(label) ? prev.filter((item) => item !== label) : [...prev, label]))
@@ -88,12 +166,20 @@ export function Sidebar({ isCollapsed, onToggleCollapse }: SidebarProps) {
     if (item.subItems) {
       toggleExpand(item.label)
     } else {
-      setActiveItem(item.label)
+      onNavigate(item.id)
     }
   }
 
-  const handleSubItemClick = (parentLabel: string, subItem: string) => {
-    setActiveItem(`${parentLabel}-${subItem}`)
+  const handleSubItemClick = (subItemId: string) => {
+    onNavigate(subItemId)
+  }
+
+  const isItemActive = (item: NavItem) => {
+    if (activeItem === item.id) return true
+    if (item.subItems) {
+      return item.subItems.some((sub) => sub.id === activeItem)
+    }
+    return false
   }
 
   return (
@@ -136,7 +222,7 @@ export function Sidebar({ isCollapsed, onToggleCollapse }: SidebarProps) {
         <ul className="space-y-1 px-2">
           {navItems.map((item) => {
             const Icon = item.icon
-            const isActive = activeItem === item.label || activeItem.startsWith(`${item.label}-`)
+            const isActive = isItemActive(item)
             const isExpanded = expandedItems.includes(item.label)
             const hasSubItems = item.subItems && item.subItems.length > 0
 
@@ -194,11 +280,11 @@ export function Sidebar({ isCollapsed, onToggleCollapse }: SidebarProps) {
                       className="overflow-hidden"
                     >
                       {item.subItems?.map((subItem) => {
-                        const isSubActive = activeItem === `${item.label}-${subItem}`
+                        const isSubActive = activeItem === subItem.id
                         return (
-                          <li key={subItem}>
+                          <li key={subItem.id}>
                             <button
-                              onClick={() => handleSubItemClick(item.label, subItem)}
+                              onClick={() => handleSubItemClick(subItem.id)}
                               className={cn(
                                 "w-full text-left pl-11 pr-3 py-2 text-sm transition-colors rounded-md",
                                 isSubActive
@@ -206,7 +292,7 @@ export function Sidebar({ isCollapsed, onToggleCollapse }: SidebarProps) {
                                   : "text-slate-400 hover:text-slate-200 hover:bg-slate-700/20"
                               )}
                             >
-                              {subItem}
+                              {subItem.label}
                             </button>
                           </li>
                         )
