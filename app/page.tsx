@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { Sidebar } from "@/components/sidebar"
 import { Topbar } from "@/components/topbar"
-import { DashboardContent } from "@/components/dashboard-content"
+import { DashboardContainer } from "@/components/dashboard/dashboard-container"
 import { TimesheetsViewEdit } from "@/components/timesheets/view-edit"
 import { TimesheetsApprovals } from "@/components/timesheets/approvals"
 import { ActivityScreenshots } from "@/components/activity/screenshots"
@@ -17,7 +17,7 @@ export default function Home() {
   const renderContent = () => {
     switch (activeItem) {
       case "dashboard":
-        return <DashboardContent />
+        return <DashboardContainer />
       case "timesheets-view":
         return <TimesheetsViewEdit />
       case "timesheets-approvals":
@@ -29,7 +29,7 @@ export default function Home() {
       case "activity-urls":
         return <ActivityURLs />
       default:
-        return <DashboardContent />
+        return <DashboardContainer />
     }
   }
 
