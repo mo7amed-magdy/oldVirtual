@@ -1,8 +1,24 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useMemo } from "react"
 import { motion } from "framer-motion"
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core"
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  rectSortingStrategy,
+} from "@dnd-kit/sortable"
 import { WidgetDropdown, type WidgetConfig } from "./widget-dropdown"
+import { SortableWidget } from "./sortable-widget"
 import {
   MembersWorkedWidget,
   ProjectsWorkedWidget,
@@ -45,19 +61,26 @@ const initialWidgets: WidgetConfig[] = [
   { category: "Large", id: "screenshots", label: "Screenshots", selected: false, isLarge: true },
 ]
 
-const container = {
-  hidden: { opacity: 0 },
-  show: {
-    opacity: 1,
-    transition: {
-      staggerChildren: 0.08,
-    },
-  },
-}
-
 export function DashboardContainer() {
   const [activeView, setActiveView] = useState<"me" | "all">("me")
   const [widgets, setWidgets] = useState<WidgetConfig[]>(initialWidgets)
+  const [smallWidgetOrder, setSmallWidgetOrder] = useState<string[]>(
+    initialWidgets.filter((w) => !w.isLarge).map((w) => w.id)
+  )
+  const [largeWidgetOrder, setLargeWidgetOrder] = useState<string[]>(
+    initialWidgets.filter((w) => w.isLarge).map((w) => w.id)
+  )
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: {
+        distance: 8,
+      },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  )
 
   const handleToggleWidget = (id: string) => {
     setWidgets((prev) =>
@@ -65,31 +88,60 @@ export function DashboardContainer() {
     )
   }
 
-  const selectedSmallWidgets = widgets.filter((w) => w.selected && !w.isLarge)
-  const selectedLargeWidgets = widgets.filter((w) => w.selected && w.isLarge)
+  const handleDragEndSmall = (event: DragEndEvent) => {
+    const { active, over } = event
+    if (over && active.id !== over.id) {
+      setSmallWidgetOrder((items) => {
+        const oldIndex = items.indexOf(active.id as string)
+        const newIndex = items.indexOf(over.id as string)
+        return arrayMove(items, oldIndex, newIndex)
+      })
+    }
+  }
+
+  const handleDragEndLarge = (event: DragEndEvent) => {
+    const { active, over } = event
+    if (over && active.id !== over.id) {
+      setLargeWidgetOrder((items) => {
+        const oldIndex = items.indexOf(active.id as string)
+        const newIndex = items.indexOf(over.id as string)
+        return arrayMove(items, oldIndex, newIndex)
+      })
+    }
+  }
+
+  const selectedSmallWidgets = useMemo(() => {
+    const selectedIds = widgets.filter((w) => w.selected && !w.isLarge).map((w) => w.id)
+    return smallWidgetOrder.filter((id) => selectedIds.includes(id))
+  }, [widgets, smallWidgetOrder])
+
+  const selectedLargeWidgets = useMemo(() => {
+    const selectedIds = widgets.filter((w) => w.selected && w.isLarge).map((w) => w.id)
+    return largeWidgetOrder.filter((id) => selectedIds.includes(id))
+  }, [widgets, largeWidgetOrder])
 
   const renderSmallWidget = (id: string, view: "me" | "all") => {
     switch (id) {
       case "members":
-        return <MembersWorkedWidget key={id} view={view} />
+        return <MembersWorkedWidget view={view} />
       case "projects":
-        return <ProjectsWorkedWidget key={id} view={view} />
+        return <ProjectsWorkedWidget view={view} />
       case "spent_week":
-        return <SpentWeekWidget key={id} view={view} />
+        return <SpentWeekWidget view={view} />
       case "spent_today":
-        return <SpentTodayWidget key={id} view={view} />
+        return <SpentTodayWidget view={view} />
       case "activity_today":
-        return <ActivityTodayWidget key={id} view={view} />
+        return <ActivityTodayWidget view={view} />
       case "worked_week":
-        return <WorkedWeekWidget key={id} view={view} />
+        return <WorkedWeekWidget view={view} />
       case "earned_week":
-        return <EarnedWeekWidget key={id} view={view} />
+        return <EarnedWeekWidget view={view} />
       case "earned_today":
-        return <EarnedTodayWidget key={id} view={view} />
+        return <EarnedTodayWidget view={view} />
       case "manual_time":
-        return <ManualTimeWidget key={id} />
+        return <ManualTimeWidget />
       case "activity_week":
-        return <ActivityWeekWidget key={id} view={view} />
+        return <ActivityWeekWidget view={view} />
       default:
         return null
     }
@@ -98,19 +150,19 @@ export function DashboardContainer() {
   const renderLargeWidget = (id: string, view: "me" | "all") => {
     switch (id) {
       case "apps_urls":
-        return <AppsUrlsWidget key={id} view={view} />
+        return <AppsUrlsWidget view={view} />
       case "budgets":
-        return <BudgetsWidget key={id} />
+        return <BudgetsWidget />
       case "todos":
-        return <TodosWidget key={id} view={view} />
+        return <TodosWidget view={view} />
       case "online":
-        return <WhosOnlineWidget key={id} view={view} />
+        return <WhosOnlineWidget view={view} />
       case "weekly_activity":
-        return <WeeklyActivityWidget key={id} />
+        return <WeeklyActivityWidget />
       case "recent_projects":
-        return <RecentProjectsWidget key={id} />
+        return <RecentProjectsWidget />
       case "screenshots":
-        return <ScreenshotsWidget key={id} />
+        return <ScreenshotsWidget />
       default:
         return null
     }
@@ -175,30 +227,63 @@ export function DashboardContainer() {
         </div>
       </div>
 
-      {/* Small Widgets Grid */}
-      {selectedSmallWidgets.length > 0 && (
-        <motion.div
-          variants={container}
-          initial="hidden"
-          animate="show"
-          key={`small-${activeView}`}
-          className="grid grid-cols-1 md:grid-cols-3 gap-4"
+      {/* Drag instruction hint */}
+      {(selectedSmallWidgets.length > 0 || selectedLargeWidgets.length > 0) && (
+        <motion.p
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          className="text-xs text-slate-400 flex items-center gap-1.5"
         >
-          {selectedSmallWidgets.map((widget) => renderSmallWidget(widget.id, activeView))}
-        </motion.div>
+          <span className="inline-block w-4 h-4 rounded bg-slate-100 flex items-center justify-center">
+            <svg className="w-3 h-3 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+              <line x1="8" y1="6" x2="21" y2="6" />
+              <line x1="8" y1="12" x2="21" y2="12" />
+              <line x1="8" y1="18" x2="21" y2="18" />
+              <line x1="3" y1="6" x2="3.01" y2="6" />
+              <line x1="3" y1="12" x2="3.01" y2="12" />
+              <line x1="3" y1="18" x2="3.01" y2="18" />
+            </svg>
+          </span>
+          Hover over widgets and drag the handle to reorder
+        </motion.p>
       )}
 
-      {/* Large Widgets Grid */}
-      {selectedLargeWidgets.length > 0 && (
-        <motion.div
-          variants={container}
-          initial="hidden"
-          animate="show"
-          key={`large-${activeView}`}
-          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4"
+      {/* Small Widgets Grid with DnD */}
+      {selectedSmallWidgets.length > 0 && (
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={handleDragEndSmall}
         >
-          {selectedLargeWidgets.map((widget) => renderLargeWidget(widget.id, activeView))}
-        </motion.div>
+          <SortableContext items={selectedSmallWidgets} strategy={rectSortingStrategy}>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {selectedSmallWidgets.map((id) => (
+                <SortableWidget key={id} id={id}>
+                  {renderSmallWidget(id, activeView)}
+                </SortableWidget>
+              ))}
+            </div>
+          </SortableContext>
+        </DndContext>
+      )}
+
+      {/* Large Widgets Grid with DnD */}
+      {selectedLargeWidgets.length > 0 && (
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={handleDragEndLarge}
+        >
+          <SortableContext items={selectedLargeWidgets} strategy={rectSortingStrategy}>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              {selectedLargeWidgets.map((id) => (
+                <SortableWidget key={id} id={id} isLarge>
+                  {renderLargeWidget(id, activeView)}
+                </SortableWidget>
+              ))}
+            </div>
+          </SortableContext>
+        </DndContext>
       )}
 
       {/* Empty State */}
