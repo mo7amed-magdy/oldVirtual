@@ -8,6 +8,7 @@ import { TimesheetsViewEdit } from "@/components/timesheets/view-edit"
 import { TimesheetsApprovals } from "@/components/timesheets/approvals"
 import { ActivityScreenshots } from "@/components/activity/screenshots"
 import { Projects } from "@/components/Projects/project-management"
+import { Tasks } from "@/components/Projects/task-management"
 import { ActivityApps } from "@/components/activity/apps"
 import { ActivityURLs } from "@/components/activity/urls"
 
@@ -29,8 +30,10 @@ export default function Home() {
         return <ActivityApps />
       case "activity-urls":
         return <ActivityURLs />
-        case "pm-projects":
+      case "pm-projects":
         return <Projects />
+      case "pm-tasks":
+        return <Tasks />
       default:
         return <DashboardContainer />
     }
