@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useMemo } from "react"
+import { useState, useMemo, useCallback } from "react"
 import { motion } from "framer-motion"
 import {
   DndContext,
@@ -18,7 +18,7 @@ import {
   rectSortingStrategy,
 } from "@dnd-kit/sortable"
 import { WidgetDropdown, type WidgetConfig } from "./widget-dropdown"
-import { SortableWidget } from "./sortable-widget"
+import { DraggableWrapper } from "./draggable-wrapper"
 import {
   MembersWorkedWidget,
   ProjectsWorkedWidget,
@@ -39,31 +39,35 @@ import {
   ScreenshotsWidget,
 } from "./widgets"
 
-const initialWidgets: WidgetConfig[] = [
+interface WidgetState extends WidgetConfig {
+  isFavorite: boolean
+}
+
+const initialWidgets: WidgetState[] = [
   // Small widgets
-  { category: "Small", id: "members", label: "Members worked", selected: false, isLarge: false },
-  { category: "Small", id: "projects", label: "Projects worked", selected: false, isLarge: false },
-  { category: "Small", id: "spent_week", label: "Spent this week", selected: true, isLarge: false },
-  { category: "Small", id: "spent_today", label: "Spent today", selected: true, isLarge: false },
-  { category: "Small", id: "activity_today", label: "Today's activity", selected: false, isLarge: false },
-  { category: "Small", id: "worked_week", label: "Worked this week", selected: true, isLarge: false },
-  { category: "Small", id: "earned_week", label: "Earned this week", selected: false, isLarge: false },
-  { category: "Small", id: "earned_today", label: "Earned today", selected: false, isLarge: false },
-  { category: "Small", id: "manual_time", label: "Manual time added", selected: false, isLarge: false },
-  { category: "Small", id: "activity_week", label: "Activity this week", selected: false, isLarge: false },
+  { category: "Small", id: "members", label: "Members worked", selected: false, isLarge: false, isFavorite: false },
+  { category: "Small", id: "projects", label: "Projects worked", selected: false, isLarge: false, isFavorite: false },
+  { category: "Small", id: "spent_week", label: "Spent this week", selected: true, isLarge: false, isFavorite: false },
+  { category: "Small", id: "spent_today", label: "Spent today", selected: true, isLarge: false, isFavorite: false },
+  { category: "Small", id: "activity_today", label: "Today's activity", selected: true, isLarge: false, isFavorite: false },
+  { category: "Small", id: "worked_week", label: "Worked this week", selected: true, isLarge: false, isFavorite: true },
+  { category: "Small", id: "earned_week", label: "Earned this week", selected: false, isLarge: false, isFavorite: false },
+  { category: "Small", id: "earned_today", label: "Earned today", selected: false, isLarge: false, isFavorite: false },
+  { category: "Small", id: "manual_time", label: "Manual time added", selected: false, isLarge: false, isFavorite: false },
+  { category: "Small", id: "activity_week", label: "Activity this week", selected: false, isLarge: false, isFavorite: false },
   // Large widgets
-  { category: "Large", id: "apps_urls", label: "Apps & URLs", selected: false, isLarge: true },
-  { category: "Large", id: "budgets", label: "Client Budgets", selected: false, isLarge: true },
-  { category: "Large", id: "todos", label: "To-dos", selected: true, isLarge: true },
-  { category: "Large", id: "online", label: "Who's online", selected: true, isLarge: true },
-  { category: "Large", id: "weekly_activity", label: "Weekly Activity", selected: false, isLarge: true },
-  { category: "Large", id: "recent_projects", label: "Recent Projects", selected: false, isLarge: true },
-  { category: "Large", id: "screenshots", label: "Screenshots", selected: false, isLarge: true },
+  { category: "Large", id: "apps_urls", label: "Apps & URLs", selected: false, isLarge: true, isFavorite: false },
+  { category: "Large", id: "budgets", label: "Client Budgets", selected: false, isLarge: true, isFavorite: false },
+  { category: "Large", id: "todos", label: "To-dos", selected: true, isLarge: true, isFavorite: false },
+  { category: "Large", id: "online", label: "Who's online", selected: true, isLarge: true, isFavorite: false },
+  { category: "Large", id: "weekly_activity", label: "Weekly Activity", selected: false, isLarge: true, isFavorite: false },
+  { category: "Large", id: "recent_projects", label: "Recent Projects", selected: false, isLarge: true, isFavorite: false },
+  { category: "Large", id: "screenshots", label: "Screenshots", selected: true, isLarge: true, isFavorite: true },
 ]
 
 export function DashboardContainer() {
   const [activeView, setActiveView] = useState<"me" | "all">("me")
-  const [widgets, setWidgets] = useState<WidgetConfig[]>(initialWidgets)
+  const [widgets, setWidgets] = useState<WidgetState[]>(initialWidgets)
   const [smallWidgetOrder, setSmallWidgetOrder] = useState<string[]>(
     initialWidgets.filter((w) => !w.isLarge).map((w) => w.id)
   )
@@ -82,11 +86,28 @@ export function DashboardContainer() {
     })
   )
 
-  const handleToggleWidget = (id: string) => {
+  const handleToggleWidget = useCallback((id: string) => {
     setWidgets((prev) =>
       prev.map((w) => (w.id === id ? { ...w, selected: !w.selected } : w))
     )
-  }
+  }, [])
+
+  const handleRemoveWidget = useCallback((id: string) => {
+    setWidgets((prev) =>
+      prev.map((w) => (w.id === id ? { ...w, selected: false } : w))
+    )
+  }, [])
+
+  const handleToggleFavorite = useCallback((id: string) => {
+    setWidgets((prev) =>
+      prev.map((w) => (w.id === id ? { ...w, isFavorite: !w.isFavorite } : w))
+    )
+  }, [])
+
+  const handleRefreshWidget = useCallback((id: string) => {
+    // Simulate refresh - in real app, this would refetch data
+    console.log(`Refreshing widget: ${id}`)
+  }, [])
 
   const handleDragEndSmall = (event: DragEndEvent) => {
     const { active, over } = event
@@ -119,6 +140,10 @@ export function DashboardContainer() {
     const selectedIds = widgets.filter((w) => w.selected && w.isLarge).map((w) => w.id)
     return largeWidgetOrder.filter((id) => selectedIds.includes(id))
   }, [widgets, largeWidgetOrder])
+
+  const getWidgetFavoriteStatus = (id: string) => {
+    return widgets.find((w) => w.id === id)?.isFavorite ?? false
+  }
 
   const renderSmallWidget = (id: string, view: "me" | "all") => {
     switch (id) {
@@ -227,25 +252,37 @@ export function DashboardContainer() {
         </div>
       </div>
 
-      {/* Drag instruction hint */}
+      {/* Drag & Context Menu Instructions */}
       {(selectedSmallWidgets.length > 0 || selectedLargeWidgets.length > 0) && (
-        <motion.p
+        <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          className="text-xs text-slate-400 flex items-center gap-1.5"
+          className="flex items-center gap-4 text-xs text-slate-400"
         >
-          <span className="inline-block w-4 h-4 rounded bg-slate-100 flex items-center justify-center">
-            <svg className="w-3 h-3 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-              <line x1="8" y1="6" x2="21" y2="6" />
-              <line x1="8" y1="12" x2="21" y2="12" />
-              <line x1="8" y1="18" x2="21" y2="18" />
-              <line x1="3" y1="6" x2="3.01" y2="6" />
-              <line x1="3" y1="12" x2="3.01" y2="12" />
-              <line x1="3" y1="18" x2="3.01" y2="18" />
-            </svg>
+          <span className="flex items-center gap-1.5">
+            <span className="inline-flex items-center justify-center w-4 h-4 rounded bg-slate-100">
+              <svg className="w-3 h-3 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                <line x1="8" y1="6" x2="21" y2="6" />
+                <line x1="8" y1="12" x2="21" y2="12" />
+                <line x1="8" y1="18" x2="21" y2="18" />
+                <line x1="3" y1="6" x2="3.01" y2="6" />
+                <line x1="3" y1="12" x2="3.01" y2="12" />
+                <line x1="3" y1="18" x2="3.01" y2="18" />
+              </svg>
+            </span>
+            Drag widgets from header area to reorder
           </span>
-          Hover over widgets and drag the handle to reorder
-        </motion.p>
+          <span className="flex items-center gap-1.5">
+            <span className="inline-flex items-center justify-center w-4 h-4 rounded bg-slate-100">
+              <svg className="w-3 h-3 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                <circle cx="12" cy="12" r="1" />
+                <circle cx="12" cy="5" r="1" />
+                <circle cx="12" cy="19" r="1" />
+              </svg>
+            </span>
+            Right-click for options
+          </span>
+        </motion.div>
       )}
 
       {/* Small Widgets Grid with DnD */}
@@ -258,9 +295,16 @@ export function DashboardContainer() {
           <SortableContext items={selectedSmallWidgets} strategy={rectSortingStrategy}>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {selectedSmallWidgets.map((id) => (
-                <SortableWidget key={id} id={id}>
+                <DraggableWrapper
+                  key={id}
+                  id={id}
+                  isFavorite={getWidgetFavoriteStatus(id)}
+                  onRemove={handleRemoveWidget}
+                  onToggleFavorite={handleToggleFavorite}
+                  onRefresh={handleRefreshWidget}
+                >
                   {renderSmallWidget(id, activeView)}
-                </SortableWidget>
+                </DraggableWrapper>
               ))}
             </div>
           </SortableContext>
@@ -277,9 +321,17 @@ export function DashboardContainer() {
           <SortableContext items={selectedLargeWidgets} strategy={rectSortingStrategy}>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               {selectedLargeWidgets.map((id) => (
-                <SortableWidget key={id} id={id} isLarge>
+                <DraggableWrapper
+                  key={id}
+                  id={id}
+                  isLarge
+                  isFavorite={getWidgetFavoriteStatus(id)}
+                  onRemove={handleRemoveWidget}
+                  onToggleFavorite={handleToggleFavorite}
+                  onRefresh={handleRefreshWidget}
+                >
                   {renderLargeWidget(id, activeView)}
-                </SortableWidget>
+                </DraggableWrapper>
               ))}
             </div>
           </SortableContext>
