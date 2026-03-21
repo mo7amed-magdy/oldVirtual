@@ -92,23 +92,6 @@ export function DashboardContainer() {
     )
   }, [])
 
-  const handleRemoveWidget = useCallback((id: string) => {
-    setWidgets((prev) =>
-      prev.map((w) => (w.id === id ? { ...w, selected: false } : w))
-    )
-  }, [])
-
-  const handleToggleFavorite = useCallback((id: string) => {
-    setWidgets((prev) =>
-      prev.map((w) => (w.id === id ? { ...w, isFavorite: !w.isFavorite } : w))
-    )
-  }, [])
-
-  const handleRefreshWidget = useCallback((id: string) => {
-    // Simulate refresh - in real app, this would refetch data
-    console.log(`Refreshing widget: ${id}`)
-  }, [])
-
   const handleDragEndSmall = (event: DragEndEvent) => {
     const { active, over } = event
     if (over && active.id !== over.id) {
@@ -252,39 +235,6 @@ export function DashboardContainer() {
         </div>
       </div>
 
-      {/* Drag & Context Menu Instructions */}
-      {(selectedSmallWidgets.length > 0 || selectedLargeWidgets.length > 0) && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className="flex items-center gap-4 text-xs text-slate-400"
-        >
-          <span className="flex items-center gap-1.5">
-            <span className="inline-flex items-center justify-center w-4 h-4 rounded bg-slate-100">
-              <svg className="w-3 h-3 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                <line x1="8" y1="6" x2="21" y2="6" />
-                <line x1="8" y1="12" x2="21" y2="12" />
-                <line x1="8" y1="18" x2="21" y2="18" />
-                <line x1="3" y1="6" x2="3.01" y2="6" />
-                <line x1="3" y1="12" x2="3.01" y2="12" />
-                <line x1="3" y1="18" x2="3.01" y2="18" />
-              </svg>
-            </span>
-            Drag widgets from header area to reorder
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="inline-flex items-center justify-center w-4 h-4 rounded bg-slate-100">
-              <svg className="w-3 h-3 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                <circle cx="12" cy="12" r="1" />
-                <circle cx="12" cy="5" r="1" />
-                <circle cx="12" cy="19" r="1" />
-              </svg>
-            </span>
-            Right-click for options
-          </span>
-        </motion.div>
-      )}
-
       {/* Small Widgets Grid with DnD */}
       {selectedSmallWidgets.length > 0 && (
         <DndContext
@@ -299,9 +249,6 @@ export function DashboardContainer() {
                   key={id}
                   id={id}
                   isFavorite={getWidgetFavoriteStatus(id)}
-                  onRemove={handleRemoveWidget}
-                  onToggleFavorite={handleToggleFavorite}
-                  onRefresh={handleRefreshWidget}
                 >
                   {renderSmallWidget(id, activeView)}
                 </DraggableWrapper>
@@ -326,9 +273,6 @@ export function DashboardContainer() {
                   id={id}
                   isLarge
                   isFavorite={getWidgetFavoriteStatus(id)}
-                  onRemove={handleRemoveWidget}
-                  onToggleFavorite={handleToggleFavorite}
-                  onRefresh={handleRefreshWidget}
                 >
                   {renderLargeWidget(id, activeView)}
                 </DraggableWrapper>
