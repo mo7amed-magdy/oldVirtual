@@ -17,6 +17,10 @@ import {
   Clock,
   User,
   Trash2,
+  BarChart2,
+  Focus,
+  AlertTriangle,
+  Target,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -29,6 +33,14 @@ interface Screenshot {
   time: string
   activityLevel: number
   activeApp: string
+}
+
+interface InsightSection {
+  id: string
+  icon: React.ReactNode
+  title: string
+  points: string[]
+  description?: string
 }
 
 const screenshots: Screenshot[] = [
@@ -114,6 +126,34 @@ const screenshots: Screenshot[] = [
   },
 ]
 
+const insightSections: InsightSection[] = [
+  {
+    id: "work-time",
+    icon: <BarChart2 className="w-4 h-4" />,
+    title: "WORK TIME CLASSIFICATION",
+    points: ["Core work", "Non-core work", "Unproductive"],
+  },
+  {
+    id: "focus-time",
+    icon: <Focus className="w-4 h-4" />,
+    title: "FOCUS TIME",
+    description: "Learn about distractions keeping your team from completing tasks",
+    points: [],
+  },
+  {
+    id: "unusual-activity",
+    icon: <AlertTriangle className="w-4 h-4" />,
+    title: "UNUSUAL ACTIVITY INSTANCES",
+    points: ["Suspicious app / URL", "Unusually high activity", "Low single input activity"],
+  },
+  {
+    id: "activity-benchmarks",
+    icon: <Target className="w-4 h-4" />,
+    title: "ACTIVITY BENCHMARKS",
+    points: ["Worked time", "Avg. activity"],
+  },
+]
+
 const getActivityColor = (level: number) => {
   if (level >= 80) return "bg-emerald-500"
   if (level >= 60) return "bg-amber-500"
@@ -126,13 +166,40 @@ const getActivityTextColor = (level: number) => {
   return "text-red-600"
 }
 
+function InsightCard({ section }: { section: InsightSection }) {
+  return (
+    <div className="flex-1 min-w-0 bg-white rounded-xl border border-slate-100 shadow-sm p-5 flex flex-col gap-3">
+      <div className="flex items-center gap-2 text-slate-400">
+        {section.icon}
+        <span className="text-[10px] font-semibold tracking-widest uppercase text-slate-400">
+          {section.title}
+        </span>
+      </div>
+
+      {section.description ? (
+        <p className="text-sm text-slate-500 leading-relaxed">{section.description}</p>
+      ) : null}
+
+      {section.points.length > 0 && (
+        <div className="flex flex-col gap-2 mt-auto">
+          {section.points.map((point) => (
+            <div key={point} className="flex items-center gap-2">
+              <div className="w-1.5 h-1.5 rounded-full bg-slate-300 shrink-0" />
+              <span className="text-sm text-slate-500">{point}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function ActivityScreenshots() {
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid")
   const [selectedScreenshot, setSelectedScreenshot] = useState<Screenshot | null>(null)
   const [selectedMember, setSelectedMember] = useState("all")
 
   const members = ["all", ...new Set(screenshots.map((s) => s.member))]
-
   const filteredScreenshots =
     selectedMember === "all" ? screenshots : screenshots.filter((s) => s.member === selectedMember)
 
@@ -156,6 +223,26 @@ export function ActivityScreenshots() {
         </div>
       </motion.div>
 
+      {/* Insight Sections */}
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.05 }}
+        className="flex gap-4 overflow-x-auto pb-1"
+      >
+        {insightSections.map((section, i) => (
+          <motion.div
+            key={section.id}
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.05 + i * 0.07 }}
+            className="flex-1 min-w-[200px]"
+          >
+            <InsightCard section={section} />
+          </motion.div>
+        ))}
+      </motion.div>
+
       {/* Filters Bar */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
@@ -164,7 +251,6 @@ export function ActivityScreenshots() {
         className="bg-white rounded-xl border border-slate-100 shadow-sm p-4"
       >
         <div className="flex flex-col lg:flex-row gap-4">
-          {/* Date Navigation */}
           <div className="flex items-center gap-2">
             <button className="p-2 hover:bg-slate-100 rounded-lg transition-colors">
               <ChevronLeft className="w-5 h-5 text-slate-600" />
@@ -178,7 +264,6 @@ export function ActivityScreenshots() {
             </button>
           </div>
 
-          {/* Search */}
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input
@@ -188,7 +273,6 @@ export function ActivityScreenshots() {
             />
           </div>
 
-          {/* Member Filter */}
           <select
             value={selectedMember}
             onChange={(e) => setSelectedMember(e.target.value)}
@@ -202,7 +286,6 @@ export function ActivityScreenshots() {
             ))}
           </select>
 
-          {/* View Toggle */}
           <div className="flex items-center bg-slate-100 rounded-lg p-1">
             <button
               onClick={() => setViewMode("grid")}
@@ -244,16 +327,13 @@ export function ActivityScreenshots() {
               className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden group cursor-pointer"
               onClick={() => setSelectedScreenshot(screenshot)}
             >
-              {/* Screenshot Placeholder */}
               <div className="relative aspect-video bg-gradient-to-br from-slate-100 to-slate-200">
                 <div className="absolute inset-0 flex items-center justify-center">
                   <Monitor className="w-12 h-12 text-slate-300" />
                 </div>
-                {/* Overlay on hover */}
                 <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                   <Maximize2 className="w-8 h-8 text-white" />
                 </div>
-                {/* Activity Badge */}
                 <div className="absolute top-2 right-2">
                   <span
                     className={cn(
@@ -266,7 +346,6 @@ export function ActivityScreenshots() {
                 </div>
               </div>
 
-              {/* Info */}
               <div className="p-4">
                 <div className="flex items-center gap-3 mb-2">
                   <div className="w-8 h-8 rounded-full bg-gradient-to-br from-slate-200 to-slate-300 flex items-center justify-center text-xs font-semibold text-slate-600">
@@ -295,24 +374,12 @@ export function ActivityScreenshots() {
           <table className="w-full">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-100">
-                <th className="text-left text-xs font-medium text-slate-500 uppercase tracking-wider px-5 py-3">
-                  Member
-                </th>
-                <th className="text-left text-xs font-medium text-slate-500 uppercase tracking-wider px-5 py-3">
-                  Time
-                </th>
-                <th className="text-left text-xs font-medium text-slate-500 uppercase tracking-wider px-5 py-3">
-                  Project
-                </th>
-                <th className="text-left text-xs font-medium text-slate-500 uppercase tracking-wider px-5 py-3">
-                  App
-                </th>
-                <th className="text-left text-xs font-medium text-slate-500 uppercase tracking-wider px-5 py-3">
-                  Activity
-                </th>
-                <th className="text-right text-xs font-medium text-slate-500 uppercase tracking-wider px-5 py-3">
-                  Actions
-                </th>
+                <th className="text-left text-xs font-medium text-slate-500 uppercase tracking-wider px-5 py-3">Member</th>
+                <th className="text-left text-xs font-medium text-slate-500 uppercase tracking-wider px-5 py-3">Time</th>
+                <th className="text-left text-xs font-medium text-slate-500 uppercase tracking-wider px-5 py-3">Project</th>
+                <th className="text-left text-xs font-medium text-slate-500 uppercase tracking-wider px-5 py-3">App</th>
+                <th className="text-left text-xs font-medium text-slate-500 uppercase tracking-wider px-5 py-3">Activity</th>
+                <th className="text-right text-xs font-medium text-slate-500 uppercase tracking-wider px-5 py-3">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -330,15 +397,9 @@ export function ActivityScreenshots() {
                       <span className="text-sm font-medium text-slate-700">{screenshot.member}</span>
                     </div>
                   </td>
-                  <td className="px-5 py-4">
-                    <span className="text-sm text-slate-600">{screenshot.time}</span>
-                  </td>
-                  <td className="px-5 py-4">
-                    <span className="text-sm text-slate-600">{screenshot.project}</span>
-                  </td>
-                  <td className="px-5 py-4">
-                    <span className="text-sm text-slate-600">{screenshot.activeApp}</span>
-                  </td>
+                  <td className="px-5 py-4"><span className="text-sm text-slate-600">{screenshot.time}</span></td>
+                  <td className="px-5 py-4"><span className="text-sm text-slate-600">{screenshot.project}</span></td>
+                  <td className="px-5 py-4"><span className="text-sm text-slate-600">{screenshot.activeApp}</span></td>
                   <td className="px-5 py-4">
                     <div className="flex items-center gap-2">
                       <div className="w-16 h-2 bg-slate-100 rounded-full overflow-hidden">
@@ -355,10 +416,7 @@ export function ActivityScreenshots() {
                   <td className="px-5 py-4">
                     <div className="flex items-center justify-end gap-1">
                       <button
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          setSelectedScreenshot(screenshot)
-                        }}
+                        onClick={(e) => { e.stopPropagation(); setSelectedScreenshot(screenshot) }}
                         className="p-2 hover:bg-slate-100 rounded-lg transition-colors"
                       >
                         <Maximize2 className="w-4 h-4 text-slate-500" />
@@ -395,7 +453,6 @@ export function ActivityScreenshots() {
               className="bg-white rounded-xl max-w-4xl w-full overflow-hidden"
               onClick={(e) => e.stopPropagation()}
             >
-              {/* Header */}
               <div className="flex items-center justify-between p-4 border-b border-slate-100">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-full bg-gradient-to-br from-slate-200 to-slate-300 flex items-center justify-center font-semibold text-slate-600">
@@ -416,19 +473,15 @@ export function ActivityScreenshots() {
                 </button>
               </div>
 
-              {/* Screenshot */}
               <div className="aspect-video bg-gradient-to-br from-slate-100 to-slate-200 flex items-center justify-center">
                 <Monitor className="w-24 h-24 text-slate-300" />
               </div>
 
-              {/* Footer */}
               <div className="p-4 bg-slate-50 flex items-center justify-between">
                 <div className="flex items-center gap-6">
                   <div className="flex items-center gap-2">
                     <Clock className="w-4 h-4 text-slate-500" />
-                    <span className="text-sm text-slate-600">
-                      Activity: {selectedScreenshot.activityLevel}%
-                    </span>
+                    <span className="text-sm text-slate-600">Activity: {selectedScreenshot.activityLevel}%</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <Monitor className="w-4 h-4 text-slate-500" />
