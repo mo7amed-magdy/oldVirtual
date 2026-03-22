@@ -131,13 +131,6 @@ const defaultNavItems: NavItem[] = [
     id: "financials",
   },
   {
-    label: "Silent App",
-    icon: Ghost,
-    subItems: [{ label: "How it works", id: "silent-how" }],
-    isFavorite: false,
-    id: "silent",
-  },
-  {
     label: "Settings",
     icon: Settings,
     subItems: [
