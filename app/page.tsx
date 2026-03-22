@@ -48,7 +48,7 @@ export default function Home() {
       case "people-teams": 
         return <TeamsPage />
       case "financials-create": 
-        return <createpayments />
+        return <CreatePaymentsPage />
       default:
         return <DashboardContainer />
     }
