@@ -97,7 +97,6 @@ const defaultNavItems: NavItem[] = [
     icon: BarChart3,
     subItems: [
       { label: "Time & activity", id: "reports-time" },
-      { label: "Time & activity (Legacy)", id: "reports-time-legacy" },
       { label: "Daily totals (Weekly)", id: "reports-daily" },
       { label: "Amounts owed", id: "reports-amounts" },
       { label: "Payments", id: "reports-payments" },
