@@ -14,7 +14,7 @@ import { TimeAndActivityReport } from "@/components/reports/TimeAndActivity"
 import { MembersPage } from "@/components/people/members"
 import { TeamsPage } from "@/components/people/teams"
 import { CreatePaymentsPage } from "@/components/financial/createpayments"
-import { PaymentRecordsPage } from "@/components/financial/paymentrecords"
+import { PaymentRecordsPage } from "@/components/financial/paymentsrecords"
 import { ActivityApps } from "@/components/activity/apps"
 import { ActivityURLs } from "@/components/activity/urls"
 
