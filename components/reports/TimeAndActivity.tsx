@@ -1,51 +1,33 @@
 "use client"
 
-import { useState, useMemo, useRef } from "react"
+import { useState, useMemo } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import {
   ChevronLeft, ChevronDown, ChevronRight, Calendar,
-  Download, Play, Clock, Filter, Save, BarChart2,
+  Download, Play, Clock, Filter, Save,
   Check, X, TrendingUp, CreditCard, ChevronUp,
-  Table2, LayoutGrid, Settings2,
+  Table2, Plus,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// ─── Types ─────────────────────────────────────────────────────────────────────
 
 type Metric = "total_hours" | "activity" | "total_spent"
 type GroupBy = "date_per_day" | "date_per_week" | "member" | "project" | "client" | "team"
 
 interface DayRow {
-  date: string
-  dateLabel: string
-  memberCount: number
-  projectCount: number
-  client: string
-  team: string
-  todo: string
-  regularHours: string
-  totalHours: string
-  activityPct: number
-  idlePct: string
-  idleHr: string
-  totalSpent: string
-  trackedHours: number
-  manualHours: number
+  date: string; dateLabel: string; memberCount: number; projectCount: number
+  client: string; team: string; todo: string; regularHours: string
+  totalHours: string; activityPct: number; idlePct: string; idleHr: string
+  totalSpent: string; trackedHours: number; manualHours: number
 }
 
 interface MemberSubRow {
-  name: string
-  avatar: string
-  regularHours: string
-  totalHours: string
-  activityPct: number
-  idlePct: string
-  idleHr: string
-  totalSpent: string
-  trackedHours: number
+  name: string; avatar: string; regularHours: string; totalHours: string
+  activityPct: number; idlePct: string; idleHr: string; totalSpent: string; trackedHours: number
 }
 
-// ─── Mock data ─────────────────────────────────────────────────────────────────
+// ─── Data ──────────────────────────────────────────────────────────────────────
 
 const DAYS: DayRow[] = [
   { date: "2026-03-16", dateLabel: "Mon, Mar 16, 2026", memberCount: 6, projectCount: 6, client: "-", team: "-", todo: "-", regularHours: "23:53:11", totalHours: "23:53:11", activityPct: 39, idlePct: "-", idleHr: "0:00:00", totalSpent: "$0.00", trackedHours: 23.88, manualHours: 0 },
@@ -84,136 +66,357 @@ const MEMBER_ROWS: Record<string, MemberSubRow[]> = {
   ],
 }
 
-// All columns definition with group structure for the column picker
-const COLUMN_GROUPS = [
-  { group: null, items: [{ key: "member", label: "Member", enabled: true }] },
-  {
-    group: "Info", expandable: true,
-    items: [
-      { group: "Identity", items: [
-        { key: "employee_id", label: "Employee ID", enabled: false },
-        { key: "birthday", label: "Birthday", enabled: false },
-        { key: "ip_address", label: "IP address", enabled: false },
-      ]},
-      { group: "Work contact", items: [
-        { key: "work_address", label: "Work address", enabled: false },
-        { key: "work_email", label: "Work email", enabled: false },
-        { key: "work_phone", label: "Work phone", enabled: false },
-      ]},
-      { group: "Personal contact", items: [
-        { key: "personal_address", label: "Personal address", enabled: false },
-        { key: "personal_email", label: "Personal email", enabled: false },
-        { key: "personal_phone", label: "Personal phone", enabled: false },
-      ]},
-    ],
-  },
-  {
-    group: "Employment", expandable: true,
-    items: [
-      { key: "client", label: "Client", enabled: true },
-      { key: "project", label: "Project", enabled: false },
-      { key: "todo", label: "To-do", enabled: true },
-      { key: "team", label: "Team", enabled: true },
-      { group: "Job details", items: [
-        { key: "job_title", label: "Job title", enabled: false },
-        { key: "job_type", label: "Job type", enabled: false },
-        { key: "department", label: "Department", enabled: false },
-      ]},
-      { group: "Hiring details", items: [
-        { key: "employment_type", label: "Employment type", enabled: false },
-        { key: "in_office_remote", label: "In-office/Remote", enabled: false },
-        { key: "employed_through", label: "Employed through", enabled: false },
-        { key: "vendor_name", label: "Name of Vendor/EOR/Subsidiary", enabled: false },
-      ]},
-      { group: "Accounting", items: [
-        { key: "tax_id", label: "Tax ID number", enabled: false },
-        { key: "tax_type", label: "Tax type", enabled: false },
-        { key: "account_code", label: "Account code", enabled: false },
-        { key: "currency", label: "Currency", enabled: false },
-      ]},
-      { group: "Timeline", items: [
-        { key: "start_date", label: "Start date", enabled: false },
-        { key: "end_date", label: "End date", enabled: false },
-        { key: "termination_reason", label: "Termination reason", enabled: false },
-        { key: "employment_comment", label: "Employment comment", enabled: false },
-      ]},
-    ],
-  },
-  { group: null, items: [
-    { key: "regular_hours", label: "Regular hours", enabled: false },
-    { key: "break_time", label: "Break time", enabled: false },
-    { key: "activity_pct", label: "Activity %", enabled: true },
-    { key: "manual_hours", label: "Manual hours", enabled: false },
-    { key: "total_hours", label: "Total hours", enabled: true },
-    { key: "idle_pct", label: "Idle (%)", enabled: true },
-    { key: "idle_hr", label: "Idle (hr)", enabled: true },
-  ]},
-  {
-    group: "Spent", expandable: true,
-    items: [
-      { key: "select_all_spent", label: "Select all", enabled: false, special: "select_all" },
-      { group: "Spent details", items: [
-        { key: "total_spent", label: "Total spent", enabled: true },
-        { key: "regular_spent", label: "Regular spent", enabled: true },
-        { key: "pay_rate", label: "Pay rate", enabled: false },
-      ]},
-      { key: "billed_amount", label: "Billed amount", enabled: false },
-      { key: "billable_time", label: "Billable time", enabled: false },
-      { key: "non_billable_time", label: "Non-billable time", enabled: false },
-      { key: "notes", label: "Notes", enabled: false },
-    ],
-  },
+const AVATAR_COLORS: Record<string, string> = {
+  SJ: "#6366f1", MC: "#22c55e", ED: "#f59e0b",
+  AT: "#ec4899", LW: "#14b8a6", JL: "#8b5cf6",
+}
+
+const GROUP_BY_OPTIONS = [
+  { value: "date_per_day", label: "Date per day" },
+  { value: "date_per_week", label: "Date per week" },
+  { value: "member", label: "Member" },
+  { value: "project", label: "Project" },
+  { value: "client", label: "Client" },
+  { value: "team", label: "Team" },
 ]
 
 const METRIC_OPTIONS = [
-  { value: "total_hours" as Metric, label: "Total hours" },
-  { value: "activity" as Metric, label: "Activity %" },
-  { value: "total_spent" as Metric, label: "Total spent" },
+  { value: "total_hours", label: "Total hours" },
+  { value: "activity", label: "Activity %" },
+  { value: "total_spent", label: "Total spent" },
 ]
 
-const GROUP_BY_OPTIONS = [
-  { value: "date_per_day" as GroupBy, label: "Date per day" },
-  { value: "date_per_week" as GroupBy, label: "Date per week" },
-  { value: "member" as GroupBy, label: "Member" },
-  { value: "project" as GroupBy, label: "Project" },
-  { value: "client" as GroupBy, label: "Client" },
-  { value: "team" as GroupBy, label: "Team" },
+const COLUMN_DEFS = [
+  { key: "client", label: "Client", defaultOn: true },
+  { key: "team", label: "Team", defaultOn: true },
+  { key: "todo", label: "To-do", defaultOn: true },
+  { key: "regular_hours", label: "Regular hours", defaultOn: false },
+  { key: "activity_pct", label: "Activity %", defaultOn: true },
+  { key: "idle_pct", label: "Idle (%)", defaultOn: true },
+  { key: "idle_hr", label: "Idle (hr)", defaultOn: true },
 ]
 
-// ─── Small reusable components ─────────────────────────────────────────────────
+// ─── Date picker ──────────────────────────────────────────────────────────────
+
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"]
+const DAY_NAMES = ["Mo","Tu","We","Th","Fr","Sa","Su"]
+
+function getDaysInMonth(year: number, month: number) { return new Date(year, month + 1, 0).getDate() }
+function getFirstDayOfWeek(year: number, month: number) {
+  const d = new Date(year, month, 1).getDay()
+  return d === 0 ? 6 : d - 1 // Mon=0
+}
+function sameDay(a: Date | null, b: Date | null) {
+  if (!a || !b) return false
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
+}
+function isBetween(d: Date, start: Date | null, end: Date | null) {
+  if (!start || !end) return false
+  const t = d.getTime()
+  return t > Math.min(start.getTime(), end.getTime()) && t < Math.max(start.getTime(), end.getTime())
+}
+
+function CalendarGrid({ year, month, onMonthChange, start, end, hovered, onSelect, onHover }: {
+  year: number; month: number
+  onMonthChange: (y: number, m: number) => void
+  start: Date | null; end: Date | null; hovered: Date | null
+  onSelect: (d: Date) => void; onHover: (d: Date | null) => void
+}) {
+  const daysInMonth = getDaysInMonth(year, month)
+  const firstDow = getFirstDayOfWeek(year, month)
+  const prevDays = getDaysInMonth(year, month - 1 < 0 ? 11 : month - 1)
+  const effectiveEnd = end ?? hovered
+
+  const cells: { date: Date; inMonth: boolean }[] = []
+  for (let i = firstDow - 1; i >= 0; i--) {
+    const d = new Date(year, month - 1 < 0 ? year - 1 : year, month === 0 ? 12 - i : prevDays - i)
+    cells.push({ date: new Date(year, month - 1, -(firstDow - 1 - (firstDow - 1 - i))), inMonth: false })
+  }
+  // Simpler: build all 42 cells
+  const allCells: { date: Date; inMonth: boolean }[] = []
+  for (let i = 0; i < firstDow; i++) {
+    const day = prevDays - firstDow + 1 + i
+    allCells.push({ date: new Date(month === 0 ? year - 1 : year, month === 0 ? 11 : month - 1, day), inMonth: false })
+  }
+  for (let i = 1; i <= daysInMonth; i++) {
+    allCells.push({ date: new Date(year, month, i), inMonth: true })
+  }
+  const remaining = 42 - allCells.length
+  for (let i = 1; i <= remaining; i++) {
+    allCells.push({ date: new Date(month === 11 ? year + 1 : year, month === 11 ? 0 : month + 1, i), inMonth: false })
+  }
+
+  return (
+    <div className="min-w-[280px]">
+      <div className="flex items-center justify-between mb-4 px-1">
+        <button onClick={() => onMonthChange(month === 0 ? year - 1 : year, month === 0 ? 11 : month - 1)} className="p-1 hover:bg-slate-100 rounded transition-colors">
+          <ChevronLeft className="w-4 h-4 text-slate-500" />
+        </button>
+        <span className="text-sm font-semibold">
+          <span className="text-blue-500">{MONTHS[month]}</span>{" "}
+          <span className="text-slate-600">{year}</span>
+        </span>
+        <button onClick={() => onMonthChange(month === 11 ? year + 1 : year, month === 11 ? 0 : month + 1)} className="p-1 hover:bg-slate-100 rounded transition-colors">
+          <ChevronRight className="w-4 h-4 text-slate-500" />
+        </button>
+      </div>
+      <div className="grid grid-cols-7 mb-1">
+        {DAY_NAMES.map(n => <div key={n} className="text-center text-xs font-semibold text-slate-600 py-1">{n}</div>)}
+      </div>
+      <div className="grid grid-cols-7">
+        {allCells.map((cell, i) => {
+          const isStart = sameDay(cell.date, start)
+          const isEnd = sameDay(cell.date, effectiveEnd ?? null)
+          const inRange = isBetween(cell.date, start, effectiveEnd)
+          const isToday = sameDay(cell.date, new Date())
+          return (
+            <div
+              key={i}
+              className={cn(
+                "relative h-9 flex items-center justify-center cursor-pointer text-sm transition-colors",
+                !cell.inMonth && "opacity-30",
+                inRange && "bg-blue-100",
+                (isStart || isEnd) && "bg-blue-500",
+                isStart && "rounded-l-full",
+                isEnd && "rounded-r-full",
+                !isStart && !isEnd && inRange && "",
+              )}
+              onClick={() => cell.inMonth && onSelect(cell.date)}
+              onMouseEnter={() => onHover(cell.date)}
+              onMouseLeave={() => onHover(null)}
+            >
+              <span className={cn(
+                "w-8 h-8 flex items-center justify-center rounded-full text-sm",
+                isStart || isEnd ? "text-white font-semibold" : cell.inMonth ? "text-slate-700 hover:bg-blue-100" : "text-slate-400",
+                isToday && !isStart && !isEnd && "font-bold",
+              )}>
+                {cell.date.getDate()}
+              </span>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function DateRangePicker({ label, onClose }: { label: string; onClose: (label: string) => void }) {
+  const [leftYear, setLeftYear] = useState(2026)
+  const [leftMonth, setLeftMonth] = useState(2) // March = 2
+  const [start, setStart] = useState<Date | null>(new Date(2026, 2, 16))
+  const [end, setEnd] = useState<Date | null>(new Date(2026, 2, 22))
+  const [hovered, setHovered] = useState<Date | null>(null)
+  const [selectingEnd, setSelectingEnd] = useState(false)
+
+  const rightYear = leftMonth === 11 ? leftYear + 1 : leftYear
+  const rightMonth = leftMonth === 11 ? 0 : leftMonth + 1
+
+  function handleSelect(d: Date) {
+    if (!start || (start && end)) {
+      setStart(d); setEnd(null); setSelectingEnd(true)
+    } else {
+      if (d < start) { setEnd(start); setStart(d) }
+      else setEnd(d)
+      setSelectingEnd(false)
+    }
+  }
+
+  function handleMonthChange(y: number, m: number) { setLeftYear(y); setLeftMonth(m) }
+
+  function formatRange() {
+    if (!start) return "Select range"
+    const fmt = (d: Date) => d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" })
+    return end ? `${fmt(start)} - ${fmt(end)}` : fmt(start)
+  }
+
+  const PRESETS = ["Today","Yesterday","Last 7 days","Last week","Last 2 weeks","This month","Last month"]
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: -8, scale: 0.97 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: -8, scale: 0.97 }}
+      transition={{ duration: 0.15 }}
+      className="absolute left-0 top-12 z-30 bg-white rounded-2xl border border-slate-100 shadow-2xl flex overflow-hidden"
+      style={{ minWidth: 700 }}
+    >
+      {/* Presets */}
+      <div className="flex flex-col gap-1 p-4 border-r border-slate-100 min-w-[130px]">
+        {PRESETS.map(p => (
+          <button key={p} onClick={() => {}} className="px-3 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg text-left transition-colors whitespace-nowrap">
+            {p}
+          </button>
+        ))}
+      </div>
+      {/* Calendars */}
+      <div className="p-5 space-y-3">
+        <div className="flex gap-8">
+          <CalendarGrid year={leftYear} month={leftMonth} onMonthChange={handleMonthChange} start={start} end={end} hovered={hovered} onSelect={handleSelect} onHover={setHovered} />
+          <CalendarGrid year={rightYear} month={rightMonth} onMonthChange={(y,m) => { setLeftYear(m === 0 ? y - 1 : y); setLeftMonth(m === 0 ? 11 : m - 1) }} start={start} end={end} hovered={hovered} onSelect={handleSelect} onHover={setHovered} />
+        </div>
+        <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+          <button onClick={() => onClose(label)} className="px-4 py-1.5 text-sm text-slate-600 hover:bg-slate-100 rounded-lg transition-colors">Cancel</button>
+          <button onClick={() => onClose(formatRange())} className="px-4 py-1.5 text-sm text-white bg-blue-500 hover:bg-blue-600 rounded-lg transition-colors">Apply</button>
+        </div>
+      </div>
+    </motion.div>
+  )
+}
+
+// ─── Filter Panel ──────────────────────────────────────────────────────────────
+
+interface FilterState {
+  members: string; projects: string; teams: string
+  clients: string; todos: string; trackedTime: string
+  includeArchived: boolean
+}
+
+const TRACKED_TIME_OPTIONS = ["Members with tracked time", "Members without tracked time"]
+
+function FilterDropdown({ label, options }: { label: string; options: string[] }) {
+  const [open, setOpen] = useState(false)
+  const [value, setValue] = useState(label)
+  const [selected, setSelected] = useState<Set<string>>(new Set([options[0]]))
+  const [showOnlySelected, setShowOnlySelected] = useState(false)
+
+  return (
+    <div>
+      <button
+        onClick={() => setOpen(v => !v)}
+        className={cn(
+          "w-full flex items-center justify-between px-4 py-3 bg-white border rounded-xl text-sm text-slate-700 hover:border-blue-400 transition-colors",
+          open ? "border-blue-400 ring-1 ring-blue-400" : "border-slate-200"
+        )}
+      >
+        <span className="text-slate-600">{value}</span>
+        {open ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.1 }}
+            className="mt-1 bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden"
+          >
+            <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-50">
+              <button className="text-sm text-blue-500 font-medium" onClick={() => setSelected(new Set(options))}>Select all</button>
+              <button className="text-sm text-blue-500 font-medium" onClick={() => setSelected(new Set())}>Unselect all</button>
+            </div>
+            {options.map(opt => (
+              <button
+                key={opt}
+                onClick={() => { const s = new Set(selected); s.has(opt) ? s.delete(opt) : s.add(opt); setSelected(s); setValue(s.size === 1 ? [...s][0] : s.size === 0 ? label : `${s.size} selected`) }}
+                className={cn("w-full text-left px-4 py-3 text-sm transition-colors", selected.has(opt) ? "bg-blue-500 text-white font-semibold" : "text-slate-700 hover:bg-slate-50")}
+              >
+                {opt}
+              </button>
+            ))}
+            <div className="px-4 py-3 border-t border-slate-50">
+              <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-2">Show only selected</div>
+              <button
+                onClick={() => setShowOnlySelected(v => !v)}
+                className={cn("relative inline-flex h-5 w-9 rounded-full border-2 border-transparent transition-colors", showOnlySelected ? "bg-blue-500" : "bg-slate-200")}
+              >
+                <span className={cn("inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform", showOnlySelected ? "translate-x-4" : "translate-x-0")} />
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}
+
+function FiltersPanel({ onClose }: { onClose: () => void }) {
+  const [includeArchived, setIncludeArchived] = useState(true)
+
+  return (
+    <motion.div
+      initial={{ x: "100%" }}
+      animate={{ x: 0 }}
+      exit={{ x: "100%" }}
+      transition={{ type: "spring", stiffness: 320, damping: 34 }}
+      className="fixed right-0 top-0 h-full w-[420px] bg-white shadow-2xl z-50 flex flex-col border-l border-slate-100"
+    >
+      {/* Header */}
+      <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100">
+        <h2 className="text-lg font-bold text-slate-800">Filters</h2>
+        <button onClick={onClose} className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors">
+          <X className="w-5 h-5 text-slate-400" />
+        </button>
+      </div>
+
+      {/* Body — scrollable */}
+      <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
+        {[
+          { label: "MEMBERS", options: ["All members", "Sarah Johnson", "Mike Chen", "Emily Davis", "Alex Thompson", "Lisa Wang", "Jordan Lee"] },
+          { label: "PROJECTS", options: ["All projects", "Frontend Architecture", "API Development", "UI/UX Design System", "Mobile App", "Backend Services", "Data Pipeline"] },
+          { label: "TEAMS", options: ["All teams", "Engineering", "Design", "Backend", "Mobile", "DevOps", "Data"] },
+          { label: "CLIENTS", options: ["All clients", "Acme Corporation", "TechStart Inc.", "Global Retail Co."] },
+          { label: "TO-DOS", options: ["All to-dos", "Set up component library", "Design token system", "Responsive grid layout", "Auth middleware", "Rate limiting setup"] },
+        ].map(({ label, options }) => (
+          <div key={label}>
+            <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">{label}</div>
+            <FilterDropdown label={options[0]} options={options} />
+          </div>
+        ))}
+
+        {/* Tracked time */}
+        <div>
+          <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">TRACKED TIME</div>
+          <FilterDropdown label="Members with tracked time" options={TRACKED_TIME_OPTIONS} />
+        </div>
+
+        {/* Custom filters */}
+        <div>
+          <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">CUSTOM FILTERS</div>
+          <button className="flex items-center gap-1.5 text-sm text-blue-500 hover:text-blue-600 font-medium transition-colors">
+            <Plus className="w-4 h-4" />Add custom filter
+          </button>
+        </div>
+
+        {/* Settings */}
+        <div className="pt-2 border-t border-slate-100">
+          <h3 className="text-base font-bold text-slate-800 mb-3">Settings</h3>
+          <label className="flex items-center gap-3 cursor-pointer">
+            <div
+              onClick={() => setIncludeArchived(v => !v)}
+              className={cn("w-4 h-4 rounded border-2 flex items-center justify-center transition-colors cursor-pointer", includeArchived ? "bg-blue-500 border-blue-500" : "border-slate-300")}
+            >
+              {includeArchived && <Check className="w-3 h-3 text-white" />}
+            </div>
+            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Include archived projects</span>
+          </label>
+        </div>
+      </div>
+
+      {/* Footer */}
+      <div className="px-6 py-4 border-t border-slate-100 space-y-3">
+        <button className="w-full py-3 bg-blue-400 text-white rounded-xl text-sm font-semibold hover:bg-blue-500 transition-colors">
+          Apply filters
+        </button>
+        <button onClick={onClose} className="w-full py-2 text-sm text-slate-500 hover:text-slate-700 transition-colors text-center">
+          Clear filters
+        </button>
+      </div>
+    </motion.div>
+  )
+}
+
+// ─── Avatar ────────────────────────────────────────────────────────────────────
 
 function Avatar({ initials }: { initials: string }) {
-  const colors: Record<string, string> = {
-    SJ: "#6366f1", MC: "#22c55e", ED: "#f59e0b",
-    AT: "#ec4899", LW: "#14b8a6", JL: "#8b5cf6",
-  }
   return (
-    <div className="w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-bold text-white shrink-0" style={{ backgroundColor: colors[initials] ?? "#94a3b8" }}>
+    <div className="w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-bold text-white shrink-0"
+      style={{ backgroundColor: AVATAR_COLORS[initials] ?? "#94a3b8" }}>
       {initials}
     </div>
   )
 }
 
-function ActivityBar({ pct }: { pct: number }) {
-  const color = pct >= 70 ? "#22c55e" : pct >= 40 ? "#f59e0b" : "#ef4444"
-  return (
-    <div className="flex items-center gap-2">
-      <div className="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-        <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: color }} />
-      </div>
-      <span className="text-sm text-slate-700">{pct}%</span>
-    </div>
-  )
-}
-
-function ProjectBadge({ count }: { count: number }) {
-  return (
-    <div className="flex items-center gap-1.5">
-      <div className="w-5 h-5 rounded-full bg-blue-100 flex items-center justify-center text-[10px] font-bold text-blue-600">{count}</div>
-      <span className="text-sm text-slate-600">Projects</span>
-    </div>
-  )
-}
+// ─── Tiny reusable select ──────────────────────────────────────────────────────
 
 function SimpleDropdown({ value, onChange, options, width = "w-44" }: {
   value: string; onChange: (v: string) => void
@@ -223,25 +426,16 @@ function SimpleDropdown({ value, onChange, options, width = "w-44" }: {
   const label = options.find(o => o.value === value)?.label ?? value
   return (
     <div className="relative">
-      <button
-        onClick={() => setOpen(v => !v)}
-        className="flex items-center gap-2 px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 hover:bg-slate-50 transition-colors"
-      >
-        <span className="w-0.5 h-5 bg-blue-400 rounded-full mr-1" />
-        {label}
+      <button onClick={() => setOpen(v => !v)} className="flex items-center gap-2 px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 hover:bg-slate-50 transition-colors">
+        <span className="w-0.5 h-5 bg-blue-400 rounded-full" />{label}
         <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
       </button>
       <AnimatePresence>
         {open && (
           <>
             <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: -4 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: -4 }}
-              transition={{ duration: 0.12 }}
-              className={cn("absolute left-0 top-9 z-20 bg-white rounded-xl border border-slate-100 shadow-lg py-1", width)}
-            >
+            <motion.div initial={{ opacity: 0, scale: 0.95, y: -4 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: -4 }} transition={{ duration: 0.12 }}
+              className={cn("absolute left-0 top-9 z-20 bg-white rounded-xl border border-slate-100 shadow-lg py-1", width)}>
               {options.map(opt => (
                 <button key={opt.value} onClick={() => { onChange(opt.value); setOpen(false) }} className="w-full flex items-center justify-between px-3 py-2 text-sm text-slate-600 hover:bg-slate-50">
                   {opt.label}
@@ -256,188 +450,15 @@ function SimpleDropdown({ value, onChange, options, width = "w-44" }: {
   )
 }
 
-// ─── Column picker panel ───────────────────────────────────────────────────────
-
-function flattenColumns(groups: typeof COLUMN_GROUPS): { key: string; label: string; enabled: boolean }[] {
-  const result: { key: string; label: string; enabled: boolean }[] = []
-  function walk(items: any[]) {
-    for (const item of items) {
-      if (item.key && !item.special) result.push({ key: item.key, label: item.label, enabled: item.enabled })
-      if (item.items) walk(item.items)
-    }
-  }
-  for (const g of groups) {
-    if ((g as any).items) walk((g as any).items)
-  }
-  return result
-}
-
-function ColumnPicker({ enabledCols, onToggle, onClose }: {
-  enabledCols: Set<string>
-  onToggle: (key: string) => void
-  onClose: () => void
-}) {
-  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set())
-  const [flyout, setFlyout] = useState<string | null>(null)
-
-  function toggleGroup(g: string) {
-    setExpandedGroups(prev => { const s = new Set(prev); s.has(g) ? s.delete(g) : s.add(g); return s })
-  }
-
-  // Build flat sub-items for a flyout group
-  function getFlyoutItems(groupName: string) {
-    const grp = COLUMN_GROUPS.find(g => g.group === groupName) as any
-    if (!grp) return []
-    return (grp.items ?? []).flatMap((item: any) => item.key ? [item] : (item.items ?? []))
-  }
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, scale: 0.95, y: -4 }}
-      animate={{ opacity: 1, scale: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.95, y: -4 }}
-      transition={{ duration: 0.14 }}
-      className="absolute right-0 top-10 z-30 bg-white rounded-xl border border-slate-100 shadow-xl w-64 max-h-[500px] overflow-y-auto"
-    >
-      {COLUMN_GROUPS.map((grp: any, gi) => {
-        const isExpandable = grp.expandable
-        const isExpanded = expandedGroups.has(grp.group ?? "")
-        const hasFlyout = flyout === grp.group
-
-        if (!grp.group && grp.items) {
-          return (
-            <div key={gi}>
-              {grp.items.map((item: any) => (
-                <button
-                  key={item.key}
-                  onClick={() => onToggle(item.key)}
-                  className="w-full flex items-center justify-between px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
-                >
-                  {item.label}
-                  {enabledCols.has(item.key) && <Check className="w-4 h-4 text-slate-500" />}
-                </button>
-              ))}
-            </div>
-          )
-        }
-
-        if (isExpandable && grp.group) {
-          const flyoutItems = getFlyoutItems(grp.group)
-          return (
-            <div key={gi} className="relative">
-              {grp.group && (
-                <div className="px-4 pt-3 pb-1 text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                  {grp.group}
-                </div>
-              )}
-              <div className="relative">
-                <button
-                  onMouseEnter={() => setFlyout(grp.group)}
-                  onMouseLeave={() => setFlyout(null)}
-                  onClick={() => toggleGroup(grp.group)}
-                  className="w-full flex items-center justify-between px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
-                >
-                  <div className="flex items-center gap-2">
-                    <ChevronLeft className="w-4 h-4 text-slate-400" />
-                    {grp.group}
-                  </div>
-                </button>
-
-                <AnimatePresence>
-                  {flyout === grp.group && flyoutItems.length > 0 && (
-                    <motion.div
-                      initial={{ opacity: 0, x: 4 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, x: 4 }}
-                      onMouseEnter={() => setFlyout(grp.group)}
-                      onMouseLeave={() => setFlyout(null)}
-                      className="absolute left-full top-0 ml-1 z-40 bg-white rounded-xl border border-slate-100 shadow-xl w-56 max-h-80 overflow-y-auto py-1"
-                    >
-                      <div className="flex items-center gap-2 px-4 py-2.5 border-b border-slate-50">
-                        <ChevronLeft className="w-4 h-4 text-slate-500" />
-                        <span className="text-sm font-semibold text-slate-700">{grp.group}</span>
-                      </div>
-                      {flyoutItems.map((item: any) => (
-                        <button
-                          key={item.key}
-                          onClick={() => onToggle(item.key)}
-                          className="w-full flex items-center justify-between px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
-                        >
-                          {item.label}
-                          {enabledCols.has(item.key) && <Check className="w-4 h-4 text-slate-500" />}
-                        </button>
-                      ))}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-
-              {isExpanded && grp.items && grp.items.map((item: any, ii: number) => {
-                if (item.group) {
-                  return (
-                    <div key={ii}>
-                      <div className="px-4 pt-2 pb-1 text-xs font-semibold text-slate-400 uppercase tracking-wider">{item.group}</div>
-                      {item.items?.map((sub: any) => (
-                        <button key={sub.key} onClick={() => onToggle(sub.key)} className="w-full flex items-center justify-between px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-                          {sub.label}
-                          {enabledCols.has(sub.key) && <Check className="w-4 h-4 text-slate-500" />}
-                        </button>
-                      ))}
-                    </div>
-                  )
-                }
-                return (
-                  <button key={item.key ?? ii} onClick={() => item.key && onToggle(item.key)} className="w-full flex items-center justify-between px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-                    {item.label}
-                    {item.key && enabledCols.has(item.key) && <Check className="w-4 h-4 text-slate-500" />}
-                  </button>
-                )
-              })}
-            </div>
-          )
-        }
-
-        // Plain group header + items
-        return (
-          <div key={gi}>
-            {grp.group && (
-              <div className="px-4 pt-3 pb-1 text-xs font-semibold text-slate-400 uppercase tracking-wider border-t border-slate-50 mt-1">{grp.group}</div>
-            )}
-            {(grp.items ?? []).map((item: any) =>
-              item.key ? (
-                <button key={item.key} onClick={() => onToggle(item.key)} className={cn("w-full flex items-center justify-between px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors", item.special && "bg-slate-50/80")}>
-                  {item.label}
-                  {enabledCols.has(item.key) && <Check className="w-4 h-4 text-slate-500" />}
-                </button>
-              ) : item.group ? (
-                <div key={item.group}>
-                  <div className="px-4 pt-2 pb-1 text-xs text-slate-400">{item.group}</div>
-                  {item.items?.map((sub: any) => (
-                    <button key={sub.key} onClick={() => onToggle(sub.key)} className="w-full flex items-center justify-between px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-                      {sub.label}
-                      {enabledCols.has(sub.key) && <Check className="w-4 h-4 text-slate-500" />}
-                    </button>
-                  ))}
-                </div>
-              ) : null
-            )}
-          </div>
-        )
-      })}
-    </motion.div>
-  )
-}
-
 // ─── Chart ─────────────────────────────────────────────────────────────────────
 
-function ReportChart({ metric, data }: { metric: Metric; data: DayRow[] }) {
+function ReportChart({ metric, onMetricChange }: { metric: Metric; onMetricChange: (m: Metric) => void }) {
   const [open, setOpen] = useState(true)
   const [hovered, setHovered] = useState<number | null>(null)
 
-  const maxVal = Math.max(...data.map(d => d.trackedHours)) * 1.15
-  const ySteps = [0, 5, 10, 15, 20, 25, 30, 35].filter(s => s <= Math.ceil(maxVal / 5) * 5)
-
-  function formatYLabel(h: number) { return `${h}:00` }
+  const maxH = 35
+  const ySteps = [0, 5, 10, 15, 20, 25, 30, 35]
+  const CHART_H = 240
 
   return (
     <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
@@ -447,84 +468,63 @@ function ReportChart({ metric, data }: { metric: Metric; data: DayRow[] }) {
           {open ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
         </button>
       </div>
-
       <AnimatePresence>
         {open && (
           <motion.div initial={{ height: 0 }} animate={{ height: "auto" }} exit={{ height: 0 }} className="overflow-hidden">
-            <div className="px-6 pt-4 pb-2">
+            <div className="px-6 pt-5 pb-2">
               <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-2">Metric</div>
-              <SimpleDropdown value={metric} onChange={() => {}} options={METRIC_OPTIONS} width="w-40" />
+              <SimpleDropdown value={metric} onChange={v => onMetricChange(v as Metric)} options={METRIC_OPTIONS} width="w-40" />
             </div>
-
             {/* Legend */}
             <div className="flex justify-end gap-4 px-6 pb-2">
-              <div className="flex items-center gap-1.5">
-                <div className="w-2.5 h-2.5 rounded-full bg-blue-500" />
-                <span className="text-xs text-slate-500">Tracked</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <div className="w-2.5 h-2.5 rounded-full bg-blue-200" />
-                <span className="text-xs text-slate-500">Manual</span>
-              </div>
+              <div className="flex items-center gap-1.5"><div className="w-2.5 h-2.5 rounded-full bg-blue-500" /><span className="text-xs text-slate-500">Tracked</span></div>
+              <div className="flex items-center gap-1.5"><div className="w-2.5 h-2.5 rounded-full bg-blue-200" /><span className="text-xs text-slate-500">Manual</span></div>
             </div>
-
-            {/* Chart area */}
+            {/* Chart body */}
             <div className="px-6 pb-6">
               <div className="flex">
                 {/* Y axis */}
-                <div className="flex flex-col-reverse justify-between pr-3 pb-6" style={{ height: 260 }}>
-                  {ySteps.map(s => (
-                    <span key={s} className="text-[11px] text-slate-400">{formatYLabel(s)}</span>
-                  ))}
+                <div className="flex flex-col-reverse justify-between pr-4" style={{ height: CHART_H + 24 }}>
+                  {ySteps.map(s => <span key={s} className="text-[11px] text-slate-400 leading-none">{s}:00</span>)}
                 </div>
-
-                {/* Bars */}
-                <div className="flex-1 relative" style={{ height: 260 }}>
+                {/* Bars + grid */}
+                <div className="flex-1 relative" style={{ height: CHART_H + 24 }}>
                   {/* Grid lines */}
-                  {ySteps.map((s, i) => (
-                    <div
-                      key={s}
-                      className="absolute left-0 right-0 border-t border-slate-100"
-                      style={{ bottom: `${(s / (Math.ceil(maxVal / 5) * 5)) * 100}%` }}
-                    />
+                  {ySteps.map(s => (
+                    <div key={s} className="absolute left-0 right-0 border-t border-slate-100"
+                      style={{ bottom: 24 + (s / maxH) * CHART_H }} />
                   ))}
-
-                  {/* Bar columns */}
-                  <div className="absolute inset-0 flex items-end justify-around gap-4 px-4 pb-6">
-                    {data.map((d, i) => {
-                      const pct = (d.trackedHours / (Math.ceil(maxVal / 5) * 5)) * 100
-                      const isHovered = hovered === i
+                  {/* Bars */}
+                  <div className="absolute left-0 right-0 bottom-6 flex items-end justify-around gap-3 px-2" style={{ height: CHART_H }}>
+                    {DAYS.map((d, i) => {
+                      const barH = Math.max(4, Math.round((d.trackedHours / maxH) * CHART_H))
+                      const isH = hovered === i
                       return (
-                        <div
-                          key={d.date}
-                          className="flex flex-col items-center gap-2 cursor-pointer group relative"
-                          style={{ flex: 1 }}
-                          onMouseEnter={() => setHovered(i)}
-                          onMouseLeave={() => setHovered(null)}
-                        >
-                          {isHovered && (
-                            <div className="absolute bottom-full mb-2 bg-slate-800 text-white text-xs rounded-lg px-2.5 py-1.5 whitespace-nowrap z-10 shadow-lg">
-                              <div className="font-semibold">{d.dateLabel}</div>
-                              <div className="text-slate-300">Tracked: {d.totalHours}</div>
+                        <div key={d.date} className="flex-1 flex flex-col items-center gap-0 cursor-pointer relative"
+                          onMouseEnter={() => setHovered(i)} onMouseLeave={() => setHovered(null)}>
+                          {isH && (
+                            <div className="absolute bottom-full mb-2 bg-slate-800 text-white text-xs rounded-lg px-2.5 py-2 whitespace-nowrap z-10 shadow-lg pointer-events-none">
+                              <div className="font-semibold mb-0.5">{d.dateLabel}</div>
+                              <div className="text-slate-300">Total: {d.totalHours}</div>
+                              <div className="text-slate-300">Activity: {d.activityPct}%</div>
                             </div>
                           )}
                           <motion.div
-                            initial={{ scaleY: 0 }}
-                            animate={{ scaleY: 1 }}
-                            transition={{ delay: i * 0.08, duration: 0.4, ease: "easeOut" }}
-                            style={{ height: `${pct}%`, transformOrigin: "bottom" }}
-                            className={cn("w-full rounded-t-md transition-opacity", isHovered ? "bg-blue-600" : "bg-blue-500")}
+                            initial={{ height: 0 }}
+                            animate={{ height: barH }}
+                            transition={{ delay: i * 0.08, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+                            className={cn("w-full rounded-t-md transition-colors", isH ? "bg-blue-600" : "bg-blue-500")}
+                            style={{ minHeight: 4 }}
                           />
                         </div>
                       )
                     })}
                   </div>
-
                   {/* X axis labels */}
-                  <div className="absolute bottom-0 left-0 right-0 flex justify-around px-4">
-                    {data.map((d, i) => (
+                  <div className="absolute bottom-0 left-0 right-0 flex justify-around px-2">
+                    {DAYS.map(d => (
                       <div key={d.date} className="flex-1 text-center">
-                        <span className="text-[11px] text-slate-400">{d.dateLabel.split(",")[0] + ", " + d.dateLabel.split(", ")[1]}</span>
+                        <span className="text-[11px] text-slate-400">{d.dateLabel.replace(", 2026", "")}</span>
                       </div>
                     ))}
                   </div>
@@ -538,57 +538,133 @@ function ReportChart({ metric, data }: { metric: Metric; data: DayRow[] }) {
   )
 }
 
-// ─── Main page ─────────────────────────────────────────────────────────────────
+// ─── Column picker ──────────────────────────────────────────────────────────────
+
+const COLUMN_PICKER_SECTIONS = [
+  { group: null, items: [{ key: "member", label: "Member" }] },
+  { group: "Info", expandable: true, subItems: [
+    { sub: "Identity", items: ["Employee ID","Birthday","IP address"] },
+    { sub: "Work contact", items: ["Work address","Work email","Work phone"] },
+    { sub: "Personal contact", items: ["Personal address","Personal email","Personal phone"] },
+  ]},
+  { group: "Employment", expandable: true, subItems: [
+    { sub: null, items: ["Client","Project","To-do","Team"] },
+    { sub: "Job details", items: ["Job title","Job type","Department"] },
+    { sub: "Hiring details", items: ["Employment type","In-office/Remote","Employed through","Name of Vendor/EOR/Subsidiary"] },
+    { sub: "Accounting", items: ["Tax ID number","Tax type","Account code","Currency"] },
+    { sub: "Timeline", items: ["Start date","End date","Termination reason","Employment comment"] },
+  ]},
+  { group: null, items: [
+    { key: "regular_hours", label: "Regular hours" },
+    { key: "break_time", label: "Break time" },
+    { key: "activity_pct", label: "Activity %" },
+    { key: "manual_hours", label: "Manual hours" },
+    { key: "total_hours", label: "Total hours" },
+    { key: "idle_pct", label: "Idle (%)" },
+    { key: "idle_hr", label: "Idle (hr)" },
+  ]},
+  { group: "Spent", expandable: true, subItems: [
+    { sub: null, items: ["Select all"] },
+    { sub: "Spent details", items: ["Total spent","Regular spent","Pay rate"] },
+    { sub: null, items: ["Billed amount","Billable time","Non-billable time","Notes"] },
+  ]},
+]
+
+const KEY_MAP: Record<string, string> = {
+  "Member": "member", "Client": "client", "Project": "project", "To-do": "todo", "Team": "team",
+  "Regular hours": "regular_hours", "Break time": "break_time", "Activity %": "activity_pct",
+  "Manual hours": "manual_hours", "Total hours": "total_hours", "Idle (%)": "idle_pct",
+  "Idle (hr)": "idle_hr", "Total spent": "total_spent", "Regular spent": "regular_spent",
+}
+
+function ColumnPicker({ enabledCols, onToggle }: { enabledCols: Set<string>; onToggle: (k: string) => void }) {
+  const [flyout, setFlyout] = useState<string | null>(null)
+
+  function getKey(label: string) { return KEY_MAP[label] ?? label.toLowerCase().replace(/\s+/g, "_") }
+
+  return (
+    <motion.div initial={{ opacity: 0, scale: 0.95, y: -4 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: -4 }} transition={{ duration: 0.14 }}
+      className="absolute right-0 top-10 z-30 bg-white rounded-xl border border-slate-100 shadow-xl w-60 max-h-[520px] overflow-y-auto py-1">
+      {COLUMN_PICKER_SECTIONS.map((section, si) => (
+        <div key={si}>
+          {section.group && (
+            <div className="relative" onMouseEnter={() => section.expandable && setFlyout(section.group!)} onMouseLeave={() => setFlyout(null)}>
+              <button className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
+                <ChevronLeft className="w-3.5 h-3.5 text-slate-400" />{section.group}
+              </button>
+              <AnimatePresence>
+                {flyout === section.group && section.subItems && (
+                  <motion.div initial={{ opacity: 0, x: 4 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.1 }}
+                    className="absolute right-full top-0 mr-1 z-40 bg-white rounded-xl border border-slate-100 shadow-xl w-64 max-h-80 overflow-y-auto py-1"
+                    onMouseEnter={() => setFlyout(section.group!)} onMouseLeave={() => setFlyout(null)}>
+                    <div className="flex items-center gap-2 px-4 py-2.5 border-b border-slate-50">
+                      <ChevronLeft className="w-4 h-4 text-slate-500" />
+                      <span className="text-sm font-semibold text-slate-700">{section.group}</span>
+                    </div>
+                    {section.subItems.map((sub, subi) => (
+                      <div key={subi}>
+                        {sub.sub && <div className="px-4 pt-2 pb-1 text-xs text-slate-400 font-semibold uppercase tracking-wider">{sub.sub}</div>}
+                        {sub.items.map(item => {
+                          const k = getKey(item)
+                          return (
+                            <button key={item} onClick={() => onToggle(k)}
+                              className="w-full flex items-center justify-between px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
+                              {item}
+                              {enabledCols.has(k) && <Check className="w-4 h-4 text-slate-500" />}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    ))}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          )}
+          {!section.group && (section.items as any[]).map((item: any) => {
+            const k = item.key ?? getKey(item.label ?? item)
+            const lbl = item.label ?? item
+            return (
+              <button key={k} onClick={() => onToggle(k)} className="w-full flex items-center justify-between px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
+                {lbl}
+                {enabledCols.has(k) && <Check className="w-4 h-4 text-slate-500" />}
+              </button>
+            )
+          })}
+        </div>
+      ))}
+    </motion.div>
+  )
+}
+
+// ─── Main export ───────────────────────────────────────────────────────────────
 
 export function TimeAndActivityReport() {
   const [metric, setMetric] = useState<Metric>("total_hours")
   const [groupBy, setGroupBy] = useState<GroupBy>("date_per_day")
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set())
   const [showColumnPicker, setShowColumnPicker] = useState(false)
+  const [showFilters, setShowFilters] = useState(false)
+  const [showDatePicker, setShowDatePicker] = useState(false)
+  const [dateLabel, setDateLabel] = useState("Mon, Mar 16, 2026 - Sun, Mar 22, 2026")
   const [enabledCols, setEnabledCols] = useState<Set<string>>(
-    new Set(flattenColumns(COLUMN_GROUPS).filter(c => c.enabled).map(c => c.key))
+    new Set(["client","team","todo","activity_pct","idle_pct","idle_hr","total_spent"])
   )
 
   const totals = useMemo(() => {
-    const totalSecs = DAYS.reduce((acc, d) => {
-      const [h, m, s] = d.totalHours.split(":").map(Number)
-      return acc + h * 3600 + m * 60 + s
+    const secs = DAYS.reduce((acc, d) => {
+      const [h,m,s] = d.totalHours.split(":").map(Number); return acc + h*3600 + m*60 + s
     }, 0)
-    const h = Math.floor(totalSecs / 3600)
-    const m = Math.floor((totalSecs % 3600) / 60)
-    const s = totalSecs % 60
-    const avgActivity = Math.round(DAYS.reduce((acc, d) => acc + d.activityPct, 0) / DAYS.length)
+    const h = Math.floor(secs/3600), m = Math.floor((secs%3600)/60), s = secs%60
     return {
-      time: `${h.toString().padStart(2, "0")}:${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`,
-      activity: avgActivity,
+      time: `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}`,
+      activity: Math.round(DAYS.reduce((a,d) => a+d.activityPct,0)/DAYS.length),
       spent: "$0.00",
     }
   }, [])
 
-  function toggleRow(date: string) {
-    setExpandedRows(prev => { const s = new Set(prev); s.has(date) ? s.delete(date) : s.add(date); return s })
-  }
-
-  function toggleCol(key: string) {
-    setEnabledCols(prev => { const s = new Set(prev); s.has(key) ? s.delete(key) : s.add(key); return s })
-  }
-
-  // Build visible columns for table header/cells
-  const visibleTableCols = useMemo(() => {
-    const all = [
-      { key: "client", label: "Client" },
-      { key: "project", label: "Project" },
-      { key: "team", label: "Team" },
-      { key: "todo", label: "To-do" },
-      { key: "regular_hours", label: "Regular hours" },
-      { key: "total_hours", label: "Total hours" },
-      { key: "activity_pct", label: "Activity %" },
-      { key: "idle_pct", label: "Idle (%)" },
-      { key: "idle_hr", label: "Idle (hr)" },
-      { key: "total_spent", label: "Total spent" },
-    ]
-    return all.filter(c => enabledCols.has(c.key))
-  }, [enabledCols])
+  function toggleRow(date: string) { setExpandedRows(prev => { const s=new Set(prev); s.has(date)?s.delete(date):s.add(date); return s }) }
+  function toggleCol(key: string) { setEnabledCols(prev => { const s=new Set(prev); s.has(key)?s.delete(key):s.add(key); return s }) }
 
   const STAT_CARDS = [
     { icon: <Clock className="w-5 h-5 text-blue-500" />, label: "Total time", value: totals.time },
@@ -600,44 +676,51 @@ export function TimeAndActivityReport() {
     <div className="min-h-screen bg-slate-50/50">
       <div className="max-w-[1400px] mx-auto p-6 space-y-6">
 
-        {/* Back nav */}
+        {/* Back */}
         <div className="flex items-center gap-1.5 text-blue-500 hover:text-blue-600 cursor-pointer w-fit">
-          <ChevronLeft className="w-4 h-4" />
-          <span className="text-sm font-medium">Reports</span>
+          <ChevronLeft className="w-4 h-4" /><span className="text-sm font-medium">Reports</span>
         </div>
 
-        {/* Page title */}
         <h1 className="text-3xl font-light text-slate-800">Time and activity report</h1>
 
-        {/* Controls row */}
+        {/* Controls */}
         <div className="flex flex-wrap items-center gap-3">
-          {/* Members dropdown */}
           <button className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-            All members
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+            All members<ChevronDown className="w-3.5 h-3.5 text-slate-400" />
           </button>
 
           {/* Date range */}
-          <button className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 hover:bg-slate-50 transition-colors">
-            Mon, Mar 16, 2026 – Sun, Mar 22, 2026
-            <Calendar className="w-4 h-4 text-blue-500 ml-1" />
-          </button>
+          <div className="relative">
+            <button
+              onClick={() => setShowDatePicker(v => !v)}
+              className={cn("flex items-center gap-2 px-4 py-2 bg-white border rounded-lg text-sm text-slate-700 hover:bg-slate-50 transition-colors", showDatePicker ? "border-blue-400 ring-1 ring-blue-400" : "border-slate-200")}
+            >
+              {dateLabel}
+              <Calendar className="w-4 h-4 text-blue-500" />
+            </button>
+            <AnimatePresence>
+              {showDatePicker && (
+                <>
+                  <div className="fixed inset-0 z-20" onClick={() => setShowDatePicker(false)} />
+                  <DateRangePicker label={dateLabel} onClose={(lbl) => { setDateLabel(lbl); setShowDatePicker(false) }} />
+                </>
+              )}
+            </AnimatePresence>
+          </div>
 
-          {/* Timezone */}
           <span className="text-sm font-semibold text-slate-700">MDT</span>
 
           <div className="ml-auto flex items-center gap-2">
-            {/* Icon buttons */}
             {[
               { icon: <Download className="w-4 h-4" />, title: "Export" },
               { icon: <Play className="w-4 h-4" />, title: "Share" },
               { icon: <Clock className="w-4 h-4" />, title: "Schedule" },
-            ].map((btn) => (
+            ].map(btn => (
               <button key={btn.title} title={btn.title} className="w-9 h-9 flex items-center justify-center bg-white border border-slate-200 rounded-lg text-blue-500 hover:bg-blue-50 transition-colors">
                 {btn.icon}
               </button>
             ))}
-            <button className="flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-blue-500 hover:bg-blue-50 transition-colors">
+            <button onClick={() => setShowFilters(true)} className="flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-blue-500 hover:bg-blue-50 transition-colors">
               <Filter className="w-3.5 h-3.5" />Filter
             </button>
             <button className="flex items-center gap-1.5 px-4 py-2 bg-blue-500 text-white rounded-lg text-sm font-medium hover:bg-blue-600 transition-colors">
@@ -646,26 +729,20 @@ export function TimeAndActivityReport() {
           </div>
         </div>
 
-        {/* Data grouped by */}
+        {/* Group by */}
         <div>
           <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-2">Data grouped by</div>
-          <SimpleDropdown value={groupBy} onChange={(v) => setGroupBy(v as GroupBy)} options={GROUP_BY_OPTIONS} width="w-44" />
+          <SimpleDropdown value={groupBy} onChange={v => setGroupBy(v as GroupBy)} options={GROUP_BY_OPTIONS} width="w-44" />
         </div>
 
         <div className="border-t border-slate-200" />
 
         {/* Stat cards */}
         <div className="grid grid-cols-3 gap-4">
-          {STAT_CARDS.map((card) => (
-            <motion.div
-              key={card.label}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="bg-white rounded-xl border border-slate-100 shadow-sm px-5 py-4 flex items-center gap-4"
-            >
-              <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center shrink-0">
-                {card.icon}
-              </div>
+          {STAT_CARDS.map((card, i) => (
+            <motion.div key={card.label} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.06 }}
+              className="bg-white rounded-xl border border-slate-100 shadow-sm px-5 py-4 flex items-center gap-4">
+              <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center shrink-0">{card.icon}</div>
               <div>
                 <div className="text-sm text-slate-500">{card.label}</div>
                 <div className="text-2xl font-bold text-slate-800 mt-0.5">{card.value}</div>
@@ -675,25 +752,20 @@ export function TimeAndActivityReport() {
         </div>
 
         {/* Chart */}
-        <ReportChart metric={metric} data={DAYS} />
+        <ReportChart metric={metric} onMetricChange={setMetric} />
 
-        {/* Data table */}
+        {/* Table */}
         <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
-          {/* Column picker trigger */}
           <div className="flex justify-end px-4 pt-3 pb-0 relative">
             <div className="relative">
-              <button
-                onClick={() => setShowColumnPicker(v => !v)}
-                className="w-8 h-8 flex items-center justify-center bg-white border border-slate-200 rounded-lg text-slate-500 hover:bg-slate-50 transition-colors"
-                title="Choose columns"
-              >
+              <button onClick={() => setShowColumnPicker(v => !v)} className="w-8 h-8 flex items-center justify-center bg-white border border-slate-200 rounded-lg text-slate-500 hover:bg-slate-50 transition-colors" title="Choose columns">
                 <Table2 className="w-4 h-4" />
               </button>
               <AnimatePresence>
                 {showColumnPicker && (
                   <>
                     <div className="fixed inset-0 z-20" onClick={() => setShowColumnPicker(false)} />
-                    <ColumnPicker enabledCols={enabledCols} onToggle={toggleCol} onClose={() => setShowColumnPicker(false)} />
+                    <ColumnPicker enabledCols={enabledCols} onToggle={toggleCol} />
                   </>
                 )}
               </AnimatePresence>
@@ -720,26 +792,25 @@ export function TimeAndActivityReport() {
                 </tr>
               </thead>
               <tbody>
-                {DAYS.map((day, di) => {
+                {DAYS.map((day) => {
                   const isExpanded = expandedRows.has(day.date)
                   const subRows = MEMBER_ROWS[day.date] ?? []
                   return (
                     <>
-                      <tr
-                        key={day.date}
-                        className="border-b border-slate-50 hover:bg-slate-50/60 transition-colors cursor-pointer"
-                        onClick={() => toggleRow(day.date)}
-                      >
+                      <tr key={day.date} className="border-b border-slate-50 hover:bg-slate-50/60 transition-colors cursor-pointer" onClick={() => toggleRow(day.date)}>
                         <td className="px-5 py-3.5">
                           <div className="flex items-center gap-2">
-                            <button className="w-4 h-4 flex items-center justify-center text-slate-400">
-                              {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-                            </button>
+                            {isExpanded ? <ChevronDown className="w-3.5 h-3.5 text-slate-400" /> : <ChevronRight className="w-3.5 h-3.5 text-slate-400" />}
                             <span className="text-sm text-slate-700 whitespace-nowrap">{day.dateLabel} ({day.memberCount})</span>
                           </div>
                         </td>
                         {enabledCols.has("client") && <td className="px-4 py-3.5 text-sm text-slate-500">{day.client}</td>}
-                        <td className="px-4 py-3.5"><ProjectBadge count={day.projectCount} /></td>
+                        <td className="px-4 py-3.5">
+                          <div className="flex items-center gap-1.5">
+                            <div className="w-5 h-5 rounded-full bg-blue-100 flex items-center justify-center text-[10px] font-bold text-blue-600">{day.projectCount}</div>
+                            <span className="text-sm text-slate-600">Projects</span>
+                          </div>
+                        </td>
                         {enabledCols.has("team") && <td className="px-4 py-3.5 text-sm text-slate-500">{day.team}</td>}
                         {enabledCols.has("todo") && <td className="px-4 py-3.5 text-sm text-slate-500">{day.todo}</td>}
                         {enabledCols.has("regular_hours") && <td className="px-4 py-3.5 text-sm text-slate-700">{day.regularHours}</td>}
@@ -749,35 +820,33 @@ export function TimeAndActivityReport() {
                         {enabledCols.has("idle_hr") && <td className="px-4 py-3.5 text-sm text-slate-700">{day.idleHr}</td>}
                         <td className="px-4 py-3.5 text-sm text-slate-700">{day.totalSpent}</td>
                       </tr>
-
                       <AnimatePresence>
                         {isExpanded && subRows.map((member, mi) => (
-                          <motion.tr
-                            key={`${day.date}-${member.name}`}
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0 }}
-                            transition={{ delay: mi * 0.03 }}
-                            className="border-b border-slate-50 bg-slate-50/40 hover:bg-slate-50 transition-colors"
-                          >
+                          <motion.tr key={`${day.date}-${member.name}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ delay: mi * 0.03 }}
+                            className="border-b border-slate-50 bg-slate-50/40 hover:bg-slate-100/50 transition-colors">
                             <td className="px-5 py-3">
                               <div className="flex items-center gap-2.5 pl-6">
                                 <Avatar initials={member.avatar} />
                                 <span className="text-sm text-slate-700">{member.name}</span>
                               </div>
                             </td>
-                            {enabledCols.has("client") && <td className="px-4 py-3 text-sm text-slate-500">-</td>}
-                            <td className="px-4 py-3 text-sm text-slate-500">-</td>
-                            {enabledCols.has("team") && <td className="px-4 py-3 text-sm text-slate-500">-</td>}
-                            {enabledCols.has("todo") && <td className="px-4 py-3 text-sm text-slate-500">-</td>}
+                            {enabledCols.has("client") && <td className="px-4 py-3 text-sm text-slate-400">-</td>}
+                            <td className="px-4 py-3 text-sm text-slate-400">-</td>
+                            {enabledCols.has("team") && <td className="px-4 py-3 text-sm text-slate-400">-</td>}
+                            {enabledCols.has("todo") && <td className="px-4 py-3 text-sm text-slate-400">-</td>}
                             {enabledCols.has("regular_hours") && <td className="px-4 py-3 text-sm text-slate-700">{member.regularHours}</td>}
                             <td className="px-4 py-3 text-sm font-medium text-slate-700">{member.totalHours}</td>
                             {enabledCols.has("activity_pct") && (
                               <td className="px-4 py-3">
-                                <ActivityBar pct={member.activityPct} />
+                                <div className="flex items-center gap-2">
+                                  <div className="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                                    <div className="h-full rounded-full" style={{ width: `${member.activityPct}%`, backgroundColor: member.activityPct >= 70 ? "#22c55e" : member.activityPct >= 40 ? "#f59e0b" : "#ef4444" }} />
+                                  </div>
+                                  <span className="text-sm text-slate-700">{member.activityPct}%</span>
+                                </div>
                               </td>
                             )}
-                            {enabledCols.has("idle_pct") && <td className="px-4 py-3 text-sm text-slate-500">{member.idlePct}</td>}
+                            {enabledCols.has("idle_pct") && <td className="px-4 py-3 text-sm text-slate-400">{member.idlePct}</td>}
                             {enabledCols.has("idle_hr") && <td className="px-4 py-3 text-sm text-slate-700">{member.idleHr}</td>}
                             <td className="px-4 py-3 text-sm text-slate-700">{member.totalSpent}</td>
                           </motion.tr>
@@ -790,26 +859,32 @@ export function TimeAndActivityReport() {
             </table>
           </div>
 
-          {/* Table footer */}
+          {/* Footer */}
           <div className="flex items-center justify-between px-5 py-3 border-t border-slate-50">
             <div className="flex items-center gap-2 text-sm text-slate-500">
               Showing {DAYS.length} rows
               <div className="relative">
                 <select className="appearance-none pl-2 pr-6 py-1 border border-slate-200 rounded-lg text-sm text-slate-600 bg-white focus:outline-none">
-                  <option>50</option>
-                  <option>100</option>
-                  <option>250</option>
+                  <option>50</option><option>100</option><option>250</option>
                 </select>
                 <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-400 pointer-events-none" />
               </div>
               per page
             </div>
-            <div className="flex items-center gap-1">
-              <button className="w-7 h-7 flex items-center justify-center rounded text-sm font-medium bg-blue-500 text-white">1</button>
-            </div>
+            <button className="w-7 h-7 flex items-center justify-center rounded text-sm font-medium bg-blue-500 text-white">1</button>
           </div>
         </div>
       </div>
+
+      {/* Filters slide-over */}
+      <AnimatePresence>
+        {showFilters && (
+          <>
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 0.3 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-black z-40" onClick={() => setShowFilters(false)} />
+            <FiltersPanel onClose={() => setShowFilters(false)} />
+          </>
+        )}
+      </AnimatePresence>
     </div>
   )
 }
