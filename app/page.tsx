@@ -10,6 +10,7 @@ import { ActivityScreenshots } from "@/components/activity/screenshots"
 import { Projects } from "@/components/Projects/project-management"
 import { Tasks } from "@/components/Projects/task-management"
 import { Clients } from "@/components/Projects/client-management"
+import { TimeAndActivityReport } from "@/components/reports/TimeAndActivity"
 import { ActivityApps } from "@/components/activity/apps"
 import { ActivityURLs } from "@/components/activity/urls"
 
@@ -37,6 +38,8 @@ export default function Home() {
         return <Tasks />
       case "pm-clients":
         return <Clients />
+      case "reports-time":
+        return <TimeAndActivityReport />
       default:
         return <DashboardContainer />
     }
