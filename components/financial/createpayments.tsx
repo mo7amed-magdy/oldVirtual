@@ -334,29 +334,40 @@ function PayForHours() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [applied, setApplied] = useState(false)
 
-  const rows = applied ? PAY_ROWS.filter(r => !selectedMember || MEMBERS_LIST.find(m => m.id === selectedMember)?.name === r.name) : []
+  const rows = applied
+    ? PAY_ROWS.filter(r => !selectedMember || MEMBERS_LIST.find(m => m.id === selectedMember)?.name === r.name)
+    : []
   const allSel = rows.length > 0 && rows.every(r => selected.has(r.id))
 
   return (
-    <div className="space-y-6">
-      {/* Filters */}
+    <div className="space-y-5">
+      {/* Filter row — 3 equal columns */}
       <div className="grid grid-cols-3 gap-6 items-start">
-        {/* Date range */}
+        {/* Date */}
         <div>
           <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">DATE RANGE</div>
           <div className="relative">
-            <div onClick={() => setShowDate(v => !v)}
-              className={cn("flex items-center justify-between px-3 py-2.5 border rounded-lg cursor-pointer hover:border-blue-400 transition-colors bg-white",
-                showDate ? "border-blue-400 ring-1 ring-blue-400" : "border-slate-200")}>
-              <span className="text-sm text-slate-700">{dateLabel}</span>
-              <Calendar className="w-5 h-5 text-blue-500 shrink-0 ml-2" />
+            <div
+              onClick={() => setShowDate(v => !v)}
+              className={cn(
+                "flex items-center justify-between px-3 py-2.5 border rounded-lg cursor-pointer hover:border-blue-400 transition-colors bg-white",
+                showDate ? "border-blue-400 ring-1 ring-blue-400" : "border-slate-200"
+              )}
+            >
+              <span className="text-sm text-slate-700 truncate pr-2">{dateLabel}</span>
+              <Calendar className="w-5 h-5 text-blue-500 shrink-0" />
             </div>
             <p className="text-xs text-slate-400 mt-1.5">(GMT-07:00) America/Denver</p>
             <AnimatePresence>
               {showDate && (
                 <>
                   <div className="fixed inset-0 z-20" onClick={() => setShowDate(false)} />
-                  <DateRangePicker label={dateLabel} onApply={l => { setDateLabel(l); setShowDate(false) }} onCancel={() => setShowDate(false)} accentColor="#1da1f2" />
+                  <DateRangePicker
+                    label={dateLabel}
+                    onApply={l => { setDateLabel(l); setShowDate(false) }}
+                    onCancel={() => setShowDate(false)}
+                    accentColor="#1da1f2"
+                  />
                 </>
               )}
             </AnimatePresence>
@@ -367,7 +378,7 @@ function PayForHours() {
         <div>
           <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">PROJECTS</div>
           <ProjectDropdown selected={selectedProject} onSelect={setSelectedProject} />
-          <div className="flex items-center gap-2 mt-2">
+          <div className="flex items-center gap-2 mt-2.5">
             <SmallToggle checked={includeArchived} onChange={() => setIncludeArchived(v => !v)} />
             <span className="text-xs text-slate-500">Include archived projects</span>
           </div>
@@ -377,28 +388,33 @@ function PayForHours() {
         <div>
           <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">MEMBERS</div>
           <MemberDropdown label="All members" members={MEMBERS_LIST} selected={selectedMember} onSelect={setSelectedMember} />
-          <div className="flex items-center gap-2 mt-2">
+          <div className="flex items-center gap-2 mt-2.5">
             <SmallToggle checked={includeNoRate} onChange={() => setIncludeNoRate(v => !v)} />
             <span className="text-xs text-slate-500">Including members with no pay rate</span>
-          </div>
-          {/* Action buttons */}
-          <div className="flex gap-3 mt-4">
-            <button onClick={() => setApplied(true)}
-              className="flex-1 py-2.5 text-sm font-semibold text-white rounded-lg transition-colors"
-              style={{ background: "linear-gradient(90deg, #22b573 0%, #26a69a 100%)" }}>
-              Apply filters
-            </button>
-            <button onClick={() => setApplied(true)}
-              className="flex-1 py-2.5 text-sm font-semibold text-white rounded-lg transition-colors"
-              style={{ background: "linear-gradient(90deg, #29b6f6 0%, #1e88e5 100%)" }}>
-              Create payment
-            </button>
           </div>
         </div>
       </div>
 
+      {/* Action buttons — right-aligned, full width row */}
+      <div className="flex justify-end gap-3 pt-1">
+        <button
+          onClick={() => setApplied(true)}
+          className="px-7 py-2.5 text-sm font-semibold text-white rounded-lg transition-colors"
+          style={{ background: "linear-gradient(90deg, #22b573 0%, #26a69a 100%)" }}
+        >
+          Apply filters
+        </button>
+        <button
+          onClick={() => setApplied(true)}
+          className="px-7 py-2.5 text-sm font-semibold text-white rounded-lg transition-colors"
+          style={{ background: "linear-gradient(90deg, #29b6f6 0%, #1e88e5 100%)" }}
+        >
+          Create payment
+        </button>
+      </div>
+
       {/* Overview row */}
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-4 pt-1">
         <button className="flex items-center gap-2 text-sm font-semibold text-blue-500 hover:text-blue-600 transition-colors">
           <div className="flex flex-col gap-0.5">
             <div className="w-4 h-0.5 bg-blue-500 rounded-full" />
@@ -412,32 +428,56 @@ function PayForHours() {
 
       {/* Table */}
       <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
-        <table className="w-full">
+        <table className="w-full table-fixed">
+          <colgroup>
+            <col className="w-12" />
+            <col className="w-[38%]" />
+            <col className="w-[16%]" />
+            <col className="w-[20%]" />
+            <col className="w-[20%]" />
+          </colgroup>
           <thead>
-            <tr className="border-b border-slate-100">
-              <th className="px-5 py-3 w-10">
-                <input type="checkbox" checked={allSel} onChange={() => allSel ? setSelected(new Set()) : setSelected(new Set(rows.map(r => r.id)))}
-                  className="w-4 h-4 rounded border-slate-300 accent-blue-500 cursor-pointer" />
+            <tr className="border-b border-slate-100 bg-slate-50/50">
+              <th className="px-5 py-3">
+                <input
+                  type="checkbox"
+                  checked={allSel}
+                  onChange={() => allSel ? setSelected(new Set()) : setSelected(new Set(rows.map(r => r.id)))}
+                  className="w-4 h-4 rounded border-slate-300 accent-blue-500 cursor-pointer"
+                />
               </th>
-              {["Team member","Rate","Unpaid hours","Unpaid total"].map(h => (
+              {["Team member", "Rate", "Unpaid hours", "Unpaid total"].map(h => (
                 <th key={h} className="text-left px-4 py-3 text-sm font-semibold text-slate-700">{h}</th>
               ))}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-50">
             {rows.length === 0 ? (
-              <tr><td colSpan={5} className="px-5 py-12 text-center text-sm text-slate-400 font-medium">No paid or unpaid time</td></tr>
+              <tr>
+                <td colSpan={5} className="px-5 py-14 text-center text-sm text-slate-400 font-medium">
+                  No paid or unpaid time
+                </td>
+              </tr>
             ) : rows.map((row, i) => (
-              <motion.tr key={row.id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}
-                className={cn("hover:bg-slate-50/60 transition-colors", selected.has(row.id) && "bg-blue-50/40")}>
+              <motion.tr
+                key={row.id}
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: i * 0.04 }}
+                className={cn("hover:bg-slate-50/60 transition-colors", selected.has(row.id) && "bg-blue-50/40")}
+              >
                 <td className="px-5 py-3.5">
-                  <input type="checkbox" checked={selected.has(row.id)} onChange={() => setSelected(prev => { const s = new Set(prev); s.has(row.id) ? s.delete(row.id) : s.add(row.id); return s })}
-                    className="w-4 h-4 rounded border-slate-300 accent-blue-500 cursor-pointer" />
+                  <input
+                    type="checkbox"
+                    checked={selected.has(row.id)}
+                    onChange={() => setSelected(prev => { const s = new Set(prev); s.has(row.id) ? s.delete(row.id) : s.add(row.id); return s })}
+                    className="w-4 h-4 rounded border-slate-300 accent-blue-500 cursor-pointer"
+                  />
                 </td>
                 <td className="px-4 py-3.5">
                   <div className="flex items-center gap-2.5">
                     <Avatar av={row.avatar} color={row.color} />
-                    <span className="text-sm font-medium text-slate-700">{row.name}</span>
+                    <span className="text-sm font-medium text-slate-700 truncate">{row.name}</span>
                   </div>
                 </td>
                 <td className="px-4 py-3.5 text-sm text-slate-600">{row.rate}</td>
@@ -460,70 +500,100 @@ function ApprovedTimesheets() {
   const [selectedMember, setSelectedMember] = useState<string | null>(null)
   const [applied, setApplied] = useState(false)
 
-  const rows = applied ? APPROVED_ROWS.filter(r => !selectedMember || MEMBERS_LIST.find(m => m.id === selectedMember)?.name === r.name) : []
+  const rows = applied
+    ? APPROVED_ROWS.filter(r => !selectedMember || MEMBERS_LIST.find(m => m.id === selectedMember)?.name === r.name)
+    : []
 
   return (
     <div className="space-y-6">
-      {/* Filters */}
-      <div className="flex items-end gap-6">
-        {/* Date */}
-        <div className="flex-1 max-w-xs">
+      {/* Filter row */}
+      <div className="flex items-end gap-4">
+        {/* Date — fixed wide enough for full date string */}
+        <div className="shrink-0" style={{ width: 320 }}>
           <div className="relative">
-            <div onClick={() => setShowDate(v => !v)}
-              className={cn("flex items-center justify-between px-3 py-2.5 border rounded-lg cursor-pointer hover:border-blue-400 transition-colors bg-white",
-                showDate ? "border-blue-400 ring-1 ring-blue-400" : "border-slate-200")}>
-              <span className="text-sm text-slate-700">{dateLabel}</span>
-              <Calendar className="w-5 h-5 text-blue-500 shrink-0 ml-2" />
+            <div
+              onClick={() => setShowDate(v => !v)}
+              className={cn(
+                "flex items-center justify-between px-3 py-2.5 border rounded-lg cursor-pointer hover:border-blue-400 transition-colors bg-white",
+                showDate ? "border-blue-400 ring-1 ring-blue-400" : "border-slate-200"
+              )}
+            >
+              <span className="text-sm text-slate-700 whitespace-nowrap">{dateLabel}</span>
+              <Calendar className="w-5 h-5 text-blue-500 shrink-0 ml-3" />
             </div>
             <AnimatePresence>
               {showDate && (
                 <>
                   <div className="fixed inset-0 z-20" onClick={() => setShowDate(false)} />
-                  <DateRangePicker label={dateLabel} onApply={l => { setDateLabel(l); setShowDate(false) }} onCancel={() => setShowDate(false)} accentColor="#1da1f2" />
+                  <DateRangePicker
+                    label={dateLabel}
+                    onApply={l => { setDateLabel(l); setShowDate(false) }}
+                    onCancel={() => setShowDate(false)}
+                    accentColor="#1da1f2"
+                  />
                 </>
               )}
             </AnimatePresence>
           </div>
         </div>
-        {/* Members */}
-        <div className="flex-1 max-w-xs">
+
+        {/* Members — fills remaining space */}
+        <div className="flex-1 min-w-0">
           <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">MEMBERS</div>
           <MemberDropdown label="All members" members={MEMBERS_LIST} selected={selectedMember} onSelect={setSelectedMember} />
         </div>
-        <button onClick={() => setApplied(true)}
-          className="px-6 py-2.5 text-sm font-semibold text-white rounded-lg shrink-0"
-          style={{ background: "linear-gradient(90deg, #22b573 0%, #26a69a 100%)" }}>
+
+        {/* Apply button — fixed width */}
+        <button
+          onClick={() => setApplied(true)}
+          className="shrink-0 px-8 py-2.5 text-sm font-semibold text-white rounded-lg"
+          style={{ background: "linear-gradient(90deg, #22b573 0%, #26a69a 100%)" }}
+        >
           Apply
         </button>
       </div>
 
       {/* Table */}
       <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
-        <table className="w-full">
+        <table className="w-full table-fixed">
+          <colgroup>
+            <col className="w-[28%]" />
+            <col className="w-[24%]" />
+            <col className="w-[16%]" />
+            <col className="w-[16%]" />
+            <col className="w-[16%]" />
+          </colgroup>
           <thead>
-            <tr className="border-b border-slate-100">
-              {["Team member","Pay period","Current rate","Unpaid hours","Unpaid total"].map(h => (
+            <tr className="border-b border-slate-100 bg-slate-50/50">
+              {["Team member", "Pay period", "Current rate", "Unpaid hours", "Unpaid total"].map(h => (
                 <th key={h} className="text-left px-5 py-3 text-sm font-semibold text-slate-700">{h}</th>
               ))}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-50">
             {rows.length === 0 ? (
-              <tr><td colSpan={5} className="px-5 py-16 text-center">
-                <div className="flex flex-col items-center gap-3">
-                  <div className="w-12 h-12 rounded-full bg-amber-50 flex items-center justify-center">
-                    <FileText className="w-6 h-6 text-amber-400" />
+              <tr>
+                <td colSpan={5} className="px-5 py-16 text-center">
+                  <div className="flex flex-col items-center gap-3">
+                    <div className="w-12 h-12 rounded-full bg-amber-50 flex items-center justify-center">
+                      <FileText className="w-6 h-6 text-amber-400" />
+                    </div>
+                    <p className="text-sm text-slate-400">Apply filters to see approved timesheets</p>
                   </div>
-                  <p className="text-sm text-slate-400">Apply filters to see approved timesheets</p>
-                </div>
-              </td></tr>
+                </td>
+              </tr>
             ) : rows.map((row, i) => (
-              <motion.tr key={row.id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}
-                className="hover:bg-slate-50/60 transition-colors">
+              <motion.tr
+                key={row.id}
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: i * 0.04 }}
+                className="hover:bg-slate-50/60 transition-colors"
+              >
                 <td className="px-5 py-3.5">
                   <div className="flex items-center gap-2.5">
                     <Avatar av={row.avatar} color={row.color} />
-                    <span className="text-sm font-medium text-slate-700">{row.name}</span>
+                    <span className="text-sm font-medium text-slate-700 truncate">{row.name}</span>
                   </div>
                 </td>
                 <td className="px-5 py-3.5 text-sm text-slate-600">{row.payPeriod}</td>
@@ -557,7 +627,7 @@ function OneTimeAmount() {
   const [memberOpen, setMemberOpen] = useState(false)
 
   return (
-    <div className="max-w-2xl space-y-6">
+    <div className="space-y-5">
       {/* Mode toggle */}
       <div className="inline-flex bg-slate-100 rounded-xl p-1 gap-1">
         {(["Manual", "Import CSV"] as const).map((m, i) => (
@@ -570,7 +640,7 @@ function OneTimeAmount() {
 
       <AnimatePresence mode="wait">
         {mode === "manual" ? (
-          <motion.div key="manual" initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 8 }} transition={{ duration: 0.15 }} className="space-y-5">
+          <motion.div key="manual" initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 8 }} transition={{ duration: 0.15 }} className="space-y-5 max-w-2xl">
             {/* Members */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
@@ -617,17 +687,17 @@ function OneTimeAmount() {
               </div>
             </div>
 
-            {/* Amount */}
+            {/* Amount — full width with USD suffix */}
             <div>
               <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5 block">AMOUNT PER MEMBER*</label>
-              <div className="flex w-56">
+              <div className="flex w-full">
                 <input type="number" value={amount} onChange={e => setAmount(e.target.value)} placeholder="0"
-                  className="flex-1 px-3 py-2.5 border border-r-0 border-slate-200 rounded-l-lg text-sm text-slate-700 focus:outline-none focus:border-blue-400 transition-colors" />
-                <span className="px-4 py-2.5 bg-slate-100 border border-slate-200 rounded-r-lg text-sm text-slate-500 font-medium">USD</span>
+                  className="flex-1 min-w-0 px-3 py-2.5 border border-r-0 border-slate-200 rounded-l-lg text-sm text-slate-700 focus:outline-none focus:border-blue-400 transition-colors" />
+                <span className="px-4 py-2.5 bg-slate-100 border border-slate-200 rounded-r-lg text-sm text-slate-500 font-medium shrink-0">USD</span>
               </div>
             </div>
 
-            {/* Note */}
+            {/* Note — full width */}
             <div>
               <textarea value={note} onChange={e => setNote(e.target.value)} placeholder="Enter a note about the payment" rows={4}
                 className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm text-slate-700 placeholder:text-slate-400 resize-none focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 transition-colors" />
@@ -641,19 +711,19 @@ function OneTimeAmount() {
             </div>
           </motion.div>
         ) : (
-          <motion.div key="csv" initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }} transition={{ duration: 0.15 }} className="space-y-4">
+          <motion.div key="csv" initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }} transition={{ duration: 0.15 }} className="space-y-4 max-w-2xl">
             <p className="text-sm text-slate-600 leading-relaxed">
               To create multiple one time payments, download the template and add each member email and payment amount. Then upload the completed file and click Create payment to proceed to the next step.
             </p>
             <p className="text-sm text-red-500 font-medium">Notes are visible to members.</p>
             <button className="text-sm text-blue-500 hover:underline font-medium">Download the template</button>
 
-            {/* Drop zone */}
+            {/* Drop zone — full width */}
             <div
               onDragOver={e => { e.preventDefault(); setDragging(true) }}
               onDragLeave={() => setDragging(false)}
               onDrop={e => { e.preventDefault(); setDragging(false); const f = e.dataTransfer.files[0]; if (f) setCsvFile(f.name) }}
-              className={cn("border-2 border-dashed rounded-xl p-10 text-center transition-colors cursor-pointer", dragging ? "border-blue-400 bg-blue-50" : "border-slate-200 bg-slate-50/50 hover:border-blue-300")}
+              className={cn("w-full border-2 border-dashed rounded-xl p-10 text-center transition-colors cursor-pointer", dragging ? "border-blue-400 bg-blue-50" : "border-slate-200 bg-slate-50/50 hover:border-blue-300")}
               onClick={() => fileRef.current?.click()}
             >
               <input ref={fileRef} type="file" accept=".csv,.xls,.xlsx" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) setCsvFile(f.name) }} />
