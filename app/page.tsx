@@ -16,6 +16,7 @@ import { TeamsPage } from "@/components/people/teams"
 import { CreatePaymentsPage } from "@/components/financial/createpayments"
 import { PaymentRecordsPage } from "@/components/financial/payementsrecords"
 import { InvoicesPage } from "@/components/financial/invoices"
+import { ExpensesPage } from "@/components/financial/expenses"
 import { ActivityApps } from "@/components/activity/apps"
 import { ActivityURLs } from "@/components/activity/urls"
 
@@ -55,6 +56,8 @@ export default function Home() {
         return <PaymentRecordsPage />
       case "financials-invoices":
         return <InvoicesPage />
+        case "financials-expenses":
+        return <ExpensesPage />
       default:
         return <DashboardContainer />
     }
