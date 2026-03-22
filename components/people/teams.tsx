@@ -239,7 +239,8 @@ function AddTeamModal({ onClose, onSave }: { onClose: () => void; onSave: (team:
         animate={{ scale: 1, y: 0, opacity: 1 }}
         exit={{ scale: 0.96, y: 12, opacity: 0 }}
         transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-        className="bg-white rounded-2xl w-full max-w-[520px] shadow-2xl flex flex-col"
+        className="bg-white rounded-2xl w-full max-w-[520px] shadow-2xl flex flex-col overflow-hidden"
+        style={{ height: 480 }}
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
@@ -251,12 +252,12 @@ function AddTeamModal({ onClose, onSave }: { onClose: () => void; onSave: (team:
         </div>
 
         {/* Stepper */}
-        <div className="px-7 pt-5 pb-2 shrink-0">
+        <div className="px-7 pt-4 pb-0 shrink-0">
           <Stepper step={step} />
         </div>
 
-        {/* Body */}
-        <div className="px-7 pb-6 flex-1">
+        {/* Body — fixed height, scrollable if needed */}
+        <div className="px-7 pb-4 flex-1 overflow-y-auto">
           <AnimatePresence mode="wait">
             {step === 1 && (
               <motion.div key="step1" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.18 }}
@@ -341,7 +342,7 @@ function AddTeamModal({ onClose, onSave }: { onClose: () => void; onSave: (team:
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between px-7 py-4 border-t border-slate-100 shrink-0">
+        <div className="flex items-center justify-between px-7 py-4 border-t border-slate-100 shrink-0 bg-white">
           <button onClick={onClose} className="px-5 py-2.5 text-sm font-medium text-slate-700 border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors">
             Cancel
           </button>
