@@ -5,8 +5,7 @@ import { motion, AnimatePresence } from "framer-motion"
 import {
   Search, Upload, Plus, X, ChevronDown, Check, MoreHorizontal,
   Pencil, Trash2, Archive, Users, Building2, ChevronUp,
-  MapPin, Phone, Mail, FolderOpen, DollarSign, FileText,
-  ToggleLeft, ToggleRight, AlertCircle,
+  MapPin, Phone, Mail, FolderOpen, DollarSign, FileText, AlertCircle,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -37,8 +36,14 @@ interface Client {
     netTerms: number
     taxRate: number
     autoInvoicing: boolean
-    autoDay: number
+    autoAmountBasis: "hourly" | "fixed"
+    autoFixedAmount: number
     autoFrequency: "weekly" | "biweekly" | "monthly"
+    autoDelaySending: number
+    autoReminderDays: number
+    autoLineItems: string
+    autoIncludeNonBillable: boolean
+    autoIncludeExpenses: boolean
   }
 }
 
@@ -52,25 +57,25 @@ const INITIAL_CLIENTS: Client[] = [
     id: "c1", status: "active", name: "Acme Corporation", address: "123 Business Ave, New York, NY 10001",
     phone: "+1 (555) 123-4567", email: "billing@acme.com", projects: ["Frontend Architecture", "API Development"],
     budget: { type: "hourly", basedOn: "per_project", cost: 150, notifyAt: 80, resets: "monthly", startDate: "2024-01-01" },
-    invoicing: { custom: true, notes: "Net 30 payment terms", netTerms: 30, taxRate: 8.5, autoInvoicing: true, autoDay: 1, autoFrequency: "monthly" },
+    invoicing: { custom: true, notes: "Net 30 payment terms", netTerms: 30, taxRate: 8.5, autoInvoicing: true, autoAmountBasis: "hourly", autoFixedAmount: 0, autoFrequency: "monthly", autoDelaySending: 0, autoReminderDays: 7, autoLineItems: "detailed_project_user_date", autoIncludeNonBillable: false, autoIncludeExpenses: false },
   },
   {
     id: "c2", status: "active", name: "TechStart Inc.", address: "456 Innovation Dr, San Francisco, CA 94107",
     phone: "+1 (555) 987-6543", email: "accounts@techstart.io", projects: ["Mobile App"],
     budget: { type: "fixed", basedOn: "per_project", cost: 12000, notifyAt: 90, resets: "never", startDate: "2024-02-01" },
-    invoicing: { custom: false, notes: "", netTerms: 15, taxRate: 0, autoInvoicing: false, autoDay: 15, autoFrequency: "monthly" },
+    invoicing: { custom: false, notes: "", netTerms: 15, taxRate: 0, autoInvoicing: false, autoAmountBasis: "hourly", autoFixedAmount: 0, autoFrequency: "monthly", autoDelaySending: 0, autoReminderDays: 7, autoLineItems: "detailed_project_user_date", autoIncludeNonBillable: false, autoIncludeExpenses: false },
   },
   {
     id: "c3", status: "active", name: "Global Retail Co.", address: "789 Commerce St, Chicago, IL 60601",
     phone: "+1 (555) 246-8135", email: "finance@globalretail.com", projects: ["UI/UX Design System", "Backend Services"],
     budget: { type: "retainer", basedOn: "per_person", cost: 8000, notifyAt: 75, resets: "monthly", startDate: "2024-01-15" },
-    invoicing: { custom: true, notes: "Include PO number on all invoices", netTerms: 45, taxRate: 7, autoInvoicing: true, autoDay: 1, autoFrequency: "monthly" },
+    invoicing: { custom: true, notes: "Include PO number on all invoices", netTerms: 45, taxRate: 7, autoInvoicing: true, autoAmountBasis: "hourly", autoFixedAmount: 0, autoFrequency: "monthly", autoDelaySending: 0, autoReminderDays: 7, autoLineItems: "detailed_project_user_date", autoIncludeNonBillable: false, autoIncludeExpenses: false },
   },
   {
     id: "c4", status: "archived", name: "Legacy Systems Ltd.", address: "321 Old Way, Boston, MA 02101",
     phone: "+1 (555) 111-2222", email: "old@legacy.com", projects: [],
     budget: null,
-    invoicing: { custom: false, notes: "", netTerms: 30, taxRate: 5, autoInvoicing: false, autoDay: 1, autoFrequency: "monthly" },
+    invoicing: { custom: false, notes: "", netTerms: 30, taxRate: 5, autoInvoicing: false, autoAmountBasis: "hourly", autoFixedAmount: 0, autoFrequency: "monthly", autoDelaySending: 0, autoReminderDays: 7, autoLineItems: "detailed_project_user_date", autoIncludeNonBillable: false, autoIncludeExpenses: false },
   },
 ]
 
@@ -211,12 +216,97 @@ function ProjectsSelector({ selected, onChange }: { selected: string[]; onChange
   )
 }
 
+const LINE_ITEM_GROUPS = [
+  {
+    group: "Detailed by project",
+    items: [
+      { value: "detailed_project_user_date", label: "By user, project, and date", example: "Jon Doe · Development (Thu, Jan 1, 2026)" },
+      { value: "detailed_project_date", label: "By project and date", example: "Development (Thu, Jan 1, 2026)" },
+      { value: "detailed_project_user", label: "By user and project", example: "Jon Doe · Development (Jan 1 – Jan 8, 2026)" },
+    ],
+  },
+  {
+    group: "Detailed by to-do",
+    items: [
+      { value: "detailed_todo_user_date", label: "By user, to-do, and date", example: "Jon Doe · Upgrade database (Thu, Jan 1, 2026)" },
+      { value: "detailed_todo_date", label: "By to-do and date", example: "Upgrade database (Thu, Jan 1, 2026)" },
+      { value: "detailed_todo_user", label: "By user and to-do", example: "Jon Doe · Upgrade database (Jan 1 – Jan 8, 2026)" },
+    ],
+  },
+  {
+    group: "Summary",
+    items: [
+      { value: "summary_user_date", label: "By user and date", example: "Jon Doe (Thu, Jan 1, 2026)" },
+      { value: "summary_user", label: "By user", example: "Jon Doe (Jan 1 – Jan 8, 2026)" },
+      { value: "summary_project", label: "By project", example: "Development (Jan 1 – Jan 8, 2026)" },
+      { value: "summary_todo", label: "By to-do", example: "Upgrade database (Jan 1 – Jan 8, 2026)" },
+      { value: "summary_date", label: "By date", example: "Thu, Jan 1, 2026" },
+    ],
+  },
+]
+
+function LineItemsDropdown({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const selected = LINE_ITEM_GROUPS.flatMap((g) => g.items).find((i) => i.value === value)
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="w-full flex items-center justify-between px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm hover:bg-slate-50 transition-colors focus:outline-none focus:ring-2 focus:ring-[#22C55E]/20 focus:border-[#22C55E]"
+      >
+        <div className="text-left min-w-0">
+          <div className="text-sm text-slate-700 truncate">{selected?.label ?? "Select line item format"}</div>
+          {selected && <div className="text-xs text-slate-400 truncate">{selected.example}</div>}
+        </div>
+        <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0 ml-2" />
+      </button>
+      <AnimatePresence>
+        {open && (
+          <>
+            <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: -4 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: -4 }}
+              transition={{ duration: 0.12 }}
+              className="absolute left-0 top-full mt-1 z-20 w-full bg-white rounded-xl border border-slate-100 shadow-lg py-1 max-h-72 overflow-y-auto"
+            >
+              {LINE_ITEM_GROUPS.map((group) => (
+                <div key={group.group}>
+                  <div className="px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider bg-slate-50 border-y border-slate-100 first:border-t-0">
+                    {group.group}
+                  </div>
+                  {group.items.map((item) => (
+                    <button
+                      key={item.value}
+                      type="button"
+                      onClick={() => { onChange(item.value); setOpen(false) }}
+                      className={cn("w-full text-left px-3 py-2.5 hover:bg-slate-50 transition-colors flex items-start justify-between gap-2", item.value === value && "bg-[#22C55E]/5")}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-sm text-slate-700">{item.label}</div>
+                        <div className="text-xs text-slate-400 mt-0.5">{item.example}</div>
+                      </div>
+                      {item.value === value && <Check className="w-3.5 h-3.5 text-[#22C55E] shrink-0 mt-1" />}
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}
+
 function emptyClient(): Omit<Client, "id" | "status"> {
   return {
     name: "", address: "", phone: "", email: "",
     projects: [],
     budget: { type: "hourly", basedOn: "per_project", cost: 0, notifyAt: 80, resets: "monthly", startDate: "" },
-    invoicing: { custom: false, notes: "", netTerms: 30, taxRate: 0, autoInvoicing: false, autoDay: 1, autoFrequency: "monthly" },
+    invoicing: { custom: false, notes: "", netTerms: 30, taxRate: 0, autoInvoicing: false, autoAmountBasis: "hourly", autoFixedAmount: 0, autoFrequency: "monthly", autoDelaySending: 0, autoReminderDays: 7, autoLineItems: "detailed_project_user_date", autoIncludeNonBillable: false, autoIncludeExpenses: false },
   }
 }
 
@@ -489,10 +579,12 @@ function ClientModal({ onClose, onSave }: { onClose: () => void; onSave: (c: Omi
 
                   {/* Auto invoicing */}
                   <div className="border-t border-slate-100 pt-4">
-                    <div className="flex items-center justify-between mb-3">
+                    <div className="flex items-center justify-between mb-1">
                       <div>
                         <p className="text-sm font-medium text-slate-700">Auto invoicing</p>
-                        <p className="text-xs text-slate-400 mt-0.5">Automatically generate invoices on a schedule</p>
+                        <p className="text-xs text-slate-400 mt-0.5">
+                          <a href="/settings/invoicing" className="text-[#22C55E] hover:underline">Set up auto-invoicing for all your clients at once.</a>
+                        </p>
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="text-xs text-slate-400">{form.invoicing.autoInvoicing ? "Custom" : "Off"}</span>
@@ -502,36 +594,111 @@ function ClientModal({ onClose, onSave }: { onClose: () => void; onSave: (c: Omi
 
                     <AnimatePresence>
                       {form.invoicing.autoInvoicing && (
-                        <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="space-y-3 overflow-hidden">
+                        <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="space-y-4 overflow-hidden pt-4">
+
+                          {/* Amount based on */}
+                          <div>
+                            <FieldLabel>Amount based on</FieldLabel>
+                            <div className="flex gap-2">
+                              {([
+                                { value: "hourly", label: "Hourly" },
+                                { value: "fixed", label: "Fixed price" },
+                              ] as const).map((opt) => (
+                                <button
+                                  key={opt.value}
+                                  type="button"
+                                  onClick={() => setInvoicing("autoAmountBasis", opt.value)}
+                                  className={cn(
+                                    "flex-1 py-2 rounded-lg text-sm font-medium border-2 transition-colors",
+                                    form.invoicing.autoAmountBasis === opt.value
+                                      ? "border-[#22C55E] bg-[#22C55E]/5 text-[#22C55E]"
+                                      : "border-slate-200 text-slate-500 hover:border-slate-300"
+                                  )}
+                                >
+                                  {opt.label}
+                                </button>
+                              ))}
+                            </div>
+                            {form.invoicing.autoAmountBasis === "fixed" && (
+                              <div className="mt-2 flex items-center gap-2">
+                                <div className="relative flex-1">
+                                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">$</span>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    value={form.invoicing.autoFixedAmount}
+                                    onChange={(e) => setInvoicing("autoFixedAmount", parseFloat(e.target.value) || 0)}
+                                    placeholder="0.00"
+                                    className="w-full pl-7 pr-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#22C55E]/20 focus:border-[#22C55E]"
+                                  />
+                                </div>
+                                <span className="text-sm text-slate-400 shrink-0">USD</span>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Frequency */}
+                          <div>
+                            <FieldLabel>Frequency</FieldLabel>
+                            <SelectField
+                              value={form.invoicing.autoFrequency}
+                              onChange={(v) => setInvoicing("autoFrequency", v)}
+                              options={[
+                                { value: "monthly", label: "Monthly" },
+                                { value: "weekly", label: "Weekly" },
+                                { value: "biweekly", label: "Bi-weekly" },
+                              ]}
+                            />
+                          </div>
+
+                          {/* Delay sending + Reminder */}
                           <div className="grid grid-cols-2 gap-4">
                             <div>
-                              <FieldLabel>Frequency</FieldLabel>
-                              <SelectField
-                                value={form.invoicing.autoFrequency}
-                                onChange={(v) => setInvoicing("autoFrequency", v)}
-                                options={[
-                                  { value: "weekly", label: "Weekly" },
-                                  { value: "biweekly", label: "Bi-weekly" },
-                                  { value: "monthly", label: "Monthly" },
-                                ]}
-                              />
+                              <FieldLabel>Delay sending</FieldLabel>
+                              <div className="relative">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={form.invoicing.autoDelaySending}
+                                  onChange={(e) => setInvoicing("autoDelaySending", parseInt(e.target.value) || 0)}
+                                  className="w-full pl-3 pr-12 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#22C55E]/20 focus:border-[#22C55E]"
+                                />
+                                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">days</span>
+                              </div>
                             </div>
                             <div>
-                              <FieldLabel>Day of month</FieldLabel>
-                              <input
-                                type="number"
-                                min={1}
-                                max={31}
-                                value={form.invoicing.autoDay}
-                                onChange={(e) => setInvoicing("autoDay", parseInt(e.target.value) || 1)}
-                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#22C55E]/20 focus:border-[#22C55E]"
-                              />
+                              <FieldLabel>Send reminder after due</FieldLabel>
+                              <div className="relative">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={form.invoicing.autoReminderDays}
+                                  onChange={(e) => setInvoicing("autoReminderDays", parseInt(e.target.value) || 0)}
+                                  className="w-full pl-3 pr-12 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#22C55E]/20 focus:border-[#22C55E]"
+                                />
+                                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">days</span>
+                              </div>
                             </div>
                           </div>
-                          <div className="flex items-start gap-2 p-3 bg-blue-50 rounded-lg">
-                            <AlertCircle className="w-4 h-4 text-blue-500 shrink-0 mt-0.5" />
-                            <p className="text-xs text-blue-600">Invoices will be automatically generated and sent to the client's email address on the specified schedule.</p>
+
+                          {/* Line items */}
+                          <div>
+                            <FieldLabel>Line items</FieldLabel>
+                            <LineItemsDropdown value={form.invoicing.autoLineItems} onChange={(v) => setInvoicing("autoLineItems", v)} />
                           </div>
+
+                          {/* Toggles */}
+                          <div className="space-y-3 pt-1">
+                            <div className="flex items-center justify-between">
+                              <span className="text-sm text-slate-600">Include non-billable time</span>
+                              <Toggle checked={form.invoicing.autoIncludeNonBillable} onChange={() => setInvoicing("autoIncludeNonBillable", !form.invoicing.autoIncludeNonBillable)} />
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <span className="text-sm text-slate-600">Include expenses</span>
+                              <Toggle checked={form.invoicing.autoIncludeExpenses} onChange={() => setInvoicing("autoIncludeExpenses", !form.invoicing.autoIncludeExpenses)} />
+                            </div>
+                          </div>
+
                         </motion.div>
                       )}
                     </AnimatePresence>
