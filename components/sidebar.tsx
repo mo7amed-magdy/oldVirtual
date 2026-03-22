@@ -8,9 +8,7 @@ import {
   LayoutDashboard,
   Clock,
   Zap,
-  TrendingUp,
   Folder,
-  Calendar,
   BarChart3,
   Users,
   DollarSign,
@@ -71,33 +69,14 @@ const defaultNavItems: NavItem[] = [
     isFavorite: false, id: "activity",
   },
   {
-    label: "Insights", icon: TrendingUp,
-    subItems: [
-      { label: "Highlights",           id: "insights-highlights"    },
-      { label: "Performance",          id: "insights-performance"   },
-      { label: "Timeline",             id: "insights-timeline"      },
-      { label: "Unusual activity",     id: "insights-unusual"       },
-      { label: "Smart notifications",  id: "insights-notifications" },
-      { label: "Output",               id: "insights-output"        },
-    ],
-    isFavorite: false, id: "insights",
-  },
-  {
     label: "Project Management", icon: Folder,
     subItems: [
-      { label: "Projects", id: "pm-projects" },
-      { label: "Tasks",    id: "pm-tasks"    },
-      { label: "Clients",  id: "pm-clients"  },
+      { label: "Projects",          id: "pm-projects"       },
+      { label: "Tasks",             id: "pm-tasks"          },
+      { label: "Clients",           id: "pm-clients"        },
+      { label: "Time off requests", id: "calendar-timeoff"  },
     ],
     isFavorite: false, id: "project-management",
-  },
-  {
-    label: "Calendar", icon: Calendar,
-    subItems: [
-      { label: "Schedules",         id: "calendar-schedules" },
-      { label: "Time off requests", id: "calendar-timeoff"   },
-    ],
-    isFavorite: false, id: "calendar",
   },
   {
     label: "Reports", icon: BarChart3,
