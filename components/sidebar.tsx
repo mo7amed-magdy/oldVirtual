@@ -98,20 +98,15 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
         "flex items-center pt-5 pb-4 shrink-0",
         isCollapsed ? "justify-center px-2" : "justify-between px-3"
       )}>
-        {/* Logo text — animates width+opacity so it slides away cleanly */}
-        <div className="overflow-hidden">
-          <motion.div
-            animate={{
-              width: isCollapsed ? 0 : "auto",
-              opacity: isCollapsed ? 0 : 1,
-            }}
-            transition={{ type: "spring", stiffness: 300, damping: 30 }}
-            className="whitespace-nowrap"
-          >
-            <h1 className="text-[17px] font-bold tracking-tight text-slate-900 leading-tight">Hubstaff OS</h1>
-            <p className="text-[9px] uppercase tracking-widest text-slate-400 font-bold leading-tight">Productivity Suite</p>
-          </motion.div>
-        </div>
+        {/* Logo text — opacity only, sidebar width does the clipping */}
+        <motion.div
+          animate={{ opacity: isCollapsed ? 0 : 1 }}
+          transition={{ duration: isCollapsed ? 0.08 : 0.18, ease: "easeInOut" }}
+          className="whitespace-nowrap overflow-hidden min-w-0"
+        >
+          <h1 className="text-[17px] font-bold tracking-tight text-slate-900 leading-tight">Hubstaff OS</h1>
+          <p className="text-[9px] uppercase tracking-widest text-slate-400 font-bold leading-tight">Productivity Suite</p>
+        </motion.div>
 
         {/* Collapse toggle */}
         <button
@@ -181,20 +176,18 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
                         : "text-slate-400 group-hover:text-slate-600"
                     )} />
 
-                    {/* Label — animates width+opacity, marginLeft creates the icon gap */}
-                    <div className="overflow-hidden">
-                      <motion.span
-                        animate={{
-                          width: isCollapsed ? 0 : "auto",
-                          opacity: isCollapsed ? 0 : 1,
-                          marginLeft: isCollapsed ? 0 : 10,
-                        }}
-                        transition={{ type: "spring", stiffness: 300, damping: 30 }}
-                        className="block whitespace-nowrap text-left"
-                      >
-                        {section.label}
-                      </motion.span>
-                    </div>
+                    {/* Label — opacity + marginLeft only, no width tween */}
+                    <motion.span
+                      animate={{
+                        opacity: isCollapsed ? 0 : 1,
+                        marginLeft: isCollapsed ? 0 : 10,
+                      }}
+                      transition={{ duration: isCollapsed ? 0.08 : 0.18, ease: "easeInOut" }}
+                      className="whitespace-nowrap text-left overflow-hidden"
+                      style={{ display: "block" }}
+                    >
+                      {section.label}
+                    </motion.span>
 
                     {/* Favourite star — only in expanded */}
                     {isFav && section.id !== "favorites" && (
@@ -268,20 +261,18 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
           <span className="absolute inset-0 bg-white opacity-0 group-hover:opacity-[0.18] transition-opacity duration-200 rounded-xl pointer-events-none" />
           <span className="absolute inset-0 rounded-xl ring-0 group-hover:ring-2 group-hover:ring-white/40 transition-all duration-200 pointer-events-none" />
           <Plus className="w-4 h-4 shrink-0 relative z-10" />
-          {/* Label — gap created by marginLeft so no space reserved when hidden */}
-          <div className="overflow-hidden relative z-10">
-            <motion.span
-              animate={{
-                width: isCollapsed ? 0 : "auto",
-                opacity: isCollapsed ? 0 : 1,
-                marginLeft: isCollapsed ? 0 : 8,
-              }}
-              transition={{ type: "spring", stiffness: 300, damping: 30 }}
-              className="block whitespace-nowrap"
-            >
-              Add Task
-            </motion.span>
-          </div>
+          {/* Label — opacity + marginLeft only, no width tween */}
+          <motion.span
+            animate={{
+              opacity: isCollapsed ? 0 : 1,
+              marginLeft: isCollapsed ? 0 : 8,
+            }}
+            transition={{ duration: isCollapsed ? 0.08 : 0.18, ease: "easeInOut" }}
+            className="whitespace-nowrap relative z-10"
+            style={{ display: "block" }}
+          >
+            Add Task
+          </motion.span>
         </button>
 
         {/* User card */}
@@ -296,26 +287,24 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
               alt="Alex Rivera"
               className="w-8 h-8 rounded-full border-2 border-white shadow-sm shrink-0 bg-slate-200"
             />
-            {/* Name + role — flex-1 pushes 3-dot to far right */}
-            <div className="overflow-hidden flex-1 min-w-0">
-              <motion.div
-                animate={{
-                  width: isCollapsed ? 0 : "auto",
-                  opacity: isCollapsed ? 0 : 1,
-                  marginLeft: isCollapsed ? 0 : 10,
-                }}
-                transition={{ type: "spring", stiffness: 300, damping: 30 }}
-                className="whitespace-nowrap min-w-0"
-              >
-                <p className="text-xs font-bold text-slate-900 truncate leading-none">Alex Rivera</p>
-                <p className="text-[10px] text-slate-500 truncate mt-0.5">Admin Account</p>
-              </motion.div>
-            </div>
+            {/* Name + role — opacity + marginLeft, flex-1 pushes 3-dot right */}
+            <motion.div
+              animate={{
+                opacity: isCollapsed ? 0 : 1,
+                marginLeft: isCollapsed ? 0 : 10,
+              }}
+              transition={{ duration: isCollapsed ? 0.08 : 0.18, ease: "easeInOut" }}
+              className="flex-1 min-w-0 whitespace-nowrap overflow-hidden"
+            >
+              <p className="text-xs font-bold text-slate-900 truncate leading-none">Alex Rivera</p>
+              <p className="text-[10px] text-slate-500 truncate mt-0.5">Admin Account</p>
+            </motion.div>
             {/* 3-dot — fades in */}
             <motion.div
-              animate={{ opacity: isCollapsed ? 0 : 1, width: isCollapsed ? 0 : "auto" }}
-              transition={{ type: "spring", stiffness: 300, damping: 30 }}
-              className="overflow-hidden shrink-0"
+              animate={{ opacity: isCollapsed ? 0 : 1 }}
+              transition={{ duration: isCollapsed ? 0.08 : 0.18, ease: "easeInOut" }}
+              className="shrink-0 pointer-events-none"
+              style={{ pointerEvents: isCollapsed ? "none" : "auto" }}
             >
               <button
                 onClick={() => setUserMenuOpen(v => !v)}
