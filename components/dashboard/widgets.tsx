@@ -551,35 +551,28 @@ export function WeeklyActivityWidget() {
         </div>
       </div>
 
-      {/* SVG Chart — exact path from HTML, with gradient fill */}
-      <div className="relative h-48 w-full">
-        {/* Horizontal grid lines */}
-        <div className="absolute inset-0 flex flex-col justify-between py-2 pointer-events-none">
-          {[0, 1, 2, 3].map(i => (
-            <div key={i} className="w-full h-px bg-slate-50" />
-          ))}
-        </div>
-
+      {/* SVG Chart */}
+      <div className="relative h-72 w-full">
         {/* SVG line + gradient */}
         <svg
           className="w-full h-full"
-          viewBox="0 0 800 200"
+          viewBox="0 0 800 300"
           preserveAspectRatio="none"
         >
           <defs>
             <linearGradient id="weeklyGradient" x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0%" stopColor="#22c55e" stopOpacity="0.3" />
+              <stop offset="0%" stopColor="#22c55e" stopOpacity="0.25" />
               <stop offset="100%" stopColor="#22c55e" stopOpacity="0" />
             </linearGradient>
           </defs>
           {/* Gradient fill area */}
           <path
-            d="M0,150 Q100,80 200,120 T400,60 T600,100 T800,40 V200 H0 Z"
+            d="M0,220 Q100,120 200,180 T400,90 T600,150 T800,60 V300 H0 Z"
             fill="url(#weeklyGradient)"
           />
           {/* Line */}
           <path
-            d="M0,150 Q100,80 200,120 T400,60 T600,100 T800,40"
+            d="M0,220 Q100,120 200,180 T400,90 T600,150 T800,60"
             fill="none"
             stroke="#006e2f"
             strokeWidth="4"
