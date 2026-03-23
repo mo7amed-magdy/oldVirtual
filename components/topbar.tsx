@@ -39,76 +39,79 @@ interface TimerPopupProps {
 }
 
 function TimerPopup({ time, isRunning, onToggle, onClose, fmt }: TimerPopupProps) {
-  const dragControls  = useDragControls()
-  const constraintRef = useRef<HTMLDivElement>(null)
+  const dragControls = useDragControls()
 
   return (
-    <>
-      {/* Full-screen drag constraint layer */}
-      <div ref={constraintRef} className="fixed inset-0 z-[60] pointer-events-none" />
+    <motion.div
+      drag
+      dragControls={dragControls}
+      dragConstraints={false}
+      dragElastic={0}
+      dragMomentum={false}
+      initial={{ opacity: 0, y: 16, scale: 0.95 }}
+      animate={{ opacity: 1, y: 0,  scale: 1    }}
+      exit={{   opacity: 0, y: 16, scale: 0.95  }}
+      transition={{ type: "spring", stiffness: 420, damping: 32 }}
+      className="fixed bottom-6 right-6 z-[9999] select-none"
+      style={{ cursor: "grab", touchAction: "none" }}
+      onPointerDown={e => dragControls.start(e)}
+    >
+      {/* Pill container */}
+      <div className="flex items-center gap-5 bg-white border border-slate-200/80 rounded-2xl shadow-2xl px-5 py-3.5"
+           style={{ boxShadow: "0 8px 40px rgba(0,0,0,0.12), 0 2px 8px rgba(0,0,0,0.06)" }}>
 
-      <motion.div
-        drag
-        dragControls={dragControls}
-        dragConstraints={constraintRef}
-        dragElastic={0.08}
-        dragMomentum={false}
-        initial={{ opacity: 0, y: 16, scale: 0.95 }}
-        animate={{ opacity: 1, y: 0,  scale: 1    }}
-        exit={{   opacity: 0, y: 16, scale: 0.95  }}
-        transition={{ type: "spring", stiffness: 420, damping: 32 }}
-        className="fixed bottom-6 right-6 z-[70] bg-white border border-slate-200 p-3 rounded-2xl shadow-2xl select-none flex items-center gap-4 cursor-default"
-        onPointerDown={e => dragControls.start(e)}
-        style={{ cursor: "grab" }}
-      >
-        {/* Left: pulse dot + task label */}
-        <div className="flex items-center gap-3 pr-4 border-r border-slate-100">
-          <span className={cn(
-            "w-2.5 h-2.5 rounded-full shrink-0",
-            isRunning ? "bg-green-500 animate-pulse" : "bg-slate-300"
-          )} />
-          <div>
-            <p className="text-[9px] font-black text-slate-400 uppercase tracking-tighter leading-none">Task</p>
-            <p className="text-xs font-bold text-slate-900 truncate max-w-[120px]">Hubstaff OS Dashboard</p>
-          </div>
+        {/* Pulse dot */}
+        <span className={cn(
+          "w-3 h-3 rounded-full shrink-0",
+          isRunning ? "bg-green-500 animate-pulse" : "bg-slate-300"
+        )} />
+
+        {/* Task label + name */}
+        <div className="flex flex-col min-w-0 pr-5 border-r border-slate-200">
+          <span className="text-[9px] font-black uppercase tracking-widest text-slate-400 leading-none mb-1">
+            Current Task
+          </span>
+          <span className="text-sm font-bold text-slate-900 truncate max-w-[160px]">
+            Hubstaff OS Dashboard
+          </span>
         </div>
 
-        {/* Center: mono time */}
+        {/* Time */}
         <motion.span
-          key={Math.floor(time / 60)}
-          initial={{ opacity: 0.6 }}
-          animate={{ opacity: 1 }}
-          className="text-xl font-black font-mono tracking-tighter tabular-nums text-slate-900"
+          key={time}
+          className="text-2xl font-black font-mono tabular-nums tracking-tight text-slate-900 whitespace-nowrap"
+          style={{ fontVariantNumeric: "tabular-nums" }}
         >
           {fmt(time)}
         </motion.span>
 
-        {/* Right: stop/start button */}
+        {/* Stop / Start button — large rounded square like the reference */}
         <motion.button
           whileHover={{ scale: 1.06 }}
           whileTap={{ scale: 0.94 }}
           onClick={e => { e.stopPropagation(); onToggle() }}
           className={cn(
-            "w-8 h-8 rounded-lg flex items-center justify-center transition-colors shrink-0",
-            isRunning ? "bg-red-500 hover:bg-red-600 text-white" : "text-white"
+            "w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition-colors",
+            isRunning
+              ? "bg-red-500 hover:bg-red-600"
+              : "bg-green-600 hover:bg-green-700"
           )}
-          style={!isRunning ? { background: "linear-gradient(to bottom right,#006e2f,#22c55e)" } : undefined}
         >
           {isRunning
             ? <Square className="w-4 h-4 fill-white text-white" />
             : <Play   className="w-4 h-4 fill-white text-white ml-0.5" />
           }
         </motion.button>
+      </div>
 
-        {/* Close — small x tucked at top-right */}
-        <button
-          onClick={e => { e.stopPropagation(); onClose() }}
-          className="absolute -top-2 -right-2 w-5 h-5 bg-slate-200 hover:bg-slate-300 rounded-full flex items-center justify-center transition-colors"
-        >
-          <X className="w-3 h-3 text-slate-500" />
-        </button>
-      </motion.div>
-    </>
+      {/* Close dot — top right */}
+      <button
+        onClick={e => { e.stopPropagation(); onClose() }}
+        className="absolute -top-2 -right-2 w-5 h-5 bg-slate-300 hover:bg-slate-400 rounded-full flex items-center justify-center transition-colors z-10"
+      >
+        <X className="w-3 h-3 text-white" />
+      </button>
+    </motion.div>
   )
 }
 
