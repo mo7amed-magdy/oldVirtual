@@ -31,12 +31,6 @@ export interface NavSection {
 
 export const NAV_SECTIONS: NavSection[] = [
   {
-    id: "favorites",
-    label: "Favorites",
-    icon: Star,
-    pages: [{ label: "Favorites", id: "favorites" }],
-  },
-  {
     id: "dashboard",
     label: "Dashboard",
     icon: LayoutDashboard,
