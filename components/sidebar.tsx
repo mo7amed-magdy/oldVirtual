@@ -435,10 +435,13 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
       {/* ── Bottom block ──────────────────────────────────────────────────────── */}
       <div className="px-3 pb-4 pt-3 border-t border-slate-200/50 space-y-3 shrink-0">
 
-        {/* Add Task */}
+        {/* Add Task — matches HTML: bg-gradient-to-br from-primary to-primary-container rounded-xl font-bold shadow-lg */}
         <button
-          className="w-full flex items-center justify-center gap-2 py-2 rounded-xl text-sm font-semibold text-white transition-all"
-          style={{ backgroundColor: "#006e2f", boxShadow: "0 4px 14px rgba(0,110,47,0.22)" }}
+          className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-bold text-white transition-all hover:opacity-90 active:scale-95 shadow-lg"
+          style={{
+            background: "linear-gradient(to bottom right, #006e2f, #22c55e)",
+            boxShadow: "0 8px 20px rgba(0,110,47,0.25)",
+          }}
         >
           <Plus className="w-4 h-4 shrink-0" />
           <AnimatePresence mode="wait">
