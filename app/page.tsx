@@ -142,6 +142,7 @@ export default function Home() {
         <Topbar
           activeItem={activeItem}
           onNavigate={setActiveItem}
+          isCollapsed={isSidebarCollapsed}
         />
 
         <main className="flex-1 overflow-y-auto">
