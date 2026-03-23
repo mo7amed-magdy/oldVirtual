@@ -1,3 +1,4 @@
+//components/dashboard/sortable-widget.tsx
 "use client"
 
 import { useSortable } from "@dnd-kit/sortable"
