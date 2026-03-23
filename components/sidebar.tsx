@@ -280,7 +280,7 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
           const hasSubs    = !!item.subItems?.length
 
           return (
-            <div key={item.label}>
+            <div key={item.label} style={{ marginBottom: "2px" }}>
               <ContextMenu.Root>
                 <ContextMenu.Trigger asChild>
                   <button
@@ -435,15 +435,21 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
       {/* ── Bottom block ──────────────────────────────────────────────────────── */}
       <div className="px-3 pb-4 pt-3 border-t border-slate-200/50 space-y-3 shrink-0">
 
-        {/* Add Task — matches HTML: bg-gradient-to-br from-primary to-primary-container rounded-xl font-bold shadow-lg */}
+        {/* Add Task — gradient, bold, shadow, hover brightness overlay, active scale */}
         <button
-          className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-bold text-white transition-all hover:opacity-90 active:scale-95 shadow-lg"
+          className="relative w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-bold text-white transition-all duration-200 hover:scale-[1.02] active:scale-95 overflow-hidden group"
           style={{
             background: "linear-gradient(to bottom right, #006e2f, #22c55e)",
             boxShadow: "0 8px 20px rgba(0,110,47,0.25)",
           }}
+          onMouseEnter={e => (e.currentTarget.style.boxShadow = "0 14px 32px rgba(0,110,47,0.45)")}
+          onMouseLeave={e => (e.currentTarget.style.boxShadow = "0 8px 20px rgba(0,110,47,0.25)")}
         >
-          <Plus className="w-4 h-4 shrink-0" />
+          {/* Hover sheen — brightens the gradient visibly on hover */}
+          <span className="absolute inset-0 bg-white opacity-0 group-hover:opacity-[0.18] transition-opacity duration-200 rounded-xl pointer-events-none" />
+          {/* Inner glow ring on hover */}
+          <span className="absolute inset-0 rounded-xl ring-0 group-hover:ring-2 group-hover:ring-white/40 transition-all duration-200 pointer-events-none" />
+          <Plus className="w-4 h-4 shrink-0 relative z-10" />
           <AnimatePresence mode="wait">
             {!isCollapsed && (
               <motion.span
@@ -452,7 +458,7 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
                 animate={{ opacity: 1, width: "auto" }}
                 exit={{ opacity: 0, width: 0 }}
                 transition={{ duration: 0.13 }}
-                className="overflow-hidden whitespace-nowrap"
+                className="overflow-hidden whitespace-nowrap relative z-10"
               >
                 Add Task
               </motion.span>
