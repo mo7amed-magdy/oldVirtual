@@ -34,7 +34,8 @@ export const NAV_SECTIONS: NavSection[] = [
     id: "dashboard",
     label: "Dashboard",
     icon: LayoutDashboard,
-    pages: [{ label: "Dashboard", id: "dashboard" }],
+    pages: [{ label: "General", id: "General" },
+            { label: "Command Center", id: "command-center" }],
   },
   {
     id: "timesheets",
