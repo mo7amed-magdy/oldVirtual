@@ -296,8 +296,8 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
               alt="Alex Rivera"
               className="w-8 h-8 rounded-full border-2 border-white shadow-sm shrink-0 bg-slate-200"
             />
-            {/* Name + role slide in */}
-            <div className="overflow-hidden">
+            {/* Name + role — flex-1 pushes 3-dot to far right */}
+            <div className="overflow-hidden flex-1 min-w-0">
               <motion.div
                 animate={{
                   width: isCollapsed ? 0 : "auto",
