@@ -4,6 +4,7 @@ import { useState } from "react"
 import { Sidebar } from "@/components/sidebar"
 import { Topbar } from "@/components/topbar"
 import { DashboardContainer } from "@/components/dashboard/dashboard-container"
+import { CommandCenter } from "@/components/dashboard/command-center"
 import { TimesheetsViewEdit } from "@/components/timesheets/view-edit"
 import { TimesheetsApprovals } from "@/components/timesheets/approvals"
 import { ActivityScreenshots } from "@/components/activity/screenshots"
@@ -50,6 +51,10 @@ export default function Home() {
       // ── Dashboard
       case "dashboard":
         return <DashboardContainer />
+
+      // ── Command Center
+      case "command-center":
+        return <CommandCenter />
 
       // ── Favorites (mirrors dashboard for now)
       case "favorites":
