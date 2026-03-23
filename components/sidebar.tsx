@@ -94,14 +94,16 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
       className="h-screen bg-slate-50 border-r border-slate-200 flex flex-col overflow-hidden shrink-0"
     >
       {/* ── Logo ── */}
-      <div className="flex items-center justify-between px-3 pt-5 pb-4 shrink-0">
-        {/* Logo text — slides + fades in, collapses to width:0 */}
+      <div className={cn(
+        "flex items-center pt-5 pb-4 shrink-0",
+        isCollapsed ? "justify-center px-2" : "justify-between px-3"
+      )}>
+        {/* Logo text — animates width+opacity so it slides away cleanly */}
         <div className="overflow-hidden">
           <motion.div
             animate={{
               width: isCollapsed ? 0 : "auto",
               opacity: isCollapsed ? 0 : 1,
-              x: isCollapsed ? -8 : 0,
             }}
             transition={{ type: "spring", stiffness: 300, damping: 30 }}
             className="whitespace-nowrap"
@@ -111,7 +113,7 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
           </motion.div>
         </div>
 
-        {/* Collapse toggle — rotates chevron */}
+        {/* Collapse toggle */}
         <button
           onClick={onToggleCollapse}
           className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-200/70 transition-colors shrink-0"
@@ -151,9 +153,10 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
                     onClick={() => handleSectionClick(section)}
                     title={isCollapsed ? section.label : undefined}
                     className={cn(
-                      "relative w-full flex items-center rounded-xl text-sm font-medium tracking-tight transition-colors duration-150 group overflow-hidden",
-                      // padding: always consistent, icon always centred in collapsed
+                      "relative w-full flex items-center rounded-xl text-sm font-medium tracking-tight transition-colors duration-150 group",
                       "px-2.5 py-2.5",
+                      // centre icon when collapsed
+                      isCollapsed && "justify-center",
                       isActive
                         ? "bg-white shadow-sm text-green-700 font-semibold"
                         : "text-slate-500 hover:text-slate-900 hover:bg-white/70 hover:shadow-sm"
@@ -178,16 +181,16 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
                         : "text-slate-400 group-hover:text-slate-600"
                     )} />
 
-                    {/* Label — animates width+opacity, never jumps */}
+                    {/* Label — animates width+opacity, marginLeft creates the icon gap */}
                     <div className="overflow-hidden">
                       <motion.span
                         animate={{
                           width: isCollapsed ? 0 : "auto",
                           opacity: isCollapsed ? 0 : 1,
-                          marginLeft: isCollapsed ? 0 : 12,
+                          marginLeft: isCollapsed ? 0 : 10,
                         }}
                         transition={{ type: "spring", stiffness: 300, damping: 30 }}
-                        className="block whitespace-nowrap text-left truncate"
+                        className="block whitespace-nowrap text-left"
                       >
                         {section.label}
                       </motion.span>
