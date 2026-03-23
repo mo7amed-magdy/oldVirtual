@@ -74,29 +74,43 @@ export function Topbar({ activeItem, onNavigate, searchPlaceholder }: TopbarProp
   return (
     <header className="sticky top-0 z-40 flex items-center justify-between w-full px-8 py-3 bg-white/80 backdrop-blur-xl border-b border-slate-100/50 shadow-sm shrink-0 h-16">
 
-      {/* ── Left: section dropdown + page label + search ─────────────────────── */}
+      {/* ── Left: breadcrumb + search ─────────────────────────────────────────── */}
       <div className="flex items-center gap-5">
 
-        {/* Section dropdown trigger — clicking opens a menu of pages in that section */}
+        {/* Breadcrumb: [Section title] › [Current page ▾] */}
         <div ref={sectionRef} className="relative flex items-center gap-1.5">
 
-          {/* Section label — clickable button */}
+          {/* Section title — plain, clicking goes back to first page of section */}
+          <button
+            onClick={() => {
+              const firstPage = currentSection?.pages[0]?.id ?? currentSection?.id
+              if (firstPage) onNavigate(firstPage)
+            }}
+            className="text-sm font-medium text-slate-400 hover:text-slate-700 transition-colors"
+          >
+            {currentSection?.label ?? "Home"}
+          </button>
+
+          {/* Separator */}
+          <ChevronRight className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+
+          {/* Current page — clickable, opens the pages dropdown */}
           <button
             onClick={() => setSectionOpen(v => !v)}
             className={cn(
-              "flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-sm font-semibold transition-all",
+              "flex items-center gap-1 text-sm font-bold transition-all rounded-lg px-2 py-1",
               sectionOpen
-                ? "bg-slate-100 text-slate-900"
-                : "text-slate-500 hover:text-slate-800 hover:bg-slate-100/70"
+                ? "text-slate-900 bg-slate-100"
+                : "text-slate-900 hover:bg-slate-100/70"
             )}
           >
-            <span>{currentSection?.label ?? "Home"}</span>
+            <span>{currentPage}</span>
             <motion.div animate={{ rotate: sectionOpen ? 180 : 0 }} transition={{ duration: 0.18 }}>
               <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
             </motion.div>
           </button>
 
-          {/* Section pages dropdown */}
+          {/* Pages dropdown — anchored under the current page label */}
           <AnimatePresence>
             {sectionOpen && currentSection && (
               <motion.div
@@ -159,10 +173,6 @@ export function Topbar({ activeItem, onNavigate, searchPlaceholder }: TopbarProp
               </motion.div>
             )}
           </AnimatePresence>
-
-          {/* Separator + current page name */}
-          <ChevronRight className="w-3.5 h-3.5 text-slate-300" />
-          <span className="text-slate-900 font-bold text-sm">{currentPage}</span>
         </div>
 
         {/* Search */}
