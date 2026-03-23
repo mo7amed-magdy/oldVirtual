@@ -71,7 +71,7 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
     window.open(`/${id.replace("-", "/")}`, "_blank")
   }
 
-  const visibleSections = NAV_SECTIONS.filter(s => !hiddenSections.has(s.id))
+  const visibleSections = NAV_SECTIONS.filter(s => s.id !== "favorites" && !hiddenSections.has(s.id))
 
   const THEME_OPTIONS: { label: string; value: "light" | "dark" | "system"; icon: LucideIcon }[] = [
     { label: "Light",  value: "light",  icon: Sun     },
@@ -89,7 +89,7 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
   return (
     <motion.aside
       initial={false}
-      animate={{ width: isCollapsed ? 64 : 256 }}
+      animate={{ width: isCollapsed ? 80 : 272 }}
       transition={{ duration: 0.2, ease: "easeInOut" }}
       className="h-screen bg-slate-50 border-r border-slate-200 flex flex-col overflow-hidden shrink-0"
     >
@@ -100,17 +100,10 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
             <motion.div key="logo"
               initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -8 }} transition={{ duration: 0.14 }}
-              className="flex items-center gap-3 min-w-0"
+              className="min-w-0"
             >
-              <div className="w-8 h-8 rounded-lg bg-green-600 flex items-center justify-center shrink-0">
-                <svg className="w-4 h-4 text-white" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M13 2L4.5 13.5H11L10 22L19.5 10.5H13L13 2Z"/>
-                </svg>
-              </div>
-              <div className="min-w-0">
-                <h1 className="text-[17px] font-bold tracking-tight text-slate-900 leading-tight">Hubstaff OS</h1>
-                <p className="text-[9px] uppercase tracking-widest text-slate-400 font-bold leading-tight">Productivity Suite</p>
-              </div>
+              <h1 className="text-[17px] font-bold tracking-tight text-slate-900 leading-tight">Hubstaff OS</h1>
+              <p className="text-[9px] uppercase tracking-widest text-slate-400 font-bold leading-tight">Productivity Suite</p>
             </motion.div>
           )}
         </AnimatePresence>
@@ -124,7 +117,7 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
 
       {/* ── Nav — section headers only, generous spacing ── */}
       <nav
-        className="flex-1 overflow-y-auto px-3 pb-3"
+        className="flex-1 overflow-y-auto px-3 pt-2 pb-3"
         style={{ scrollbarWidth: "thin", scrollbarColor: "#cbd5e1 transparent" }}
       >
         <style>{`
@@ -134,12 +127,6 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
           aside nav::-webkit-scrollbar-thumb:hover { background-color: #94a3b8; }
           aside nav::-webkit-scrollbar-button { display: none; }
         `}</style>
-
-        {!isCollapsed && (
-          <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400 px-2 pt-2 pb-3">
-            Navigation
-          </p>
-        )}
 
         {/* 6px gap between every section — clean breathing room */}
         <div className="flex flex-col" style={{ gap: "6px" }}>
