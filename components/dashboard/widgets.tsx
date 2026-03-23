@@ -287,7 +287,8 @@ export function ActivityWeekWidget({ view }: { view: "me" | "all" }) {
   )
 }
 
-// Large Widgets
+// ─── Large Widgets ────────────────────────────────────────────────────────────
+
 export function AppsUrlsWidget({ view }: { view: "me" | "all" }) {
   const apps = view === "me"
     ? [
@@ -442,7 +443,7 @@ export function TodosWidget({ view }: { view: "me" | "all" }) {
                   : "border-slate-300"
               }`}
             >
-              {todo.done && <Check className="w-3 h-3" />}
+              {todo.done && <CheckMark className="w-3 h-3" />}
             </div>
             <div className="flex-1">
               <p className={`text-sm ${todo.done ? "line-through text-slate-400" : "text-slate-700"}`}>
@@ -459,23 +460,14 @@ export function TodosWidget({ view }: { view: "me" | "all" }) {
   )
 }
 
-function Check({ className }: { className?: string }) {
+function CheckMark({ className }: { className?: string }) {
   return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={3}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
       <polyline points="20 6 9 17 4 12" />
     </svg>
   )
 }
 
-// Updated Who's Online Widget with UserStatusCard and Navigation
 export function WhosOnlineWidget({ view }: { view: "me" | "all" }) {
   const members = view === "me"
     ? [
@@ -489,8 +481,8 @@ export function WhosOnlineWidget({ view }: { view: "me" | "all" }) {
         { id: "mike-w", name: "Mike W.", status: "Working" as const, lastActive: "Now", project: "Testing", time: "2h 05m" },
       ]
 
-  const onlineCount = members.filter((m) => m.status === "Working").length
-  const idleCount = members.filter((m) => m.status === "Idle").length
+  const onlineCount = members.filter(m => m.status === "Working").length
+  const idleCount   = members.filter(m => m.status === "Idle").length
 
   return (
     <motion.div variants={item} className="bg-white rounded-xl p-6 shadow-sm border border-slate-100 col-span-2">
@@ -501,28 +493,17 @@ export function WhosOnlineWidget({ view }: { view: "me" | "all" }) {
           </div>
           <div>
             <h3 className="font-semibold text-slate-800">{"Who's Online"}</h3>
-            <p className="text-xs text-slate-500">
-              {onlineCount} working, {idleCount} idle
-            </p>
+            <p className="text-xs text-slate-500">{onlineCount} working, {idleCount} idle</p>
           </div>
         </div>
         <div className="flex items-center gap-3 text-xs">
-          <span className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            Working
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-amber-500" />
-            Idle
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-slate-400" />
-            Offline
-          </span>
+          <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-emerald-500" />Working</span>
+          <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-500" />Idle</span>
+          <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-slate-400" />Offline</span>
         </div>
       </div>
       <div className="space-y-1">
-        {members.map((member) => (
+        {members.map(member => (
           <UserStatusCard
             key={member.id}
             id={member.id}
@@ -538,42 +519,88 @@ export function WhosOnlineWidget({ view }: { view: "me" | "all" }) {
   )
 }
 
+// ─── Weekly Productivity Trends — SVG line chart from HTML reference ──────────
+
 export function WeeklyActivityWidget() {
-  const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-  const data = [85, 72, 90, 68, 95, 40, 0]
+  const days = [
+    { label: "MON", active: false },
+    { label: "TUE", active: false },
+    { label: "WED", active: true },  // highlighted day
+    { label: "THU", active: false },
+    { label: "FRI", active: false },
+    { label: "SAT", active: false },
+    { label: "SUN", active: false },
+  ]
 
   return (
     <motion.div variants={item} className="bg-white rounded-xl p-6 shadow-sm border border-slate-100 col-span-2">
-      <div className="flex items-center justify-between mb-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-indigo-500 flex items-center justify-center">
-            <BarChart3 className="w-5 h-5 text-white" />
+      {/* Header */}
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h3 className="text-base font-bold tracking-tight text-slate-900">Weekly Productivity Trends</h3>
+        </div>
+        <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2">
+            <span className="w-3 h-3 rounded-full bg-green-700 shrink-0" />
+            <span className="text-xs font-bold text-slate-500 uppercase tracking-wide">Active</span>
           </div>
-          <div>
-            <h3 className="font-semibold text-slate-800">Weekly Activity</h3>
-            <p className="text-xs text-slate-500">Activity levels by day</p>
+          <div className="flex items-center gap-2">
+            <span className="w-3 h-3 rounded-full bg-slate-200 shrink-0" />
+            <span className="text-xs font-bold text-slate-500 uppercase tracking-wide">Idle</span>
           </div>
         </div>
       </div>
-      <div className="flex items-end justify-between gap-2 h-32">
-        {days.map((day, i) => (
-          <div key={day} className="flex-1 flex flex-col items-center gap-2">
-            <motion.div
-              initial={{ height: 0 }}
-              animate={{ height: `${data[i]}%` }}
-              transition={{ duration: 0.5, delay: i * 0.05 }}
-              className={`w-full rounded-t-md ${
-                data[i] >= 80
-                  ? "bg-emerald-500"
-                  : data[i] >= 50
-                    ? "bg-amber-500"
-                    : data[i] > 0
-                      ? "bg-slate-300"
-                      : "bg-slate-100"
-              }`}
-            />
-            <span className="text-xs text-slate-500">{day}</span>
-          </div>
+
+      {/* SVG Chart — exact path from HTML, with gradient fill */}
+      <div className="relative h-48 w-full">
+        {/* Horizontal grid lines */}
+        <div className="absolute inset-0 flex flex-col justify-between py-2 pointer-events-none">
+          {[0, 1, 2, 3].map(i => (
+            <div key={i} className="w-full h-px bg-slate-50" />
+          ))}
+        </div>
+
+        {/* SVG line + gradient */}
+        <svg
+          className="w-full h-full"
+          viewBox="0 0 800 200"
+          preserveAspectRatio="none"
+        >
+          <defs>
+            <linearGradient id="weeklyGradient" x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0%" stopColor="#22c55e" stopOpacity="0.3" />
+              <stop offset="100%" stopColor="#22c55e" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          {/* Gradient fill area */}
+          <path
+            d="M0,150 Q100,80 200,120 T400,60 T600,100 T800,40 V200 H0 Z"
+            fill="url(#weeklyGradient)"
+          />
+          {/* Line */}
+          <path
+            d="M0,150 Q100,80 200,120 T400,60 T600,100 T800,40"
+            fill="none"
+            stroke="#006e2f"
+            strokeWidth="4"
+            strokeLinecap="round"
+          />
+        </svg>
+      </div>
+
+      {/* Day labels */}
+      <div className="flex justify-between mt-4 px-2">
+        {days.map(day => (
+          <span
+            key={day.label}
+            className={
+              day.active
+                ? "text-xs font-bold text-green-700 underline underline-offset-4"
+                : "text-xs font-bold text-slate-400"
+            }
+          >
+            {day.label}
+          </span>
         ))}
       </div>
     </motion.div>
@@ -583,9 +610,9 @@ export function WeeklyActivityWidget() {
 export function RecentProjectsWidget() {
   const projects = [
     { name: "E-commerce Platform", progress: 78, members: 5, color: "bg-blue-500" },
-    { name: "Mobile Banking App", progress: 45, members: 3, color: "bg-purple-500" },
-    { name: "CRM Dashboard", progress: 92, members: 4, color: "bg-emerald-500" },
-    { name: "API Integration", progress: 60, members: 2, color: "bg-orange-500" },
+    { name: "Mobile Banking App",  progress: 45, members: 3, color: "bg-purple-500" },
+    { name: "CRM Dashboard",       progress: 92, members: 4, color: "bg-emerald-500" },
+    { name: "API Integration",     progress: 60, members: 2, color: "bg-orange-500" },
   ]
 
   return (
@@ -624,10 +651,7 @@ export function RecentProjectsWidget() {
             </div>
             <div className="flex -space-x-2">
               {Array.from({ length: Math.min(project.members, 3) }).map((_, j) => (
-                <div
-                  key={j}
-                  className="w-6 h-6 rounded-full bg-slate-200 border-2 border-white text-[10px] flex items-center justify-center font-medium text-slate-500"
-                >
+                <div key={j} className="w-6 h-6 rounded-full bg-slate-200 border-2 border-white text-[10px] flex items-center justify-center font-medium text-slate-500">
                   {j + 1}
                 </div>
               ))}
@@ -644,7 +668,6 @@ export function RecentProjectsWidget() {
   )
 }
 
-// Updated Screenshots Widget - Grouped by User with Horizontal Scroll
 export function ScreenshotsWidget() {
   const screenshotsByUser = [
     {
@@ -701,9 +724,8 @@ export function ScreenshotsWidget() {
       </div>
 
       <div className="space-y-4">
-        {screenshotsByUser.map((user) => (
+        {screenshotsByUser.map(user => (
           <div key={user.userId} className="space-y-2">
-            {/* User Header */}
             <div className="flex items-center gap-2">
               <div className="w-7 h-7 rounded-full bg-gradient-to-br from-slate-200 to-slate-300 flex items-center justify-center text-xs font-medium text-slate-600">
                 {user.userName.split(" ").map(n => n[0]).join("")}
@@ -712,7 +734,6 @@ export function ScreenshotsWidget() {
               <span className="text-xs text-slate-400">{user.screenshots.length} screenshots</span>
             </div>
 
-            {/* Horizontal Scrollable Screenshots */}
             <div className="flex gap-2 overflow-x-auto pb-2 -mx-1 px-1 scrollbar-thin scrollbar-thumb-slate-200 scrollbar-track-transparent">
               {user.screenshots.map((screenshot, i) => (
                 <motion.div
@@ -723,36 +744,21 @@ export function ScreenshotsWidget() {
                   className="flex-shrink-0 group cursor-pointer"
                 >
                   <div className="relative w-28 h-20 rounded-lg bg-gradient-to-br from-slate-100 to-slate-200 overflow-hidden">
-                    {/* Placeholder pattern for screenshot */}
                     <div className="absolute inset-0 opacity-30">
                       <div className="absolute top-2 left-2 w-16 h-1 bg-slate-400 rounded" />
                       <div className="absolute top-5 left-2 w-12 h-1 bg-slate-400 rounded" />
                       <div className="absolute top-8 left-2 w-20 h-1 bg-slate-400 rounded" />
                       <div className="absolute bottom-4 right-2 w-8 h-8 bg-slate-400 rounded" />
                     </div>
-                    
-                    {/* Activity Badge */}
-                    <div
-                      className={`absolute top-1 right-1 px-1.5 py-0.5 rounded text-[10px] font-medium ${
-                        screenshot.activity >= 80
-                          ? "bg-emerald-500/90 text-white"
-                          : screenshot.activity >= 60
-                            ? "bg-amber-500/90 text-white"
-                            : "bg-red-500/90 text-white"
-                      }`}
-                    >
+                    <div className={`absolute top-1 right-1 px-1.5 py-0.5 rounded text-[10px] font-medium ${
+                      screenshot.activity >= 80 ? "bg-emerald-500/90 text-white"
+                      : screenshot.activity >= 60 ? "bg-amber-500/90 text-white"
+                      : "bg-red-500/90 text-white"
+                    }`}>
                       {screenshot.activity}%
                     </div>
-
-                    {/* Hover overlay */}
                     <div className="absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/40 transition-colors flex items-center justify-center">
-                      <svg
-                        className="w-6 h-6 text-white opacity-0 group-hover:opacity-100 transition-opacity"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth={2}
-                      >
+                      <svg className="w-6 h-6 text-white opacity-0 group-hover:opacity-100 transition-opacity" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
                         <circle cx="11" cy="11" r="8" />
                         <line x1="21" y1="21" x2="16.65" y2="16.65" />
                         <line x1="11" y1="8" x2="11" y2="14" />
