@@ -260,7 +260,7 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
 
         {/* Add Task */}
         <button
-          className="relative w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-bold text-white transition-all duration-200 hover:scale-[1.02] active:scale-95 overflow-hidden group"
+          className="relative w-full flex items-center justify-center py-2.5 rounded-xl text-sm font-bold text-white transition-all duration-200 hover:scale-[1.02] active:scale-95 overflow-hidden group"
           style={{ background: "linear-gradient(to bottom right, #006e2f, #22c55e)", boxShadow: "0 8px 20px rgba(0,110,47,0.25)" }}
           onMouseEnter={e => (e.currentTarget.style.boxShadow = "0 14px 32px rgba(0,110,47,0.45)")}
           onMouseLeave={e => (e.currentTarget.style.boxShadow = "0 8px 20px rgba(0,110,47,0.25)")}
@@ -268,10 +268,14 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
           <span className="absolute inset-0 bg-white opacity-0 group-hover:opacity-[0.18] transition-opacity duration-200 rounded-xl pointer-events-none" />
           <span className="absolute inset-0 rounded-xl ring-0 group-hover:ring-2 group-hover:ring-white/40 transition-all duration-200 pointer-events-none" />
           <Plus className="w-4 h-4 shrink-0 relative z-10" />
-          {/* Label animates alongside the sidebar width */}
+          {/* Label — gap created by marginLeft so no space reserved when hidden */}
           <div className="overflow-hidden relative z-10">
             <motion.span
-              animate={{ width: isCollapsed ? 0 : "auto", opacity: isCollapsed ? 0 : 1 }}
+              animate={{
+                width: isCollapsed ? 0 : "auto",
+                opacity: isCollapsed ? 0 : 1,
+                marginLeft: isCollapsed ? 0 : 8,
+              }}
               transition={{ type: "spring", stiffness: 300, damping: 30 }}
               className="block whitespace-nowrap"
             >
@@ -282,8 +286,11 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
 
         {/* User card */}
         <div ref={userMenuRef} className="relative">
-          <div className="flex items-center rounded-xl bg-slate-100/60 px-2 py-2 overflow-hidden">
-            {/* Avatar — always visible, always same size */}
+          <div className={cn(
+            "flex items-center rounded-xl bg-slate-100/60 overflow-hidden",
+            isCollapsed ? "justify-center p-2" : "px-2 py-2"
+          )}>
+            {/* Avatar — always same size, centred when collapsed */}
             <img
               src="https://api.dicebear.com/7.x/avataaars/svg?seed=Alex"
               alt="Alex Rivera"
