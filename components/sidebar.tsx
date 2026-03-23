@@ -1,434 +1,352 @@
 "use client"
 
-import { useState, useEffect, useRef } from "react"
-import { motion, AnimatePresence, useDragControls } from "framer-motion"
+import { useState, useRef, useEffect } from "react"
+import { motion, AnimatePresence } from "framer-motion"
+import * as ContextMenu from "@radix-ui/react-context-menu"
 import {
-  Bell,
-  HelpCircle,
-  Search,
-  ChevronRight,
-  ChevronDown,
-  ChevronUp,
-  Square,
-  Play,
-  Check,
-  Timer,
-  X,
+  Star,
+  ChevronLeft,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Plus,
+  MoreVertical,
+  User,
+  LogOut,
+  RefreshCw,
+  Sun,
+  Moon,
+  Monitor,
+  type LucideIcon,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { NAV_SECTIONS, getSectionForPage, getPageLabel } from "./nav-sections"
+import { NAV_SECTIONS, type NavSection } from "./nav-sections"
 
 // ─── Props ────────────────────────────────────────────────────────────────────
 
-interface TopbarProps {
+interface SidebarProps {
+  isCollapsed: boolean
+  onToggleCollapse: () => void
   activeItem: string
   onNavigate: (id: string) => void
-  /** Pass the sidebar isCollapsed state so the button adapts */
-  isCollapsed?: boolean
-  searchPlaceholder?: string
 }
 
-// ─── Draggable timer popup ────────────────────────────────────────────────────
+// ─── Component ────────────────────────────────────────────────────────────────
 
-interface TimerPopupProps {
-  time: number
-  isRunning: boolean
-  onToggle: () => void
-  onClose: () => void
-  fmt: (s: number) => string
-}
+export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate }: SidebarProps) {
 
-function TimerPopup({ time, isRunning, onToggle, onClose, fmt }: TimerPopupProps) {
-  const dragControls  = useDragControls()
-  const constraintRef = useRef<HTMLDivElement>(null)
+  const [hiddenSections, setHiddenSections] = useState<Set<string>>(new Set())
+  const [favorites, setFavorites]           = useState<Set<string>>(new Set())
+  const [userMenuOpen, setUserMenuOpen]     = useState(false)
+  const [theme, setTheme]                   = useState<"light" | "dark" | "system">("light")
+  const userMenuRef                         = useRef<HTMLDivElement>(null)
 
-  return (
-    <>
-      {/* Full-screen drag constraint layer */}
-      <div ref={constraintRef} className="fixed inset-0 z-[60] pointer-events-none" />
-
-      <motion.div
-        drag
-        dragControls={dragControls}
-        dragConstraints={constraintRef}
-        dragElastic={0.08}
-        dragMomentum={false}
-        initial={{ opacity: 0, y: 16, scale: 0.95 }}
-        animate={{ opacity: 1, y: 0,  scale: 1    }}
-        exit={{   opacity: 0, y: 16, scale: 0.95  }}
-        transition={{ type: "spring", stiffness: 420, damping: 32 }}
-        className="fixed bottom-6 right-6 z-[70] bg-white border border-slate-200 p-3 rounded-2xl shadow-2xl select-none flex items-center gap-4 cursor-default"
-        onPointerDown={e => dragControls.start(e)}
-        style={{ cursor: "grab" }}
-      >
-        {/* Left: pulse dot + task label */}
-        <div className="flex items-center gap-3 pr-4 border-r border-slate-100">
-          <span className={cn(
-            "w-2.5 h-2.5 rounded-full shrink-0",
-            isRunning ? "bg-green-500 animate-pulse" : "bg-slate-300"
-          )} />
-          <div>
-            <p className="text-[9px] font-black text-slate-400 uppercase tracking-tighter leading-none">Task</p>
-            <p className="text-xs font-bold text-slate-900 truncate max-w-[120px]">Hubstaff OS Dashboard</p>
-          </div>
-        </div>
-
-        {/* Center: mono time */}
-        <motion.span
-          key={Math.floor(time / 60)}
-          initial={{ opacity: 0.6 }}
-          animate={{ opacity: 1 }}
-          className="text-xl font-black font-mono tracking-tighter tabular-nums text-slate-900"
-        >
-          {fmt(time)}
-        </motion.span>
-
-        {/* Right: stop/start button */}
-        <motion.button
-          whileHover={{ scale: 1.06 }}
-          whileTap={{ scale: 0.94 }}
-          onClick={e => { e.stopPropagation(); onToggle() }}
-          className={cn(
-            "w-8 h-8 rounded-lg flex items-center justify-center transition-colors shrink-0",
-            isRunning ? "bg-red-500 hover:bg-red-600 text-white" : "text-white"
-          )}
-          style={!isRunning ? { background: "linear-gradient(to bottom right,#006e2f,#22c55e)" } : undefined}
-        >
-          {isRunning
-            ? <Square className="w-4 h-4 fill-white text-white" />
-            : <Play   className="w-4 h-4 fill-white text-white ml-0.5" />
-          }
-        </motion.button>
-
-        {/* Close — small x tucked at top-right */}
-        <button
-          onClick={e => { e.stopPropagation(); onClose() }}
-          className="absolute -top-2 -right-2 w-5 h-5 bg-slate-200 hover:bg-slate-300 rounded-full flex items-center justify-center transition-colors"
-        >
-          <X className="w-3 h-3 text-slate-500" />
-        </button>
-      </motion.div>
-    </>
-  )
-}
-
-// ─── Main Topbar ──────────────────────────────────────────────────────────────
-
-export function Topbar({
-  activeItem,
-  onNavigate,
-  isCollapsed = false,
-  searchPlaceholder,
-}: TopbarProps) {
-
-  // ── timer state ──
-  const [isTimerRunning,    setIsTimerRunning]    = useState(false)
-  const [time,              setTime]              = useState(0)
-  const [showPopup,         setShowPopup]         = useState(false)
-  const [showTimerTooltip,  setShowTimerTooltip]  = useState(false)
-
-  // ── other state ──
-  const [notifOpen,  setNotifOpen]  = useState(false)
-  const [sectionOpen,setSectionOpen]= useState(false)
-  const [hasNotif]                  = useState(true)
-
-  const sectionRef = useRef<HTMLDivElement>(null)
-  const notifRef   = useRef<HTMLDivElement>(null)
-
-  const currentSection = getSectionForPage(activeItem)
-  const currentPage    = getPageLabel(activeItem)
-  const placeholder    = searchPlaceholder
-    ?? (currentSection ? `Search ${currentSection.label.toLowerCase()}...` : "Search...")
-
-  // ── timer tick ──
-  useEffect(() => {
-    if (!isTimerRunning) return
-    const id = setInterval(() => setTime(t => t + 1), 1000)
-    return () => clearInterval(id)
-  }, [isTimerRunning])
-
-  // ── close dropdowns on outside click ──
   useEffect(() => {
     function onDown(e: MouseEvent) {
-      if (sectionRef.current && !sectionRef.current.contains(e.target as Node)) setSectionOpen(false)
-      if (notifRef.current   && !notifRef.current.contains(e.target as Node))   setNotifOpen(false)
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node))
+        setUserMenuOpen(false)
     }
-    document.addEventListener("mousedown", onDown)
+    if (userMenuOpen) document.addEventListener("mousedown", onDown)
     return () => document.removeEventListener("mousedown", onDown)
-  }, [])
+  }, [userMenuOpen])
 
-  function fmt(s: number) {
-    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60
-    return `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}`
+  function isSectionActive(section: NavSection) {
+    return section.id === activeItem || section.pages.some(p => p.id === activeItem)
   }
 
-  /** Clicking the topbar timer button:
-   *  - Not running + popup closed → start timer + open popup
-   *  - Running                    → toggle popup visibility
-   *  - Paused (was used before)   → resume + open popup
-   */
-  function handleTimerClick() {
-    if (!isTimerRunning) {
-      setIsTimerRunning(true)
-      setShowPopup(true)
-    } else {
-      setShowPopup(v => !v)
-    }
+  function handleSectionClick(section: NavSection) {
+    const target = section.pages[0]?.id ?? section.id
+    onNavigate(target)
   }
 
-  function handlePopupToggle() { setIsTimerRunning(v => !v) }
-
-  function handlePopupClose() {
-    if (!isTimerRunning) setTime(0) // reset only if paused
-    setShowPopup(false)
+  function toggleHidden(id: string) {
+    setHiddenSections(prev => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s })
   }
 
-  function navigateTo(id: string) { onNavigate(id); setSectionOpen(false) }
+  function toggleFavorite(id: string) {
+    setFavorites(prev => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s })
+  }
+
+  function openInNewTab(id: string) {
+    window.open(`/${id.replace("-", "/")}`, "_blank")
+  }
+
+  const visibleSections = NAV_SECTIONS.filter(s => s.id !== "favorites" && !hiddenSections.has(s.id))
+
+  const THEME_OPTIONS: { label: string; value: "light" | "dark" | "system"; icon: LucideIcon }[] = [
+    { label: "Light",  value: "light",  icon: Sun     },
+    { label: "Dark",   value: "dark",   icon: Moon    },
+    { label: "System", value: "system", icon: Monitor },
+  ]
+
+  const USER_MENU = [
+    { label: "Profile",     icon: User,      action: () => { onNavigate("profile");  setUserMenuOpen(false) }, danger: false },
+    { label: "Settings",    icon: User,      action: () => { onNavigate("settings"); setUserMenuOpen(false) }, danger: false },
+    { label: "Switch user", icon: RefreshCw, action: () => setUserMenuOpen(false),                            danger: false },
+    { label: "Log out",     icon: LogOut,    action: () => setUserMenuOpen(false),                            danger: true  },
+  ]
 
   return (
-    <>
-      <header className="sticky top-0 z-40 grid grid-cols-3 items-center w-full px-6 bg-white/80 backdrop-blur-xl border-b border-slate-100/50 shadow-sm shrink-0 h-16">
-
-        {/* ── Col 1: Breadcrumb (left-aligned) ────────────────────────────────── */}
-        <div className="flex items-center">
-          <div ref={sectionRef} className="relative flex items-center gap-1.5">
-
-            {/* Section — plain text, goes to first page */}
-            <button
-              onClick={() => { const p = currentSection?.pages[0]?.id ?? currentSection?.id; if (p) onNavigate(p) }}
-              className="text-sm font-medium text-slate-400 hover:text-slate-700 transition-colors whitespace-nowrap"
+    <motion.aside
+      initial={false}
+      animate={{ width: isCollapsed ? 80 : 272 }}
+      transition={{ type: "spring", stiffness: 300, damping: 30 }}
+      className="h-screen bg-slate-50 border-r border-slate-200 flex flex-col overflow-hidden shrink-0"
+    >
+      {/* ── Logo ── */}
+      <div className="flex items-center justify-between px-3 pt-5 pb-4 shrink-0">
+        <AnimatePresence initial={false}>
+          {!isCollapsed && (
+            <motion.div
+              key="logo"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.15 }}
+              className="whitespace-nowrap overflow-hidden min-w-0"
             >
-              {currentSection?.label ?? "Home"}
-            </button>
+              <h1 className="text-[17px] font-bold tracking-tight text-slate-900 leading-tight">Hubstaff OS</h1>
+              <p className="text-[9px] uppercase tracking-widest text-slate-400 font-bold leading-tight">Productivity Suite</p>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-            <ChevronRight className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+        {/* Collapse toggle — always centred in its own fixed slot */}
+        <button
+          onClick={onToggleCollapse}
+          className={cn(
+            "w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-200/70 transition-colors shrink-0",
+            isCollapsed && "mx-auto"
+          )}
+        >
+          <motion.div
+            animate={{ rotate: isCollapsed ? 180 : 0 }}
+            transition={{ type: "spring", stiffness: 300, damping: 30 }}
+          >
+            <ChevronLeft className="w-4 h-4 text-slate-400" />
+          </motion.div>
+        </button>
+      </div>
 
-            {/* Current page — opens dropdown */}
-            <button
-              onClick={() => setSectionOpen(v => !v)}
-              className={cn(
-                "flex items-center gap-1 text-sm font-bold transition-all rounded-lg px-2 py-1",
-                sectionOpen ? "text-slate-900 bg-slate-100" : "text-slate-900 hover:bg-slate-100/70"
-              )}
+      {/* ── Nav ── */}
+      <nav
+        className="flex-1 overflow-y-auto pt-2 pb-3 px-2"
+        style={{ scrollbarWidth: "thin", scrollbarColor: "#cbd5e1 transparent" }}
+      >
+        <style>{`
+          aside nav::-webkit-scrollbar { width: 3px; }
+          aside nav::-webkit-scrollbar-track { background: transparent; }
+          aside nav::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 9999px; }
+          aside nav::-webkit-scrollbar-thumb:hover { background-color: #94a3b8; }
+          aside nav::-webkit-scrollbar-button { display: none; }
+        `}</style>
+
+        <div className="flex flex-col" style={{ gap: "6px" }}>
+          {visibleSections.map(section => {
+            const Icon     = section.icon
+            const isActive = isSectionActive(section)
+            const isFav    = favorites.has(section.id)
+
+            return (
+              <ContextMenu.Root key={section.id}>
+                <ContextMenu.Trigger asChild>
+                  <button
+                    onClick={() => handleSectionClick(section)}
+                    title={isCollapsed ? section.label : undefined}
+                    className={cn(
+                      "relative w-full flex items-center rounded-xl text-sm font-medium tracking-tight transition-colors duration-150 group",
+                      isCollapsed
+                        ? "justify-center p-2.5"   // icon-only: equal padding, centred
+                        : "px-3 py-2.5 gap-2.5",  // expanded: normal row
+                      isActive
+                        ? "bg-white shadow-sm text-green-700 font-semibold"
+                        : "text-slate-500 hover:text-slate-900 hover:bg-white/70 hover:shadow-sm"
+                    )}
+                  >
+                    {/* Active left bar — only in collapsed */}
+                    {isActive && isCollapsed && (
+                      <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-green-500 rounded-r-full" />
+                    )}
+
+                    <Icon className={cn(
+                      "shrink-0 w-[18px] h-[18px] transition-colors",
+                      isActive ? "text-green-600" : isFav ? "text-amber-400" : "text-slate-400 group-hover:text-slate-600"
+                    )} />
+
+                    {/* Label + star — only rendered when expanded */}
+                    {!isCollapsed && (
+                      <motion.span
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        transition={{ duration: 0.15 }}
+                        className="flex-1 text-left truncate"
+                      >
+                        {section.label}
+                      </motion.span>
+                    )}
+
+                    {!isCollapsed && isFav && section.id !== "favorites" && (
+                      <Star className="w-3 h-3 text-amber-400 fill-amber-400 shrink-0" />
+                    )}
+                  </button>
+                </ContextMenu.Trigger>
+
+                <ContextMenu.Portal>
+                  <ContextMenu.Content className="min-w-[190px] bg-white rounded-xl shadow-xl border border-slate-100 p-1.5 z-50 animate-in fade-in-0 zoom-in-95">
+                    <ContextMenu.Item onClick={() => toggleFavorite(section.id)}
+                      className="flex items-center gap-2.5 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 rounded-lg cursor-pointer outline-none transition-colors">
+                      <Star className={cn("w-4 h-4", isFav ? "text-amber-400 fill-amber-400" : "text-slate-400")} />
+                      {isFav ? "Remove from Favorites" : "Add to Favorites"}
+                    </ContextMenu.Item>
+                    <ContextMenu.Item onClick={() => openInNewTab(section.id)}
+                      className="flex items-center gap-2.5 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 rounded-lg cursor-pointer outline-none transition-colors">
+                      <ExternalLink className="w-4 h-4 text-slate-400" />
+                      Open in New Tab
+                    </ContextMenu.Item>
+                    <ContextMenu.Separator className="h-px bg-slate-100 my-1" />
+                    <ContextMenu.Item onClick={() => toggleHidden(section.id)}
+                      className="flex items-center gap-2.5 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 rounded-lg cursor-pointer outline-none transition-colors">
+                      <EyeOff className="w-4 h-4 text-slate-400" />
+                      Hide from Sidebar
+                    </ContextMenu.Item>
+                  </ContextMenu.Content>
+                </ContextMenu.Portal>
+              </ContextMenu.Root>
+            )
+          })}
+        </div>
+
+        {/* Hidden recovery */}
+        {hiddenSections.size > 0 && !isCollapsed && (
+          <div className="mt-4 pt-3 border-t border-slate-200/60">
+            <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400 px-2 mb-2">Hidden</p>
+            {Array.from(hiddenSections).map(id => {
+              const section = NAV_SECTIONS.find(s => s.id === id)
+              if (!section) return null
+              const Icon = section.icon
+              return (
+                <button key={id} onClick={() => toggleHidden(id)}
+                  className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-slate-400 hover:text-slate-700 hover:bg-white/70 transition-colors">
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="flex-1 text-left truncate">{section.label}</span>
+                  <Eye className="w-3.5 h-3.5 shrink-0" />
+                </button>
+              )
+            })}
+          </div>
+        )}
+      </nav>
+
+      {/* ── Bottom ── */}
+      <div className="px-2 pb-4 pt-3 border-t border-slate-200/50 space-y-3 shrink-0">
+
+        {/* Add Task */}
+        <button
+          className="relative w-full flex items-center justify-center py-2.5 rounded-xl text-sm font-bold text-white transition-all duration-200 hover:scale-[1.02] active:scale-95 overflow-hidden group"
+          style={{ background: "linear-gradient(to bottom right, #006e2f, #22c55e)", boxShadow: "0 8px 20px rgba(0,110,47,0.25)" }}
+          onMouseEnter={e => (e.currentTarget.style.boxShadow = "0 14px 32px rgba(0,110,47,0.45)")}
+          onMouseLeave={e => (e.currentTarget.style.boxShadow = "0 8px 20px rgba(0,110,47,0.25)")}
+        >
+          <span className="absolute inset-0 bg-white opacity-0 group-hover:opacity-[0.18] transition-opacity duration-200 rounded-xl pointer-events-none" />
+          <span className="absolute inset-0 rounded-xl ring-0 group-hover:ring-2 group-hover:ring-white/40 transition-all duration-200 pointer-events-none" />
+          <Plus className="w-4 h-4 shrink-0 relative z-10" />
+          {!isCollapsed && (
+            <motion.span
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.15 }}
+              className="ml-2 whitespace-nowrap relative z-10"
             >
-              <span>{currentPage}</span>
-              <motion.div animate={{ rotate: sectionOpen ? 180 : 0 }} transition={{ duration: 0.18 }}>
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+              Add Task
+            </motion.span>
+          )}
+        </button>
+
+        {/* User card */}
+        <div ref={userMenuRef} className="relative">
+          <div className={cn(
+            "flex items-center rounded-xl bg-slate-100/60",
+            isCollapsed ? "justify-center p-2" : "px-2 py-2"
+          )}>
+            <img
+              src="https://api.dicebear.com/7.x/avataaars/svg?seed=Alex"
+              alt="Alex Rivera"
+              className="w-8 h-8 rounded-full border-2 border-white shadow-sm shrink-0 bg-slate-200"
+            />
+            {!isCollapsed && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.15 }}
+                className="flex-1 min-w-0 ml-2.5"
+              >
+                <p className="text-xs font-bold text-slate-900 truncate leading-none">Alex Rivera</p>
+                <p className="text-[10px] text-slate-500 truncate mt-0.5">Admin Account</p>
               </motion.div>
-            </button>
+            )}
+            {!isCollapsed && (
+              <button
+                onClick={() => setUserMenuOpen(v => !v)}
+                className={cn(
+                  "shrink-0 p-1 rounded-md transition-colors cursor-pointer ml-auto",
+                  userMenuOpen ? "bg-slate-200 text-slate-700" : "hover:bg-slate-200/70 text-slate-400"
+                )}
+              >
+                <MoreVertical className="w-4 h-4" />
+              </button>
+            )}
+          </div>
 
-            {/* Pages dropdown */}
-            <AnimatePresence>
-              {sectionOpen && currentSection && (
-                <motion.div
-                  initial={{ opacity: 0, y: -8, scale: 0.96 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -8, scale: 0.96 }}
-                  transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
-                  className="absolute left-0 top-full mt-2 w-56 bg-white rounded-xl shadow-xl border border-slate-100 py-1.5 z-50 overflow-hidden"
-                >
-                  <div className="px-3 py-2 border-b border-slate-100 mb-1">
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">{currentSection.label}</p>
+          <AnimatePresence>
+            {userMenuOpen && !isCollapsed && (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95, y: 8 }} animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: 8 }} transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
+                className="absolute bottom-full mb-2 left-0 right-0 bg-white rounded-xl shadow-2xl border border-slate-100 overflow-hidden z-50"
+              >
+                <div className="flex items-center gap-2.5 px-3 py-3 border-b border-slate-100 bg-slate-50/60">
+                  <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Alex" alt="Alex Rivera"
+                    className="w-8 h-8 rounded-full border-2 border-white shadow-sm shrink-0 bg-slate-200" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-900 truncate leading-none">Alex Rivera</p>
+                    <p className="text-[10px] text-slate-500 truncate mt-0.5">alex@company.com</p>
                   </div>
-                  {currentSection.pages.map(page => {
-                    const isCur = activeItem === page.id
+                </div>
+                <div className="p-1.5 space-y-0.5">
+                  {USER_MENU.map(m => {
+                    const MIcon = m.icon
                     return (
-                      <button key={page.id} onClick={() => navigateTo(page.id)}
-                        className={cn("w-full flex items-center justify-between px-3 py-2.5 text-sm transition-colors text-left",
-                          isCur ? "text-green-700 font-semibold bg-green-50" : "text-slate-600 hover:bg-slate-50 font-medium")}>
-                        {page.label}
-                        {isCur && <Check className="w-3.5 h-3.5 text-green-600 shrink-0" />}
+                      <button key={m.label} onClick={m.action}
+                        className={cn("w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors text-left",
+                          m.danger ? "text-red-500 hover:bg-red-50" : "text-slate-700 hover:bg-slate-100")}>
+                        <MIcon className={cn("w-4 h-4 shrink-0", m.danger ? "text-red-400" : "text-slate-400")} />
+                        {m.label}
                       </button>
                     )
                   })}
-                  {NAV_SECTIONS.filter(s => s.id !== currentSection.id && s.pages.length > 1).length > 0 && (
-                    <>
-                      <div className="h-px bg-slate-100 mx-3 my-1.5" />
-                      <div className="px-3 pb-1">
-                        <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1.5">Other sections</p>
-                        {NAV_SECTIONS.filter(s => s.id !== currentSection.id && s.pages.length > 1).map(s => (
-                          <button key={s.id} onClick={() => navigateTo(s.pages[0].id)}
-                            className="w-full flex items-center gap-2 px-1 py-1.5 text-xs text-slate-400 hover:text-slate-700 transition-colors text-left rounded-lg hover:bg-slate-50">
-                            <ChevronRight className="w-3 h-3 shrink-0" />
-                            {s.label}
-                          </button>
-                        ))}
-                      </div>
-                    </>
-                  )}
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-        </div>{/* end col 1 */}
-
-        {/* ── Col 2: Search — always perfectly centred ────────────────────────── */}
-        <div className="flex items-center justify-center">
-          <div className="flex items-center gap-2 bg-slate-100 px-3 py-1.5 rounded-xl w-72 focus-within:ring-2 focus-within:ring-green-500/20 transition-all">
-            <Search className="w-4 h-4 text-slate-400 shrink-0" />
-            <input type="text" placeholder={placeholder}
-              className="bg-transparent border-none focus:ring-0 text-sm w-full placeholder:text-slate-400 outline-none text-slate-700" />
-          </div>
+                </div>
+                <div className="px-3 py-2.5 border-t border-slate-100 bg-slate-50/40">
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-2">Theme</p>
+                  <div className="flex items-center gap-1.5">
+                    {THEME_OPTIONS.map(t => {
+                      const TIcon = t.icon
+                      const active = theme === t.value
+                      return (
+                        <button key={t.value} onClick={() => setTheme(t.value)}
+                          className={cn("flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg text-xs font-semibold transition-all",
+                            active ? "bg-green-600 text-white shadow-sm" : "text-slate-500 hover:bg-slate-200/60 bg-slate-100")}>
+                          <TIcon className="w-3.5 h-3.5" />
+                          <span className="text-[11px]">{t.label}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
-
-        {/* ── Col 3: Notif + help + timer button (right-aligned) ──────────────── */}
-        <div className="flex items-center gap-1 justify-end">
-
-          {/* Notifications */}
-          <div ref={notifRef} className="relative">
-            <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
-              onClick={() => setNotifOpen(v => !v)}
-              className="w-10 h-10 flex items-center justify-center rounded-xl text-slate-400 hover:text-green-600 hover:bg-slate-100 transition-colors relative"
-              title="Notifications"
-            >
-              <Bell className="w-5 h-5" />
-              {hasNotif && <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} className="absolute top-2 right-2 w-2 h-2 bg-red-500 rounded-full" />}
-            </motion.button>
-            <AnimatePresence>
-              {notifOpen && (
-                <motion.div
-                  initial={{ opacity: 0, y: -8, scale: 0.96 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -8, scale: 0.96 }}
-                  transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
-                  className="absolute right-0 top-full mt-2 w-80 bg-white rounded-xl shadow-xl border border-slate-100 z-50 overflow-hidden"
-                >
-                  <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-                    <p className="text-sm font-bold text-slate-800">Notifications</p>
-                    <button className="text-xs text-green-600 font-semibold hover:underline">Mark all read</button>
-                  </div>
-                  <div className="divide-y divide-slate-50">
-                    {[
-                      { title: "Budget alert",      body: "Enterprise Onboarding is at 100% budget.", time: "2m ago",  dot: "bg-red-500"   },
-                      { title: "New timesheet",     body: "Sarah submitted timesheets for approval.",  time: "18m ago", dot: "bg-blue-500"  },
-                      { title: "Project milestone", body: "Phoenix Redesign hit 80% completion.",      time: "1h ago",  dot: "bg-green-500" },
-                    ].map((n, i) => (
-                      <button key={i} className="w-full flex items-start gap-3 px-4 py-3 hover:bg-slate-50 transition-colors text-left">
-                        <span className={cn("w-2 h-2 rounded-full mt-1.5 shrink-0", n.dot)} />
-                        <div className="flex-1 min-w-0">
-                          <p className="text-xs font-bold text-slate-800">{n.title}</p>
-                          <p className="text-xs text-slate-500 mt-0.5 truncate">{n.body}</p>
-                        </div>
-                        <span className="text-[10px] text-slate-400 shrink-0 mt-0.5">{n.time}</span>
-                      </button>
-                    ))}
-                  </div>
-                  <div className="px-4 py-2.5 bg-slate-50/60 border-t border-slate-100">
-                    <button className="w-full text-xs text-green-600 font-semibold hover:underline text-center">View all notifications</button>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-
-          {/* Help */}
-          <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
-            className="w-10 h-10 flex items-center justify-center rounded-xl text-slate-400 hover:text-green-600 hover:bg-slate-100 transition-colors"
-            title="Help"
-          >
-            <HelpCircle className="w-5 h-5" />
-          </motion.button>
-
-          <div className="h-8 w-px bg-slate-100 mx-1" />
-
-          {/* ── Timer button ──────────────────────────────────────────────────
-              • isCollapsed=true  → icon only (no text)
-              • isCollapsed=false → full pill with label
-              • isTimerRunning    → green + live time + chevron to toggle popup
-              • paused + time > 0 → "Resume timer" + hover tooltip shows time
-              • never started     → "Start timer"
-          ────────────────────────────────────────────────────────────────── */}
-          <div
-            className="relative"
-            onMouseEnter={() => setShowTimerTooltip(true)}
-            onMouseLeave={() => setShowTimerTooltip(false)}
-          >
-            {/* Hover tooltip — only when paused and has been used */}
-            <AnimatePresence>
-              {showTimerTooltip && !isTimerRunning && time > 0 && (
-                <motion.div
-                  initial={{ opacity: 0, y: 4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 4 }}
-                  transition={{ duration: 0.12 }}
-                  className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap shadow-lg z-50 pointer-events-none"
-                >
-                  Paused · {fmt(time)}
-                  <span className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-slate-800" />
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            <motion.button
-              whileHover={{ scale: 1.03 }}
-              whileTap={{ scale: 0.97 }}
-              onClick={handleTimerClick}
-              className={cn(
-                "relative flex items-center font-bold text-sm text-white rounded-xl overflow-hidden transition-shadow",
-                // collapsed = tight square; expanded = pill
-                isCollapsed ? "p-2.5" : "gap-2 px-4 py-2",
-                isTimerRunning
-                  ? "bg-green-600 shadow-lg shadow-green-600/30 hover:bg-green-700"
-                  : "shadow-lg shadow-green-600/20"
-              )}
-              style={!isTimerRunning ? { background: "linear-gradient(to bottom right,#006e2f,#22c55e)" } : undefined}
-            >
-              {/* Running pulse dot — expanded only */}
-              {isTimerRunning && !isCollapsed && (
-                <span className="w-2 h-2 rounded-full bg-white/80 animate-pulse shrink-0" />
-              )}
-
-              {/* Icon */}
-              {isTimerRunning
-                ? <Timer className={cn("shrink-0", isCollapsed ? "w-5 h-5" : "w-4 h-4")} />
-                : <Play  className={cn("shrink-0 fill-white", isCollapsed ? "w-5 h-5 ml-0.5" : "w-4 h-4 ml-0.5")} />
-              }
-
-              {/* Label — hidden when sidebar collapsed */}
-              {!isCollapsed && (
-                <motion.span
-                  key={isTimerRunning ? "running" : time > 0 ? "resume" : "start"}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ duration: 0.15 }}
-                  className="whitespace-nowrap"
-                >
-                  {isTimerRunning
-                    ? fmt(time)
-                    : time > 0
-                    ? "Resume timer"
-                    : "Start timer"
-                  }
-                </motion.span>
-              )}
-
-              {/* Chevron to toggle popup — expanded + running only */}
-              {!isCollapsed && isTimerRunning && (
-                <motion.div
-                  animate={{ rotate: showPopup ? 180 : 0 }}
-                  transition={{ duration: 0.18 }}
-                  className="shrink-0"
-                >
-                  <ChevronUp className="w-3.5 h-3.5 text-white/70" />
-                </motion.div>
-              )}
-            </motion.button>
-          </div>
-        </div>
-      </header>
-
-      {/* ── Floating draggable timer popup ───────────────────────────────────── */}
-      <AnimatePresence>
-        {showPopup && (
-          <TimerPopup
-            time={time}
-            isRunning={isTimerRunning}
-            onToggle={handlePopupToggle}
-            onClose={handlePopupClose}
-            fmt={fmt}
-          />
-        )}
-      </AnimatePresence>
-    </>
+      </div>
+    </motion.aside>
   )
 }
