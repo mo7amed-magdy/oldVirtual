@@ -94,7 +94,10 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
       className="h-screen bg-slate-50 border-r border-slate-200 flex flex-col overflow-hidden shrink-0"
     >
       {/* ── Logo ── */}
-      <div className="flex items-center justify-between px-4 pt-5 pb-4 shrink-0">
+      <div className={cn(
+        "flex items-center pt-5 pb-4 shrink-0",
+        isCollapsed ? "justify-center px-2" : "justify-between px-4"
+      )}>
         <AnimatePresence mode="wait">
           {!isCollapsed && (
             <motion.div key="logo"
@@ -115,9 +118,9 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
         </button>
       </div>
 
-      {/* ── Nav — section headers only, generous spacing ── */}
+      {/* ── Nav ── */}
       <nav
-        className="flex-1 overflow-y-auto px-3 pt-2 pb-3"
+        className={cn("flex-1 overflow-y-auto pt-2 pb-3", isCollapsed ? "px-2" : "px-3")}
         style={{ scrollbarWidth: "thin", scrollbarColor: "#cbd5e1 transparent" }}
       >
         <style>{`
@@ -128,7 +131,7 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
           aside nav::-webkit-scrollbar-button { display: none; }
         `}</style>
 
-        {/* 6px gap between every section — clean breathing room */}
+        {/* 6px gap between every section */}
         <div className="flex flex-col" style={{ gap: "6px" }}>
           {visibleSections.map(section => {
             const Icon     = section.icon
@@ -142,23 +145,33 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
                     onClick={() => handleSectionClick(section)}
                     title={isCollapsed ? section.label : undefined}
                     className={cn(
-                      "relative w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium tracking-tight transition-all duration-150 group",
+                      "relative w-full flex items-center rounded-xl text-sm font-medium tracking-tight transition-all duration-150 group",
+                      // collapsed: centre the icon, no horizontal padding waste
+                      isCollapsed
+                        ? "justify-center p-2.5"
+                        : "gap-3 px-3 py-2.5",
                       isActive
                         ? "bg-white shadow-sm text-green-700 font-semibold"
                         : "text-slate-500 hover:text-slate-900 hover:bg-white/70 hover:shadow-sm"
                     )}
                   >
-                    {/* Collapsed active indicator */}
+                    {/* Collapsed active indicator — thin left bar */}
                     {isActive && isCollapsed && (
                       <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-green-500 rounded-r-full" />
                     )}
 
+                    {/* Icon — always centred in collapsed mode */}
                     <Icon className={cn(
                       "shrink-0 transition-colors",
-                      isCollapsed ? "w-5 h-5 mx-auto" : "w-[18px] h-[18px]",
-                      isActive ? "text-green-600" : isFav ? "text-amber-400" : "text-slate-400 group-hover:text-slate-600"
+                      isCollapsed ? "w-5 h-5" : "w-[18px] h-[18px]",
+                      isActive
+                        ? "text-green-600"
+                        : isFav
+                        ? "text-amber-400"
+                        : "text-slate-400 group-hover:text-slate-600"
                     )} />
 
+                    {/* Label — only in expanded mode */}
                     <AnimatePresence mode="wait">
                       {!isCollapsed && (
                         <motion.span key="lbl"
@@ -224,7 +237,11 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
       </nav>
 
       {/* ── Bottom ── */}
-      <div className="px-3 pb-4 pt-3 border-t border-slate-200/50 space-y-3 shrink-0">
+      <div className={cn(
+        "pb-4 pt-3 border-t border-slate-200/50 space-y-3 shrink-0",
+        isCollapsed ? "px-2" : "px-3"
+      )}>
+        {/* Add Task */}
         <button
           className="relative w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-bold text-white transition-all duration-200 hover:scale-[1.02] active:scale-95 overflow-hidden group"
           style={{ background: "linear-gradient(to bottom right, #006e2f, #22c55e)", boxShadow: "0 8px 20px rgba(0,110,47,0.25)" }}
@@ -246,10 +263,18 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
           </AnimatePresence>
         </button>
 
+        {/* User card */}
         <div ref={userMenuRef} className="relative">
-          <div className="flex items-center gap-2.5 px-2 py-2 rounded-xl bg-slate-100/60">
-            <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Alex" alt="Alex Rivera"
-              className="w-8 h-8 rounded-full border-2 border-white shadow-sm shrink-0 bg-slate-200" />
+          <div className={cn(
+            "flex items-center rounded-xl bg-slate-100/60 transition-all",
+            isCollapsed ? "justify-center p-2" : "gap-2.5 px-2 py-2"
+          )}>
+            {/* Avatar — same fixed size, centred in both states */}
+            <img
+              src="https://api.dicebear.com/7.x/avataaars/svg?seed=Alex"
+              alt="Alex Rivera"
+              className="w-8 h-8 rounded-full border-2 border-white shadow-sm shrink-0 bg-slate-200"
+            />
             <AnimatePresence mode="wait">
               {!isCollapsed && (
                 <motion.div key="user-info"
