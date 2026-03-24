@@ -5,7 +5,7 @@ import { Sidebar } from "@/components/sidebar"
 import { Topbar } from "@/components/topbar"
 import { DashboardContainer } from "@/components/dashboard/dashboard-container"
 import { CommandCenter } from "@/components/dashboard/command-center"
-import { ProjectManagementOverview } from "@/components/Projects/Overview"
+import { ProjectManagementOverview } from "@/components/Projects/project-management-overview"
 import { TimesheetsViewEdit } from "@/components/timesheets/view-edit"
 import { TimesheetsApprovals } from "@/components/timesheets/approvals"
 import { ActivityScreenshots } from "@/components/activity/screenshots"
@@ -45,16 +45,16 @@ function Placeholder({ title }: { title: string }) {
 
 export default function Home() {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
-  const [activeItem, setActiveItem] = useState("dashboard")
+  const [activeItem, setActiveItem] = useState("command-center")
 
   function renderContent() {
     switch (activeItem) {
       // ── Dashboard
-      case "General":
-        return <DashboardContainer />
-
-      // ── Command Center
       case "command-center":
+        return <CommandCenter onNavigate={setActiveItem} />
+      case "general":
+        return <DashboardContainer />
+      case "dashboard":
         return <CommandCenter onNavigate={setActiveItem} />
 
       // ── Project Management Overview
