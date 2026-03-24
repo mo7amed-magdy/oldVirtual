@@ -59,6 +59,7 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "Project Management",
     icon: Folder,
     pages: [
+      { label: "Overview",          id: "pm-overview"      },
       { label: "Projects",          id: "pm-projects"      },
       { label: "Tasks",             id: "pm-tasks"         },
       { label: "Clients",           id: "pm-clients"       },
