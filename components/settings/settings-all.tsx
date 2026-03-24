@@ -1,70 +1,36 @@
 "use client"
 
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
+import { OrganizationSettingsPage } from "./organization-settings"
 
 const cards = [
-  {
-    icon: "table_chart",
-    title: "Organization Settings",
-    description: "General details, company branding, work week cycles, and global security policies.",
-    link: "Manage settings",
-  },
-  {
-    icon: "group",
-    title: "Members",
-    description: "Invite new members to your organization, manage roles, and view invitation status.",
-    link: "Manage members",
-  },
-  {
-    icon: "groups",
-    title: "Teams",
-    description: "Create and manage departmental teams, assign members, and set team-wide defaults.",
-    link: "Manage teams",
-  },
-  {
-    icon: "assignment",
-    title: "Projects",
-    description: "Configure global project settings, budgeting defaults, and tracking requirements.",
-    link: "Manage projects",
-  },
-  {
-    icon: "calendar_today",
-    title: "Schedules",
-    description: "Shift management, corporate holidays, time-off policies, and attendance tracking.",
-    link: "Manage schedules",
-  },
-  {
-    icon: "payments",
-    title: "Billing",
-    description: "Review subscription plans, update payment methods, and download past invoices.",
-    link: "Manage billing",
-  },
-  {
-    icon: "hub",
-    title: "Integrations",
-    description: "Connect with third-party tools like Slack, Jira, Trello, and GitHub.",
-    link: "Manage integrations",
-  },
-  {
-    icon: "receipt_long",
-    title: "Invoicing",
-    description: "Auto-invoicing rules, tax rate configurations, net terms, and client portal settings.",
-    link: "Manage invoicing",
-  },
+  { icon: "table_chart",   title: "Organization Settings", description: "General details, company branding, work week cycles, and global security policies.", link: "Manage settings", page: "organization" },
+  { icon: "group",         title: "Members",               description: "Invite new members to your organization, manage roles, and view invitation status.",  link: "Manage members",  page: null },
+  { icon: "groups",        title: "Teams",                 description: "Create and manage departmental teams, assign members, and set team-wide defaults.",   link: "Manage teams",    page: null },
+  { icon: "assignment",    title: "Projects",              description: "Configure global project settings, budgeting defaults, and tracking requirements.",    link: "Manage projects", page: null },
+  { icon: "calendar_today",title: "Schedules",             description: "Shift management, corporate holidays, time-off policies, and attendance tracking.",   link: "Manage schedules",page: null },
+  { icon: "payments",      title: "Billing",               description: "Review subscription plans, update payment methods, and download past invoices.",      link: "Manage billing",  page: null },
+  { icon: "hub",           title: "Integrations",          description: "Connect with third-party tools like Slack, Jira, Trello, and GitHub.",               link: "Manage integrations", page: null },
+  { icon: "receipt_long",  title: "Invoicing",             description: "Auto-invoicing rules, tax rate configurations, net terms, and client portal settings.", link: "Manage invoicing", page: null },
 ]
 
 export function SettingsAllPage() {
+  const [activePage, setActivePage] = useState<string | null>(null)
+
   useEffect(() => {
     const id = "material-symbols-font"
     if (!document.getElementById(id)) {
       const link = document.createElement("link")
       link.id = id
       link.rel = "stylesheet"
-      link.href =
-        "https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200"
+      link.href = "https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200"
       document.head.appendChild(link)
     }
   }, [])
+
+  if (activePage === "organization") {
+    return <OrganizationSettingsPage />
+  }
 
   return (
     <>
@@ -84,9 +50,7 @@ export function SettingsAllPage() {
           font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
           -webkit-font-smoothing: antialiased;
         }
-        .ms-icon-filled {
-          font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
-        }
+        .ms-icon-filled { font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
       `}</style>
 
       <div className="p-8 max-w-7xl mx-auto">
@@ -96,24 +60,25 @@ export function SettingsAllPage() {
         </header>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {cards.map(({ icon, title, description, link }) => (
+          {cards.map(({ icon, title, description, link, page }) => (
             <div
               key={title}
-              className="group bg-white rounded-2xl p-6 transition-all duration-300 hover:shadow-xl hover:-translate-y-1 border border-black/[0.04]"
+              onClick={() => page && setActivePage(page)}
+              className={`group bg-white rounded-2xl p-6 transition-all duration-300 hover:shadow-xl hover:-translate-y-1 border border-black/[0.04] ${page ? "cursor-pointer" : ""}`}
             >
               <div className="flex justify-between items-start mb-5">
                 <div className="w-11 h-11 bg-[#eaedff] rounded-xl flex items-center justify-center transition-colors group-hover:bg-[#006e2f]/10">
                   <span className="ms-icon text-[#006e2f]">{icon}</span>
                 </div>
-                <span className="ms-icon text-[#3d4a3d]/30 group-hover:text-[#006e2f] transition-colors">
+                <span className="ms-icon text-[#3d4a3d]/30 text-lg group-hover:text-[#006e2f] transition-colors">
                   chevron_right
                 </span>
               </div>
               <h3 className="text-base font-bold text-[#131b2e] mb-2">{title}</h3>
               <p className="text-sm text-[#3d4a3d] leading-relaxed mb-6">{description}</p>
-              <a className="text-sm font-semibold text-[#006e2f] group-hover:underline underline-offset-4 decoration-2" href="#">
+              <span className="text-sm font-semibold text-[#006e2f] group-hover:underline underline-offset-4 decoration-2">
                 {link}
-              </a>
+              </span>
             </div>
           ))}
 
@@ -142,9 +107,7 @@ export function SettingsAllPage() {
         <section className="mt-10 p-7 bg-[#eaedff] rounded-2xl flex flex-col md:flex-row justify-between items-center gap-6">
           <div>
             <h4 className="text-[#131b2e] font-bold text-base">System Health</h4>
-            <p className="text-[#3d4a3d] text-sm mt-0.5">
-              All integration services are operational. Last sync: 2 mins ago.
-            </p>
+            <p className="text-[#3d4a3d] text-sm mt-0.5">All integration services are operational. Last sync: 2 mins ago.</p>
           </div>
           <div className="flex gap-3">
             <div className="flex items-center gap-2 px-4 py-2 bg-white rounded-xl border border-black/[0.04]">
