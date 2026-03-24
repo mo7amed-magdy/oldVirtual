@@ -50,7 +50,7 @@ export default function Home() {
   function renderContent() {
     switch (activeItem) {
       // ── Dashboard
-      case "dashboard":
+      case "General":
         return <DashboardContainer />
 
       // ── Command Center
