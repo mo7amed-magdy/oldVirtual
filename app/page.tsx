@@ -5,6 +5,7 @@ import { Sidebar } from "@/components/sidebar"
 import { Topbar } from "@/components/topbar"
 import { DashboardContainer } from "@/components/dashboard/dashboard-container"
 import { CommandCenter } from "@/components/dashboard/command-center"
+import { ProjectManagementOverview } from "@/components/Projects/project-management-overview"
 import { TimesheetsViewEdit } from "@/components/timesheets/view-edit"
 import { TimesheetsApprovals } from "@/components/timesheets/approvals"
 import { ActivityScreenshots } from "@/components/activity/screenshots"
@@ -54,7 +55,11 @@ export default function Home() {
 
       // ── Command Center
       case "command-center":
-        return <CommandCenter />
+        return <CommandCenter onNavigate={setActiveItem} />
+
+      // ── Project Management Overview
+      case "pm-overview":
+        return <ProjectManagementOverview />
 
       // ── Favorites (mirrors dashboard for now)
       case "favorites":
