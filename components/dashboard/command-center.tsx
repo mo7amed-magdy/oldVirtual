@@ -261,7 +261,7 @@ function ProjectSelector({
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
-export function CommandCenter() {
+export function CommandCenter({ onNavigate }: { onNavigate?: (id: string) => void }) {
   const [hoveredCard, setHoveredCard] = useState<number | null>(null)
   const [selectedProject, setSelectedProject] = useState<ProjectData>(ALL_PROJECTS[0])
 
@@ -390,9 +390,6 @@ export function CommandCenter() {
               </div>
 
               <div className="relative h-64 w-full">
-                <div className="absolute inset-0 flex flex-col justify-between py-2 pointer-events-none">
-                  {[0,1,2,3].map(i => <div key={i} className="w-full h-px bg-slate-50" />)}
-                </div>
                 <svg className="w-full h-full" viewBox="0 0 800 200" preserveAspectRatio="none">
                   <defs>
                     <linearGradient id="ccGrad" x1="0" x2="0" y1="0" y2="1">
@@ -443,7 +440,9 @@ export function CommandCenter() {
                   </motion.div>
                 ))}
               </div>
-              <button className="w-full mt-8 py-3 text-sm font-bold text-green-700 border border-green-700/20 rounded-xl hover:bg-green-50 transition-colors flex items-center justify-center gap-2">
+              <button
+                onClick={() => onNavigate?.("pm-overview")}
+                className="w-full mt-8 py-3 text-sm font-bold text-green-700 border border-green-700/20 rounded-xl hover:bg-green-50 transition-colors flex items-center justify-center gap-2">
                 View Detailed Metrics
                 <ExternalLink className="w-3.5 h-3.5" />
               </button>
@@ -465,7 +464,9 @@ export function CommandCenter() {
             <SectionCard className="lg:col-span-2">
               <div className="flex justify-between items-center mb-8">
                 <h3 className="text-xl font-bold tracking-tight text-slate-900">Recent Activity Feed</h3>
-                <button className="text-green-700 text-xs font-bold hover:underline uppercase tracking-wide">
+              <button
+                  onClick={() => onNavigate?.("activity-screenshots")}
+                  className="text-green-700 text-xs font-bold hover:underline uppercase tracking-wide">
                   View All Feed
                 </button>
               </div>
