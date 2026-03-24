@@ -1,4 +1,3 @@
-
 import {
   Star,
   LayoutDashboard,
@@ -32,7 +31,7 @@ export const NAV_SECTIONS: NavSection[] = [
     icon: LayoutDashboard,
     pages: [
       { label: "Command Center", id: "command-center" },
-      { label: "General", id: "General" },
+      { label: "General",        id: "general"        },
     ],
   },
   {
@@ -71,12 +70,12 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "Reports",
     icon: BarChart3,
     pages: [
-      { label: "Time & activity",        id: "reports-time"     },
-      { label: "Daily totals (Weekly)",  id: "reports-daily"    },
-      { label: "Amounts owed",           id: "reports-amounts"  },
-      { label: "Payments",               id: "reports-payments" },
-      { label: "All reports",            id: "reports-all"      },
-      { label: "Customized reports",     id: "reports-custom"   },
+      { label: "Time & activity",       id: "reports-time"     },
+      { label: "Daily totals (Weekly)", id: "reports-daily"    },
+      { label: "Amounts owed",          id: "reports-amounts"  },
+      { label: "Payments",              id: "reports-payments" },
+      { label: "All reports",           id: "reports-all"      },
+      { label: "Customized reports",    id: "reports-custom"   },
     ],
   },
   {
