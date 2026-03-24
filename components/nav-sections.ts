@@ -1,7 +1,3 @@
-// ─── Shared navigation data ───────────────────────────────────────────────────
-// Single source of truth consumed by both Sidebar and Topbar.
-// Each section has a default page (first subItem) that opens when
-// the user clicks the section header in the sidebar.
 
 import {
   Star,
@@ -34,8 +30,10 @@ export const NAV_SECTIONS: NavSection[] = [
     id: "dashboard",
     label: "Dashboard",
     icon: LayoutDashboard,
-    pages: [{ label: "General", id: "General" },
-            { label: "Command Center", id: "command-center" }],
+    pages: [
+      { label: "Command Center", id: "command-center" },
+      { label: "General", id: "General" },
+    ],
   },
   {
     id: "timesheets",
