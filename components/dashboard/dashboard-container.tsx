@@ -1,4 +1,3 @@
-//components/dashboard/dashboard-container.tsx
 "use client"
 
 import { useState, useMemo, useCallback } from "react"
@@ -45,7 +44,6 @@ interface WidgetState extends WidgetConfig {
 }
 
 const initialWidgets: WidgetState[] = [
-  // Small widgets
   { category: "Small", id: "members", label: "Members worked", selected: false, isLarge: false, isFavorite: false },
   { category: "Small", id: "projects", label: "Projects worked", selected: false, isLarge: false, isFavorite: false },
   { category: "Small", id: "spent_week", label: "Spent this week", selected: true, isLarge: false, isFavorite: false },
@@ -56,7 +54,6 @@ const initialWidgets: WidgetState[] = [
   { category: "Small", id: "earned_today", label: "Earned today", selected: false, isLarge: false, isFavorite: false },
   { category: "Small", id: "manual_time", label: "Manual time added", selected: false, isLarge: false, isFavorite: false },
   { category: "Small", id: "activity_week", label: "Activity this week", selected: false, isLarge: false, isFavorite: false },
-  // Large widgets
   { category: "Large", id: "apps_urls", label: "Apps & URLs", selected: false, isLarge: true, isFavorite: false },
   { category: "Large", id: "budgets", label: "Client Budgets", selected: false, isLarge: true, isFavorite: false },
   { category: "Large", id: "todos", label: "To-dos", selected: true, isLarge: true, isFavorite: false },
@@ -77,41 +74,25 @@ export function DashboardContainer() {
   )
 
   const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: {
-        distance: 8,
-      },
-    }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    })
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   )
 
   const handleToggleWidget = useCallback((id: string) => {
-    setWidgets((prev) =>
-      prev.map((w) => (w.id === id ? { ...w, selected: !w.selected } : w))
-    )
+    setWidgets((prev) => prev.map((w) => (w.id === id ? { ...w, selected: !w.selected } : w)))
   }, [])
 
   const handleDragEndSmall = (event: DragEndEvent) => {
     const { active, over } = event
     if (over && active.id !== over.id) {
-      setSmallWidgetOrder((items) => {
-        const oldIndex = items.indexOf(active.id as string)
-        const newIndex = items.indexOf(over.id as string)
-        return arrayMove(items, oldIndex, newIndex)
-      })
+      setSmallWidgetOrder((items) => arrayMove(items, items.indexOf(active.id as string), items.indexOf(over.id as string)))
     }
   }
 
   const handleDragEndLarge = (event: DragEndEvent) => {
     const { active, over } = event
     if (over && active.id !== over.id) {
-      setLargeWidgetOrder((items) => {
-        const oldIndex = items.indexOf(active.id as string)
-        const newIndex = items.indexOf(over.id as string)
-        return arrayMove(items, oldIndex, newIndex)
-      })
+      setLargeWidgetOrder((items) => arrayMove(items, items.indexOf(active.id as string), items.indexOf(over.id as string)))
     }
   }
 
@@ -125,113 +106,75 @@ export function DashboardContainer() {
     return largeWidgetOrder.filter((id) => selectedIds.includes(id))
   }, [widgets, largeWidgetOrder])
 
-  const getWidgetFavoriteStatus = (id: string) => {
-    return widgets.find((w) => w.id === id)?.isFavorite ?? false
-  }
+  const getWidgetFavoriteStatus = (id: string) => widgets.find((w) => w.id === id)?.isFavorite ?? false
 
-  const renderSmallWidget = (id: string, view: "me" | "all") => {
+  const renderSmallWidget = (id: string) => {
     switch (id) {
-      case "members":
-        return <MembersWorkedWidget view={view} />
-      case "projects":
-        return <ProjectsWorkedWidget view={view} />
-      case "spent_week":
-        return <SpentWeekWidget view={view} />
-      case "spent_today":
-        return <SpentTodayWidget view={view} />
-      case "activity_today":
-        return <ActivityTodayWidget view={view} />
-      case "worked_week":
-        return <WorkedWeekWidget view={view} />
-      case "earned_week":
-        return <EarnedWeekWidget view={view} />
-      case "earned_today":
-        return <EarnedTodayWidget view={view} />
-      case "manual_time":
-        return <ManualTimeWidget />
-      case "activity_week":
-        return <ActivityWeekWidget view={view} />
-      default:
-        return null
+      case "members": return <MembersWorkedWidget view={activeView} />
+      case "projects": return <ProjectsWorkedWidget view={activeView} />
+      case "spent_week": return <SpentWeekWidget view={activeView} />
+      case "spent_today": return <SpentTodayWidget view={activeView} />
+      case "activity_today": return <ActivityTodayWidget view={activeView} />
+      case "worked_week": return <WorkedWeekWidget view={activeView} />
+      case "earned_week": return <EarnedWeekWidget view={activeView} />
+      case "earned_today": return <EarnedTodayWidget view={activeView} />
+      case "manual_time": return <ManualTimeWidget />
+      case "activity_week": return <ActivityWeekWidget view={activeView} />
+      default: return null
     }
   }
 
-  const renderLargeWidget = (id: string, view: "me" | "all") => {
+  const renderLargeWidget = (id: string) => {
     switch (id) {
-      case "apps_urls":
-        return <AppsUrlsWidget view={view} />
-      case "budgets":
-        return <BudgetsWidget />
-      case "todos":
-        return <TodosWidget view={view} />
-      case "online":
-        return <WhosOnlineWidget view={view} />
-      case "weekly_activity":
-        return <WeeklyActivityWidget />
-      case "recent_projects":
-        return <RecentProjectsWidget />
-      case "screenshots":
-        return <ScreenshotsWidget />
-      default:
-        return null
+      case "apps_urls": return <AppsUrlsWidget view={activeView} />
+      case "budgets": return <BudgetsWidget />
+      case "todos": return <TodosWidget view={activeView} />
+      case "online": return <WhosOnlineWidget view={activeView} />
+      case "weekly_activity": return <WeeklyActivityWidget />
+      case "recent_projects": return <RecentProjectsWidget />
+      case "screenshots": return <ScreenshotsWidget />
+      default: return null
     }
   }
 
   return (
     <div className="p-6 space-y-6">
-      {/* Header with View Toggle and Widget Manager */}
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          {/* View Toggle - Pill Switcher */}
-          <div className="relative bg-slate-100 rounded-full p-1 flex">
-            <motion.div
-              className="absolute top-1 bottom-1 bg-white rounded-full shadow-sm"
-              initial={false}
-              animate={{
-                x: activeView === "me" ? 0 : "100%",
-                width: activeView === "me" ? "48px" : "48px",
-              }}
-              transition={{ type: "spring", stiffness: 500, damping: 30 }}
-            />
-            <button
-              onClick={() => setActiveView("me")}
-              className={`relative z-10 px-4 py-1.5 text-sm font-medium rounded-full transition-colors ${
-                activeView === "me" ? "text-slate-900" : "text-slate-500 hover:text-slate-700"
-              }`}
-            >
-              Me
-            </button>
-            <button
-              onClick={() => setActiveView("all")}
-              className={`relative z-10 px-4 py-1.5 text-sm font-medium rounded-full transition-colors ${
-                activeView === "all" ? "text-slate-900" : "text-slate-500 hover:text-slate-700"
-              }`}
-            >
-              All
-            </button>
-          </div>
-
-          {/* Widget Manager Dropdown */}
-          <WidgetDropdown widgets={widgets} onToggleWidget={handleToggleWidget} />
+        <div className="relative bg-slate-100 rounded-full p-1 flex">
+          <motion.div
+            className="absolute top-1 bottom-1 bg-white rounded-full shadow-sm"
+            initial={false}
+            animate={{ x: activeView === "me" ? 0 : "100%", width: "48px" }}
+            transition={{ type: "spring", stiffness: 500, damping: 30 }}
+          />
+          <button
+            onClick={() => setActiveView("me")}
+            className={`relative z-10 px-4 py-1.5 text-sm font-medium rounded-full transition-colors ${
+              activeView === "me" ? "text-slate-900" : "text-slate-500 hover:text-slate-700"
+            }`}
+          >
+            Me
+          </button>
+          <button
+            onClick={() => setActiveView("all")}
+            className={`relative z-10 px-4 py-1.5 text-sm font-medium rounded-full transition-colors ${
+              activeView === "all" ? "text-slate-900" : "text-slate-500 hover:text-slate-700"
+            }`}
+          >
+            All
+          </button>
         </div>
+
+        <WidgetDropdown widgets={widgets} onToggleWidget={handleToggleWidget} />
       </div>
 
-      {/* Small Widgets Grid with DnD */}
       {selectedSmallWidgets.length > 0 && (
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          onDragEnd={handleDragEndSmall}
-        >
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEndSmall}>
           <SortableContext items={selectedSmallWidgets} strategy={rectSortingStrategy}>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {selectedSmallWidgets.map((id) => (
-                <DraggableWrapper
-                  key={id}
-                  id={id}
-                  isFavorite={getWidgetFavoriteStatus(id)}
-                >
-                  {renderSmallWidget(id, activeView)}
+                <DraggableWrapper key={id} id={id} isFavorite={getWidgetFavoriteStatus(id)}>
+                  {renderSmallWidget(id)}
                 </DraggableWrapper>
               ))}
             </div>
@@ -239,23 +182,13 @@ export function DashboardContainer() {
         </DndContext>
       )}
 
-      {/* Large Widgets Grid with DnD */}
       {selectedLargeWidgets.length > 0 && (
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          onDragEnd={handleDragEndLarge}
-        >
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEndLarge}>
           <SortableContext items={selectedLargeWidgets} strategy={rectSortingStrategy}>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               {selectedLargeWidgets.map((id) => (
-                <DraggableWrapper
-                  key={id}
-                  id={id}
-                  isLarge
-                  isFavorite={getWidgetFavoriteStatus(id)}
-                >
-                  {renderLargeWidget(id, activeView)}
+                <DraggableWrapper key={id} id={id} isLarge isFavorite={getWidgetFavoriteStatus(id)}>
+                  {renderLargeWidget(id)}
                 </DraggableWrapper>
               ))}
             </div>
@@ -263,7 +196,6 @@ export function DashboardContainer() {
         </DndContext>
       )}
 
-      {/* Empty State */}
       {selectedSmallWidgets.length === 0 && selectedLargeWidgets.length === 0 && (
         <motion.div
           initial={{ opacity: 0 }}
@@ -271,13 +203,7 @@ export function DashboardContainer() {
           className="flex flex-col items-center justify-center py-20 text-center"
         >
           <div className="w-16 h-16 rounded-full bg-slate-100 flex items-center justify-center mb-4">
-            <svg
-              className="w-8 h-8 text-slate-400"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.5}
-            >
+            <svg className="w-8 h-8 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5}>
               <rect x="3" y="3" width="7" height="7" rx="1" />
               <rect x="14" y="3" width="7" height="7" rx="1" />
               <rect x="3" y="14" width="7" height="7" rx="1" />
