@@ -1,3 +1,4 @@
+//components/settings/settings-all.tsx
 "use client"
 
 import { useEffect, useState } from "react"
