@@ -6,6 +6,8 @@ import { Topbar } from "@/components/topbar"
 import { DashboardContainer } from "@/components/dashboard/dashboard-container"
 import { CommandCenter } from "@/components/dashboard/command-center"
 import { ProjectManagementOverview } from "@/components/Projects/Overview"
+import { SettingsAllPage } from "@/components/settings/settings-all"
+import { OrganizationSettingsPage } from "@/components/settings/organization-settings"
 import { TimesheetsViewEdit } from "@/components/timesheets/view-edit"
 import { TimesheetsApprovals } from "@/components/timesheets/approvals"
 import { ActivityScreenshots } from "@/components/activity/screenshots"
@@ -21,7 +23,8 @@ import { CreatePaymentsPage } from "@/components/financial/createpayments"
 import { PaymentRecordsPage } from "@/components/financial/payementsrecords"
 import { InvoicesPage } from "@/components/financial/invoices"
 import { ExpensesPage } from "@/components/financial/expenses"
-import { SettingsAllPage } from "@/components/settings/settings-all"
+
+// ─── Placeholder for pages not yet built ─────────────────────────────────────
 
 function Placeholder({ title }: { title: string }) {
   return (
@@ -40,32 +43,45 @@ function Placeholder({ title }: { title: string }) {
   )
 }
 
+// ─── Route map ────────────────────────────────────────────────────────────────
+
 export default function Home() {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
   const [activeItem, setActiveItem] = useState("command-center")
 
   function renderContent() {
     switch (activeItem) {
+      // ── Dashboard
       case "command-center":
         return <CommandCenter onNavigate={setActiveItem} />
       case "general":
         return <DashboardContainer />
       case "dashboard":
         return <CommandCenter onNavigate={setActiveItem} />
+
+      // ── Project Management Overview
       case "pm-overview":
         return <ProjectManagementOverview />
+
+      // ── Favorites (mirrors dashboard for now)
       case "favorites":
         return <DashboardContainer />
+
+      // ── Timesheets
       case "timesheets-view":
         return <TimesheetsViewEdit />
       case "timesheets-approvals":
         return <TimesheetsApprovals />
+
+      // ── Activity
       case "activity-screenshots":
         return <ActivityScreenshots />
       case "activity-apps":
         return <ActivityApps />
       case "activity-urls":
         return <ActivityURLs />
+
+      // ── Project Management
       case "pm-projects":
         return <Projects />
       case "pm-tasks":
@@ -74,6 +90,8 @@ export default function Home() {
         return <Clients />
       case "calendar-timeoff":
         return <Placeholder title="Time Off Requests" />
+
+      // ── Reports
       case "reports-time":
         return <TimeAndActivityReport />
       case "reports-daily":
@@ -86,10 +104,14 @@ export default function Home() {
         return <Placeholder title="All Reports" />
       case "reports-custom":
         return <Placeholder title="Customized Reports" />
+
+      // ── People
       case "people-members":
         return <MembersPage />
       case "people-teams":
         return <TeamsPage />
+
+      // ── Financials
       case "financials-overview":
         return <Placeholder title="Financials Overview" />
       case "financials-payroll":
@@ -102,14 +124,20 @@ export default function Home() {
         return <InvoicesPage />
       case "financials-expenses":
         return <ExpensesPage />
+
+      // ── Settings
       case "settings-all":
-        return <SettingsAllPage />
+        return <SettingsAllPage onNavigate={setActiveItem} />
+      case "settings-organization":
+        return <OrganizationSettingsPage onNavigate={setActiveItem} />
       case "settings-activity":
         return <Placeholder title="Activity & Tracking" />
       case "settings-integrations":
         return <Placeholder title="Integrations" />
       case "settings-billing":
         return <Placeholder title="Billing" />
+
+      // ── Fallback
       default:
         return <DashboardContainer />
     }
@@ -119,17 +147,21 @@ export default function Home() {
     <div className="flex h-screen bg-[#F8FAFC] overflow-hidden">
       <Sidebar
         isCollapsed={isSidebarCollapsed}
-        onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
+        onToggleCollapse={() => setIsSidebarCollapsed(prev => !prev)}
         activeItem={activeItem}
         onNavigate={setActiveItem}
       />
+
       <div className="flex-1 flex flex-col overflow-hidden">
         <Topbar
           activeItem={activeItem}
           onNavigate={setActiveItem}
           isCollapsed={!isSidebarCollapsed}
         />
-        <main className="flex-1 overflow-y-auto">{renderContent()}</main>
+
+        <main className="flex-1 overflow-y-auto">
+          {renderContent()}
+        </main>
       </div>
     </div>
   )
