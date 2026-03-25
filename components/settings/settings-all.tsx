@@ -1,23 +1,32 @@
-//components/settings/settings-all.tsx
 "use client"
 
-import { useEffect, useState } from "react"
-import { OrganizationSettingsPage } from "./organization-settings"
+import { useEffect } from "react"
+import { cn } from "@/lib/utils"
 
-const cards = [
-  { icon: "table_chart",    title: "Organization Settings", description: "General details, company branding, work week cycles, and global security policies.", link: "Manage settings",      page: "organization" },
-  { icon: "group",          title: "Members",               description: "Invite new members to your organization, manage roles, and view invitation status.",  link: "Manage members",      page: null },
-  { icon: "groups",         title: "Teams",                 description: "Create and manage departmental teams, assign members, and set team-wide defaults.",   link: "Manage teams",        page: null },
-  { icon: "assignment",     title: "Projects",              description: "Configure global project settings, budgeting defaults, and tracking requirements.",    link: "Manage projects",     page: null },
-  { icon: "calendar_today", title: "Schedules",             description: "Shift management, corporate holidays, time-off policies, and attendance tracking.",   link: "Manage schedules",    page: null },
-  { icon: "payments",       title: "Billing",               description: "Review subscription plans, update payment methods, and download past invoices.",      link: "Manage billing",      page: null },
-  { icon: "hub",            title: "Integrations",          description: "Connect with third-party tools like Slack, Jira, Trello, and GitHub.",               link: "Manage integrations", page: null },
-  { icon: "receipt_long",   title: "Invoicing",             description: "Auto-invoicing rules, tax rate configurations, net terms, and client portal settings.", link: "Manage invoicing",  page: null },
+interface SettingsCard {
+  icon: string
+  title: string
+  description: string
+  link: string
+  navigateTo: string | null   // app-level route id, or null if not wired yet
+}
+
+const cards: SettingsCard[] = [
+  { icon: "table_chart",    title: "Organization Settings", description: "General details, company branding, work week cycles, and global security policies.", link: "Manage settings",      navigateTo: "settings-organization" },
+  { icon: "group",          title: "Members",               description: "Invite new members to your organization, manage roles, and view invitation status.",  link: "Manage members",      navigateTo: "people-members"        },
+  { icon: "groups",         title: "Teams",                 description: "Create and manage departmental teams, assign members, and set team-wide defaults.",   link: "Manage teams",        navigateTo: "people-teams"          },
+  { icon: "assignment",     title: "Projects",              description: "Configure global project settings, budgeting defaults, and tracking requirements.",    link: "Manage projects",     navigateTo: "pm-projects"           },
+  { icon: "calendar_today", title: "Schedules",             description: "Shift management, corporate holidays, time-off policies, and attendance tracking.",   link: "Manage schedules",    navigateTo: "calendar-timeoff"      },
+  { icon: "payments",       title: "Billing",               description: "Review subscription plans, update payment methods, and download past invoices.",      link: "Manage billing",      navigateTo: "settings-billing"      },
+  { icon: "hub",            title: "Integrations",          description: "Connect with third-party tools like Slack, Jira, Trello, and GitHub.",               link: "Manage integrations", navigateTo: "settings-integrations" },
+  { icon: "receipt_long",   title: "Invoicing",             description: "Auto-invoicing rules, tax rate configurations, net terms, and client portal settings.", link: "Manage invoicing",  navigateTo: "financials-invoices"   },
 ]
 
-export function SettingsAllPage() {
-  const [activePage, setActivePage] = useState<string | null>(null)
+interface SettingsAllPageProps {
+  onNavigate: (id: string) => void
+}
 
+export function SettingsAllPage({ onNavigate }: SettingsAllPageProps) {
   useEffect(() => {
     const id = "material-symbols-font"
     if (!document.getElementById(id)) {
@@ -28,8 +37,6 @@ export function SettingsAllPage() {
       document.head.appendChild(link)
     }
   }, [])
-
-  if (activePage === "organization") return <OrganizationSettingsPage />
 
   return (
     <>
@@ -59,11 +66,14 @@ export function SettingsAllPage() {
         </header>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {cards.map(({ icon, title, description, link, page }) => (
+          {cards.map(({ icon, title, description, link, navigateTo }) => (
             <div
               key={title}
-              onClick={() => page && setActivePage(page)}
-              className={`group bg-white rounded-2xl p-6 transition-all duration-300 hover:shadow-xl hover:-translate-y-1 border border-black/[0.04]${page ? " cursor-pointer" : ""}`}
+              onClick={() => navigateTo && onNavigate(navigateTo)}
+              className={cn(
+                "group bg-white rounded-2xl p-6 transition-all duration-300 hover:shadow-xl hover:-translate-y-1 border border-black/[0.04]",
+                navigateTo ? "cursor-pointer" : "cursor-default"
+              )}
             >
               <div className="flex justify-between items-start mb-5">
                 <div className="w-11 h-11 bg-[#eaedff] rounded-xl flex items-center justify-center transition-colors group-hover:bg-[#006e2f]/10">
@@ -77,7 +87,9 @@ export function SettingsAllPage() {
             </div>
           ))}
 
-          <div className="group bg-[#006e2f] rounded-2xl p-6 transition-all duration-300 hover:shadow-xl hover:-translate-y-1 flex flex-col justify-between overflow-hidden relative">
+          {/* Enterprise Security card */}
+          <div className="group bg-[#006e2f] rounded-2xl p-6 transition-all duration-300 hover:shadow-xl hover:-translate-y-1 flex flex-col justify-between overflow-hidden relative cursor-pointer"
+               onClick={() => onNavigate("settings-activity")}>
             <div className="relative z-10">
               <div className="flex justify-between items-start mb-5">
                 <div className="w-11 h-11 bg-white/20 rounded-xl flex items-center justify-center">
@@ -88,7 +100,9 @@ export function SettingsAllPage() {
               <h3 className="text-base font-bold text-white mb-2">Enterprise Security</h3>
               <p className="text-sm text-white/80 leading-relaxed mb-6">View detailed access logs and manage 2FA requirements across your organization.</p>
             </div>
-            <button className="relative z-10 w-full py-2.5 bg-white text-[#006e2f] rounded-xl font-bold text-sm hover:bg-gray-50 transition-colors">Launch Security Center</button>
+            <button className="relative z-10 w-full py-2.5 bg-white text-[#006e2f] rounded-xl font-bold text-sm hover:bg-gray-50 transition-colors">
+              Launch Security Center
+            </button>
             <div className="absolute -bottom-8 -right-8 w-32 h-32 bg-white/10 rounded-full blur-2xl pointer-events-none" />
           </div>
         </div>
