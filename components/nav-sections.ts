@@ -1,4 +1,5 @@
 import {
+  Star,
   LayoutDashboard,
   Clock,
   Zap,
@@ -19,6 +20,7 @@ export interface NavSection {
   id: string
   label: string
   icon: LucideIcon
+  /** Pages within this section. First item is the default. */
   pages: NavSubItem[]
 }
 
@@ -103,26 +105,23 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "Settings",
     icon: Settings,
     pages: [
-      { label: "All settings",          id: "settings-all"          },
-      { label: "Organization",          id: "settings-organization" },
-      { label: "Members",               id: "settings-members"      },
-      { label: "Teams",                 id: "settings-teams"        },
-      { label: "Projects",              id: "settings-projects"     },
-      { label: "Schedules",             id: "settings-schedules"    },
-      { label: "Billing",               id: "settings-billing"      },
-      { label: "Integrations",          id: "settings-integrations" },
-      { label: "Invoicing",             id: "settings-invoicing"    },
-      { label: "Activity & tracking",   id: "settings-activity"     },
+      { label: "All settings",        id: "settings-all"          },
+      { label: "Organization",        id: "settings-organization"  },
+      { label: "Activity & tracking", id: "settings-activity"     },
+      { label: "Integrations",        id: "settings-integrations" },
+      { label: "Billing",             id: "settings-billing"      },
     ],
   },
 ]
 
+/** Returns the section that owns a given page id */
 export function getSectionForPage(pageId: string): NavSection | undefined {
   return NAV_SECTIONS.find(s =>
     s.id === pageId || s.pages.some(p => p.id === pageId)
   )
 }
 
+/** Returns the page label for a given page id */
 export function getPageLabel(pageId: string): string {
   for (const section of NAV_SECTIONS) {
     if (section.id === pageId) return section.label
