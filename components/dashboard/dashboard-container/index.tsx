@@ -17,8 +17,8 @@ import {
   sortableKeyboardCoordinates,
   rectSortingStrategy,
 } from "@dnd-kit/sortable"
-import { WidgetDropdown, type WidgetConfig } from "./widget-dropdown"
-import { DraggableWrapper } from "./draggable-wrapper"
+import { WidgetDropdown, type WidgetConfig } from "../widgets/widget-dropdown"
+import { DraggableWrapper } from "../dnd/draggable-wrapper"
 import {
   MembersWorkedWidget,
   ProjectsWorkedWidget,
@@ -37,7 +37,7 @@ import {
   WeeklyActivityWidget,
   RecentProjectsWidget,
   ScreenshotsWidget,
-} from "./widgets"
+} from "../widgets"
 
 interface WidgetState extends WidgetConfig {
   isFavorite: boolean
@@ -139,33 +139,35 @@ export function DashboardContainer() {
 
   return (
     <div className="p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <div className="relative bg-slate-100 rounded-full p-1 flex">
-          <motion.div
-            className="absolute top-1 bottom-1 bg-white rounded-full shadow-sm"
-            initial={false}
-            animate={{ x: activeView === "me" ? 0 : "100%", width: "48px" }}
-            transition={{ type: "spring", stiffness: 500, damping: 30 }}
-          />
-          <button
-            onClick={() => setActiveView("me")}
-            className={`relative z-10 px-4 py-1.5 text-sm font-medium rounded-full transition-colors ${
-              activeView === "me" ? "text-slate-900" : "text-slate-500 hover:text-slate-700"
-            }`}
-          >
-            Me
-          </button>
-          <button
-            onClick={() => setActiveView("all")}
-            className={`relative z-10 px-4 py-1.5 text-sm font-medium rounded-full transition-colors ${
-              activeView === "all" ? "text-slate-900" : "text-slate-500 hover:text-slate-700"
-            }`}
-          >
-            All
-          </button>
-        </div>
+      <div className="sticky top-0 z-30 bg-inherit pt-2 pb-4">
+        <div className="flex items-center justify-between">
+          <div className="relative bg-slate-100 rounded-full p-1 flex">
+            <motion.div
+              className="absolute top-1 bottom-1 bg-white rounded-full shadow-sm"
+              initial={false}
+              animate={{ x: activeView === "me" ? 0 : "100%", width: "48px" }}
+              transition={{ type: "spring", stiffness: 500, damping: 30 }}
+            />
+            <button
+              onClick={() => setActiveView("me")}
+              className={`relative z-10 px-4 py-1.5 text-sm font-medium rounded-full transition-colors ${
+                activeView === "me" ? "text-slate-900" : "text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              Me
+            </button>
+            <button
+              onClick={() => setActiveView("all")}
+              className={`relative z-10 px-4 py-1.5 text-sm font-medium rounded-full transition-colors ${
+                activeView === "all" ? "text-slate-900" : "text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              All
+            </button>
+          </div>
 
-        <WidgetDropdown widgets={widgets} onToggleWidget={handleToggleWidget} />
+          <WidgetDropdown widgets={widgets} onToggleWidget={handleToggleWidget} />
+        </div>
       </div>
 
       {selectedSmallWidgets.length > 0 && (

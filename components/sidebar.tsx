@@ -4,25 +4,13 @@ import { useState, useRef, useEffect } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import * as ContextMenu from "@radix-ui/react-context-menu"
 import {
-  Star,
-  ChevronLeft,
-  ExternalLink,
-  Eye,
-  EyeOff,
-  Plus,
-  MoreVertical,
-  User,
-  LogOut,
-  RefreshCw,
-  Sun,
-  Moon,
-  Monitor,
+  Star, ChevronLeft, ExternalLink, Eye, EyeOff, Plus,
+  MoreVertical, User, LogOut, RefreshCw, Sun, Moon, Monitor,
   type LucideIcon,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useTheme } from "@/components/theme-context"
 import { NAV_SECTIONS, type NavSection } from "./nav-sections"
-
-// ─── Props ────────────────────────────────────────────────────────────────────
 
 interface SidebarProps {
   isCollapsed: boolean
@@ -31,14 +19,87 @@ interface SidebarProps {
   onNavigate: (id: string) => void
 }
 
-// ─── Component ────────────────────────────────────────────────────────────────
+type Theme = "light" | "dark" | "system"
+
+const THEME_OPTIONS: { label: string; value: Theme; icon: LucideIcon }[] = [
+  { label: "Light",  value: "light",  icon: Sun     },
+  { label: "Dark",   value: "dark",   icon: Moon    },
+  { label: "System", value: "system", icon: Monitor },
+]
+
+const dark = {
+  aside:        "bg-[#151b2d]",
+  text:         "text-[#dce1fb]",
+  textMuted:    "text-[#bccbb9]",
+  iconActive:   "text-[#4be277]",
+  iconDefault:  "text-[#bccbb9]",
+  itemActive:   "bg-[#191f31] text-[#4be277] font-semibold",
+  itemHover:    "hover:bg-[#191f31]/60 hover:text-[#dce1fb]",
+  itemInactive: "text-[#bccbb9]",
+  bar:          "bg-[#4be277]",
+  userCard:     "bg-[#191f31]/60",
+  userMenu:     "bg-[#191f31] border border-[#3d4a3d]/40 shadow-[0_8px_40px_0_rgba(75,226,119,0.06)]",
+  userMenuHead: "border-b border-[#3d4a3d]/40 bg-[#151b2d]/60",
+  userMenuFoot: "border-t border-[#3d4a3d]/40 bg-[#151b2d]/40",
+  sep:          "bg-[#3d4a3d]/70",
+  contextMenu:  "bg-[#191f31] border-[#3d4a3d]/40",
+  contextItem:  "text-[#dce1fb] hover:bg-[#2e3447]",
+  addTaskFrom:  "#4be277",
+  addTaskTo:    "#22c55e",
+  addTaskText:  "text-[#0c1324]",
+  themeActive:  "bg-[#4be277] text-[#0c1324]",
+  themeInactive:"bg-[#2e3447] text-[#bccbb9] hover:bg-[#3d4a3d]/60",
+  logoTitle:    "text-[#dce1fb]",
+  logoSub:      "text-[#bccbb9]",
+  collapseBtn:  "hover:bg-[#191f31]/80",
+  hiddenBorder: "border-[#3d4a3d]/50",
+  scrollThumb:  "#3d4a3d",
+}
+
+const light = {
+  aside:        "bg-slate-50",
+  text:         "text-slate-900",
+  textMuted:    "text-slate-400",
+  iconActive:   "text-green-600",
+  iconDefault:  "text-slate-400",
+  itemActive:   "bg-white text-green-700 font-semibold",
+  itemHover:    "hover:bg-white/70 hover:text-slate-900",
+  itemInactive: "text-slate-500",
+  bar:          "bg-green-500",
+  userCard:     "bg-slate-100/60",
+  userMenu:     "bg-white border border-slate-100 shadow-2xl",
+  userMenuHead: "border-b border-slate-300 bg-slate-50/60",
+  userMenuFoot: "border-t border-slate-300 bg-slate-50/40",
+  sep:          "bg-slate-400",
+  contextMenu:  "bg-white border-slate-100",
+  contextItem:  "text-slate-700 hover:bg-slate-50",
+  addTaskFrom:  "#006e2f",
+  addTaskTo:    "#22c55e",
+  addTaskText:  "text-white",
+  themeActive:  "bg-green-600 text-white",
+  themeInactive:"bg-slate-100 text-slate-500 hover:bg-slate-200/60",
+  logoTitle:    "text-slate-900",
+  logoSub:      "text-slate-400",
+  collapseBtn:  "hover:bg-slate-200/70",
+  hiddenBorder: "border-slate-400",
+  scrollThumb:  "#cbd5e1",
+}
+
+function Divider({ sep }: { sep: string }) {
+  return (
+    <div className="flex justify-center py-1.5">
+      <div className={cn("h-px w-[91%] rounded-full", sep)} />
+    </div>
+  )
+}
 
 export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate }: SidebarProps) {
+  const { theme, setTheme, isDark } = useTheme()
+  const t = isDark ? dark : light
 
   const [hiddenSections, setHiddenSections] = useState<Set<string>>(new Set())
   const [favorites, setFavorites]           = useState<Set<string>>(new Set())
   const [userMenuOpen, setUserMenuOpen]     = useState(false)
-  const [theme, setTheme]                   = useState<"light" | "dark" | "system">("light")
   const userMenuRef                         = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -50,34 +111,13 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
     return () => document.removeEventListener("mousedown", onDown)
   }, [userMenuOpen])
 
-  function isSectionActive(section: NavSection) {
-    return section.id === activeItem || section.pages.some(p => p.id === activeItem)
-  }
+  const isSectionActive = (s: NavSection) =>
+    s.id === activeItem || s.pages.some(p => p.id === activeItem)
 
-  function handleSectionClick(section: NavSection) {
-    const target = section.pages[0]?.id ?? section.id
-    onNavigate(target)
-  }
-
-  function toggleHidden(id: string) {
-    setHiddenSections(prev => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s })
-  }
-
-  function toggleFavorite(id: string) {
-    setFavorites(prev => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s })
-  }
-
-  function openInNewTab(id: string) {
-    window.open(`/${id.replace("-", "/")}`, "_blank")
-  }
+  const toggleSet = (setter: React.Dispatch<React.SetStateAction<Set<string>>>, id: string) =>
+    setter(prev => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s })
 
   const visibleSections = NAV_SECTIONS.filter(s => s.id !== "favorites" && !hiddenSections.has(s.id))
-
-  const THEME_OPTIONS: { label: string; value: "light" | "dark" | "system"; icon: LucideIcon }[] = [
-    { label: "Light",  value: "light",  icon: Sun     },
-    { label: "Dark",   value: "dark",   icon: Moon    },
-    { label: "System", value: "system", icon: Monitor },
-  ]
 
   const USER_MENU = [
     { label: "Profile",     icon: User,      action: () => { onNavigate("profile");  setUserMenuOpen(false) }, danger: false },
@@ -91,53 +131,29 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
       initial={false}
       animate={{ width: isCollapsed ? 80 : 272 }}
       transition={{ type: "spring", stiffness: 300, damping: 30 }}
-      className="h-screen bg-slate-50 border-r border-slate-200 flex flex-col overflow-hidden shrink-0"
+      className={cn("h-screen flex flex-col overflow-visible shrink-0 relative transition-colors duration-300", t.aside)}
     >
-      {/* ── Logo ── */}
       <div className="flex items-center justify-between px-3 pt-5 pb-4 shrink-0">
         <AnimatePresence initial={false}>
           {!isCollapsed && (
-            <motion.div
-              key="logo"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.15 }}
-              className="whitespace-nowrap overflow-hidden min-w-0"
-            >
-              <h1 className="text-[17px] font-bold tracking-tight text-slate-900 leading-tight">Hubstaff OS</h1>
-              <p className="text-[9px] uppercase tracking-widest text-slate-400 font-bold leading-tight">Productivity Suite</p>
+            <motion.div key="logo" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="whitespace-nowrap overflow-hidden min-w-0">
+              <h1 className={cn("text-[17px] font-bold tracking-tight leading-tight", t.logoTitle)}>Hubstaff OS</h1>
+              <p className={cn("text-[9px] uppercase tracking-widest font-bold leading-tight", t.logoSub)}>Productivity Suite</p>
             </motion.div>
           )}
         </AnimatePresence>
-
-        {/* Collapse toggle — always centred in its own fixed slot */}
-        <button
-          onClick={onToggleCollapse}
-          className={cn(
-            "w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-200/70 transition-colors shrink-0",
-            isCollapsed && "mx-auto"
-          )}
-        >
-          <motion.div
-            animate={{ rotate: isCollapsed ? 180 : 0 }}
-            transition={{ type: "spring", stiffness: 300, damping: 30 }}
-          >
-            <ChevronLeft className="w-4 h-4 text-slate-400" />
+        <button onClick={onToggleCollapse} className={cn("w-7 h-7 flex items-center justify-center rounded-lg transition-colors shrink-0", t.collapseBtn, isCollapsed && "mx-auto")}>
+          <motion.div animate={{ rotate: isCollapsed ? 180 : 0 }} transition={{ type: "spring", stiffness: 300, damping: 30 }}>
+            <ChevronLeft className={cn("w-4 h-4", t.textMuted)} />
           </motion.div>
         </button>
       </div>
 
-      {/* ── Nav ── */}
-      <nav
-        className="flex-1 overflow-y-auto pt-2 pb-3 px-2"
-        style={{ scrollbarWidth: "thin", scrollbarColor: "#cbd5e1 transparent" }}
-      >
+      <nav className="flex-1 overflow-y-auto pt-2 pb-3 px-2" style={{ scrollbarWidth: "thin", scrollbarColor: `${t.scrollThumb} transparent` }}>
         <style>{`
           aside nav::-webkit-scrollbar { width: 3px; }
           aside nav::-webkit-scrollbar-track { background: transparent; }
-          aside nav::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 9999px; }
-          aside nav::-webkit-scrollbar-thumb:hover { background-color: #94a3b8; }
+          aside nav::-webkit-scrollbar-thumb { background-color: ${t.scrollThumb}; border-radius: 9999px; }
           aside nav::-webkit-scrollbar-button { display: none; }
         `}</style>
 
@@ -151,62 +167,41 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
               <ContextMenu.Root key={section.id}>
                 <ContextMenu.Trigger asChild>
                   <button
-                    onClick={() => handleSectionClick(section)}
+                    onClick={() => onNavigate(section.pages[0]?.id ?? section.id)}
                     title={isCollapsed ? section.label : undefined}
                     className={cn(
                       "relative w-full flex items-center rounded-xl text-sm font-medium tracking-tight transition-colors duration-150 group",
-                      isCollapsed
-                        ? "justify-center p-2.5"   // icon-only: equal padding, centred
-                        : "px-3 py-2.5 gap-2.5",  // expanded: normal row
-                      isActive
-                        ? "bg-white shadow-sm text-green-700 font-semibold"
-                        : "text-slate-500 hover:text-slate-900 hover:bg-white/70 hover:shadow-sm"
+                      isCollapsed ? "justify-center p-2.5" : "px-3 py-2.5 gap-2.5",
+                      isActive ? t.itemActive : cn(t.itemInactive, t.itemHover)
                     )}
                   >
-                    {/* Active left bar — only in collapsed */}
-                    {isActive && isCollapsed && (
-                      <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-green-500 rounded-r-full" />
-                    )}
-
-                    <Icon className={cn(
-                      "shrink-0 w-[18px] h-[18px] transition-colors",
-                      isActive ? "text-green-600" : isFav ? "text-amber-400" : "text-slate-400 group-hover:text-slate-600"
-                    )} />
-
-                    {/* Label + star — only rendered when expanded */}
+                    {isActive && isCollapsed && <span className={cn("absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 rounded-r-full", t.bar)} />}
+                    <Icon className={cn("shrink-0 w-[18px] h-[18px] transition-colors", isActive ? t.iconActive : isFav ? "text-amber-400" : cn(t.iconDefault, "group-hover:text-inherit"))} />
                     {!isCollapsed && (
-                      <motion.span
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        transition={{ duration: 0.15 }}
-                        className="flex-1 text-left truncate"
-                      >
+                      <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }} className="flex-1 text-left truncate">
                         {section.label}
                       </motion.span>
                     )}
-
-                    {!isCollapsed && isFav && section.id !== "favorites" && (
-                      <Star className="w-3 h-3 text-amber-400 fill-amber-400 shrink-0" />
-                    )}
+                    {!isCollapsed && isFav && section.id !== "favorites" && <Star className="w-3 h-3 text-amber-400 fill-amber-400 shrink-0" />}
                   </button>
                 </ContextMenu.Trigger>
 
                 <ContextMenu.Portal>
-                  <ContextMenu.Content className="min-w-[190px] bg-white rounded-xl shadow-xl border border-slate-100 p-1.5 z-50 animate-in fade-in-0 zoom-in-95">
-                    <ContextMenu.Item onClick={() => toggleFavorite(section.id)}
-                      className="flex items-center gap-2.5 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 rounded-lg cursor-pointer outline-none transition-colors">
-                      <Star className={cn("w-4 h-4", isFav ? "text-amber-400 fill-amber-400" : "text-slate-400")} />
+                  <ContextMenu.Content className={cn("min-w-[190px] rounded-xl shadow-xl border p-1.5 z-[60] animate-in fade-in-0 zoom-in-95", t.contextMenu)}>
+                    <ContextMenu.Item onClick={() => toggleSet(setFavorites, section.id)}
+                      className={cn("flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg cursor-pointer outline-none transition-colors", t.contextItem)}>
+                      <Star className={cn("w-4 h-4", isFav ? "text-amber-400 fill-amber-400" : t.iconDefault)} />
                       {isFav ? "Remove from Favorites" : "Add to Favorites"}
                     </ContextMenu.Item>
-                    <ContextMenu.Item onClick={() => openInNewTab(section.id)}
-                      className="flex items-center gap-2.5 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 rounded-lg cursor-pointer outline-none transition-colors">
-                      <ExternalLink className="w-4 h-4 text-slate-400" />
+                    <ContextMenu.Item onClick={() => window.open(`/${section.id.replace("-", "/")}`, "_blank")}
+                      className={cn("flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg cursor-pointer outline-none transition-colors", t.contextItem)}>
+                      <ExternalLink className={cn("w-4 h-4", t.iconDefault)} />
                       Open in New Tab
                     </ContextMenu.Item>
-                    <ContextMenu.Separator className="h-px bg-slate-100 my-1" />
-                    <ContextMenu.Item onClick={() => toggleHidden(section.id)}
-                      className="flex items-center gap-2.5 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 rounded-lg cursor-pointer outline-none transition-colors">
-                      <EyeOff className="w-4 h-4 text-slate-400" />
+                    <ContextMenu.Separator className={cn("h-px my-1 mx-3", t.sep)} />
+                    <ContextMenu.Item onClick={() => toggleSet(setHiddenSections, section.id)}
+                      className={cn("flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg cursor-pointer outline-none transition-colors", t.contextItem)}>
+                      <EyeOff className={cn("w-4 h-4", t.iconDefault)} />
                       Hide from Sidebar
                     </ContextMenu.Item>
                   </ContextMenu.Content>
@@ -216,17 +211,16 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
           })}
         </div>
 
-        {/* Hidden recovery */}
         {hiddenSections.size > 0 && !isCollapsed && (
-          <div className="mt-4 pt-3 border-t border-slate-200/60">
-            <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400 px-2 mb-2">Hidden</p>
+          <div className={cn("mt-4 pt-3 border-t", t.hiddenBorder)}>
+            <p className={cn("text-[9px] font-bold uppercase tracking-widest px-2 mb-2", t.textMuted)}>Hidden</p>
             {Array.from(hiddenSections).map(id => {
               const section = NAV_SECTIONS.find(s => s.id === id)
               if (!section) return null
               const Icon = section.icon
               return (
-                <button key={id} onClick={() => toggleHidden(id)}
-                  className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-slate-400 hover:text-slate-700 hover:bg-white/70 transition-colors">
+                <button key={id} onClick={() => toggleSet(setHiddenSections, id)}
+                  className={cn("w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm transition-colors", t.textMuted, t.itemHover)}>
                   <Icon className="w-4 h-4 shrink-0" />
                   <span className="flex-1 text-left truncate">{section.label}</span>
                   <Eye className="w-3.5 h-3.5 shrink-0" />
@@ -237,114 +231,99 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
         )}
       </nav>
 
-      {/* ── Bottom ── */}
-      <div className="px-2 pb-4 pt-3 border-t border-slate-200/50 space-y-3 shrink-0">
+      <div className="px-2 pb-4 pt-1 shrink-0">
+        <Divider sep={t.sep} />
 
-        {/* Add Task */}
-        <button
-          className="relative w-full flex items-center justify-center py-2.5 rounded-xl text-sm font-bold text-white transition-all duration-200 hover:scale-[1.02] active:scale-95 overflow-hidden group"
-          style={{ background: "linear-gradient(to bottom right, #006e2f, #22c55e)", boxShadow: "0 8px 20px rgba(0,110,47,0.25)" }}
-          onMouseEnter={e => (e.currentTarget.style.boxShadow = "0 14px 32px rgba(0,110,47,0.45)")}
-          onMouseLeave={e => (e.currentTarget.style.boxShadow = "0 8px 20px rgba(0,110,47,0.25)")}
-        >
-          <span className="absolute inset-0 bg-white opacity-0 group-hover:opacity-[0.18] transition-opacity duration-200 rounded-xl pointer-events-none" />
-          <span className="absolute inset-0 rounded-xl ring-0 group-hover:ring-2 group-hover:ring-white/40 transition-all duration-200 pointer-events-none" />
-          <Plus className="w-4 h-4 shrink-0 relative z-10" />
-          {!isCollapsed && (
-            <motion.span
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.15 }}
-              className="ml-2 whitespace-nowrap relative z-10"
-            >
-              Add Task
-            </motion.span>
-          )}
-        </button>
-
-        {/* User card */}
-        <div ref={userMenuRef} className="relative">
-          <div className={cn(
-            "flex items-center rounded-xl bg-slate-100/60",
-            isCollapsed ? "justify-center p-2" : "px-2 py-2"
-          )}>
-            <img
-              src="https://api.dicebear.com/7.x/avataaars/svg?seed=Alex"
-              alt="Alex Rivera"
-              className="w-8 h-8 rounded-full border-2 border-white shadow-sm shrink-0 bg-slate-200"
-            />
+        <div className="mt-3 space-y-3">
+          <button
+            className={cn("relative w-full flex items-center justify-center py-2.5 rounded-xl text-sm font-bold transition-all duration-200 hover:scale-[1.02] active:scale-95 overflow-hidden group", t.addTaskText)}
+            style={{ background: `linear-gradient(135deg, ${t.addTaskFrom}, ${t.addTaskTo})` }}
+          >
+            <span className="absolute inset-0 bg-white opacity-0 group-hover:opacity-[0.12] transition-opacity duration-200 rounded-xl pointer-events-none" />
+            <Plus className="w-4 h-4 shrink-0 relative z-10" />
             {!isCollapsed && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 0.15 }}
-                className="flex-1 min-w-0 ml-2.5"
-              >
-                <p className="text-xs font-bold text-slate-900 truncate leading-none">Alex Rivera</p>
-                <p className="text-[10px] text-slate-500 truncate mt-0.5">Admin Account</p>
-              </motion.div>
+              <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }} className="ml-2 whitespace-nowrap relative z-10">
+                Add Task
+              </motion.span>
             )}
-            {!isCollapsed && (
-              <button
-                onClick={() => setUserMenuOpen(v => !v)}
-                className={cn(
-                  "shrink-0 p-1 rounded-md transition-colors cursor-pointer ml-auto",
-                  userMenuOpen ? "bg-slate-200 text-slate-700" : "hover:bg-slate-200/70 text-slate-400"
-                )}
-              >
-                <MoreVertical className="w-4 h-4" />
-              </button>
-            )}
-          </div>
+          </button>
 
-          <AnimatePresence>
-            {userMenuOpen && !isCollapsed && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.95, y: 8 }} animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.95, y: 8 }} transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
-                className="absolute bottom-full mb-2 left-0 right-0 bg-white rounded-xl shadow-2xl border border-slate-100 overflow-hidden z-50"
-              >
-                <div className="flex items-center gap-2.5 px-3 py-3 border-b border-slate-100 bg-slate-50/60">
-                  <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Alex" alt="Alex Rivera"
-                    className="w-8 h-8 rounded-full border-2 border-white shadow-sm shrink-0 bg-slate-200" />
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-slate-900 truncate leading-none">Alex Rivera</p>
-                    <p className="text-[10px] text-slate-500 truncate mt-0.5">alex@company.com</p>
+          <div ref={userMenuRef} className="relative">
+            <div className={cn("flex items-center rounded-xl", t.userCard, isCollapsed ? "justify-center p-2" : "px-2 py-2")}>
+              <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Alex" alt="Alex Rivera" className="w-8 h-8 rounded-full border-2 border-white/20 shrink-0 bg-slate-200" />
+              {!isCollapsed && (
+                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }} className="flex-1 min-w-0 ml-2.5">
+                  <p className={cn("text-xs font-bold truncate leading-none", t.text)}>Alex Rivera</p>
+                  <p className={cn("text-[10px] truncate mt-0.5", t.textMuted)}>Admin Account</p>
+                </motion.div>
+              )}
+              {!isCollapsed && (
+                <button
+                  onClick={() => setUserMenuOpen(v => !v)}
+                  className={cn("shrink-0 p-1 rounded-md transition-colors cursor-pointer ml-auto", t.textMuted, userMenuOpen ? "opacity-100" : "opacity-60 hover:opacity-100")}
+                >
+                  <MoreVertical className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+
+            <AnimatePresence>
+              {userMenuOpen && !isCollapsed && (
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.95, y: 8 }} animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.95, y: 8 }} transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
+                  className={cn("absolute bottom-full mb-2 left-0 right-0 rounded-xl overflow-hidden z-[60]", t.userMenu)}
+                >
+                  <div className={cn("flex items-center gap-2.5 px-3 py-3", t.userMenuHead)}>
+                    <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Alex" alt="Alex Rivera" className="w-8 h-8 rounded-full border-2 border-white/20 shrink-0 bg-slate-200" />
+                    <div className="min-w-0">
+                      <p className={cn("text-xs font-bold truncate leading-none", t.text)}>Alex Rivera</p>
+                      <p className={cn("text-[10px] truncate mt-0.5", t.textMuted)}>alex@company.com</p>
+                    </div>
                   </div>
-                </div>
-                <div className="p-1.5 space-y-0.5">
-                  {USER_MENU.map(m => {
-                    const MIcon = m.icon
-                    return (
-                      <button key={m.label} onClick={m.action}
-                        className={cn("w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors text-left",
-                          m.danger ? "text-red-500 hover:bg-red-50" : "text-slate-700 hover:bg-slate-100")}>
-                        <MIcon className={cn("w-4 h-4 shrink-0", m.danger ? "text-red-400" : "text-slate-400")} />
-                        {m.label}
-                      </button>
-                    )
-                  })}
-                </div>
-                <div className="px-3 py-2.5 border-t border-slate-100 bg-slate-50/40">
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-2">Theme</p>
-                  <div className="flex items-center gap-1.5">
-                    {THEME_OPTIONS.map(t => {
-                      const TIcon = t.icon
-                      const active = theme === t.value
+
+                  <div className="p-1.5 space-y-0.5">
+                    {USER_MENU.map(m => {
+                      const MIcon = m.icon
                       return (
-                        <button key={t.value} onClick={() => setTheme(t.value)}
-                          className={cn("flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg text-xs font-semibold transition-all",
-                            active ? "bg-green-600 text-white shadow-sm" : "text-slate-500 hover:bg-slate-200/60 bg-slate-100")}>
-                          <TIcon className="w-3.5 h-3.5" />
-                          <span className="text-[11px]">{t.label}</span>
+                        <button key={m.label} onClick={m.action}
+                          className={cn("w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors text-left",
+                            m.danger ? "text-red-400 hover:bg-red-500/10" : t.contextItem)}>
+                          <MIcon className={cn("w-4 h-4 shrink-0", m.danger ? "text-red-400" : t.iconDefault)} />
+                          {m.label}
                         </button>
                       )
                     })}
                   </div>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+
+                  <div className={cn("px-3 py-2.5", t.userMenuFoot)}>
+                    <p className={cn("text-[10px] font-bold uppercase tracking-widest mb-2", t.textMuted)}>Theme</p>
+                    <div className="flex items-center gap-1.5">
+                      {THEME_OPTIONS.map(opt => {
+                        const TIcon = opt.icon
+                        return (
+                          <button
+                            key={opt.value}
+                            onMouseDown={e => {
+                              e.stopPropagation()
+                              setTheme(opt.value)
+                            }}
+                            className={cn(
+                              "flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg text-xs font-semibold transition-all",
+                              theme === opt.value ? t.themeActive : t.themeInactive
+                            )}
+                          >
+                            <TIcon className="w-3.5 h-3.5" />
+                            <span className="text-[11px]">{opt.label}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
         </div>
       </div>
     </motion.aside>

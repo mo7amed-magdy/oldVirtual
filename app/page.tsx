@@ -1,10 +1,12 @@
 "use client"
 
 import { useState } from "react"
+import { useTheme } from "@/components/theme-context"
+import { cn } from "@/lib/utils"
 import { Sidebar } from "@/components/sidebar"
 import { Topbar } from "@/components/topbar"
-import { DashboardContainer } from "@/components/dashboard/dashboard-container"
-import { CommandCenter } from "@/components/dashboard/command-center"
+import { DashboardContainer } from "@/components/dashboard/dashboard-container/index"
+import { CommandCenter } from "@/components/dashboard/command-center/index"
 import { ProjectManagementOverview } from "@/components/Projects/Overview"
 import { SettingsAllPage } from "@/components/settings/settings-all"
 import { OrganizationSettingsPage } from "@/components/settings/organization-settings"
@@ -24,130 +26,84 @@ import { PaymentRecordsPage } from "@/components/financial/payementsrecords"
 import { InvoicesPage } from "@/components/financial/invoices"
 import { ExpensesPage } from "@/components/financial/expenses"
 
-// ─── Placeholder for pages not yet built ─────────────────────────────────────
-
 function Placeholder({ title }: { title: string }) {
+  const { isDark } = useTheme()
   return (
     <div className="flex flex-col items-center justify-center h-full min-h-[60vh] gap-3">
-      <div className="w-14 h-14 rounded-2xl bg-slate-100 flex items-center justify-center">
-        <svg className="w-7 h-7 text-slate-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5}>
-          <rect x="3" y="3" width="7" height="7" rx="1" />
-          <rect x="14" y="3" width="7" height="7" rx="1" />
-          <rect x="3" y="14" width="7" height="7" rx="1" />
+      <div className={cn("w-14 h-14 rounded-2xl flex items-center justify-center", isDark ? "bg-[#191f31]" : "bg-slate-100")}>
+        <svg className={cn("w-7 h-7", isDark ? "text-[#3d4a3d]" : "text-slate-300")} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5}>
+          <rect x="3"  y="3"  width="7" height="7" rx="1" />
+          <rect x="14" y="3"  width="7" height="7" rx="1" />
+          <rect x="3"  y="14" width="7" height="7" rx="1" />
           <rect x="14" y="14" width="7" height="7" rx="1" />
         </svg>
       </div>
-      <p className="text-lg font-semibold text-slate-700">{title}</p>
-      <p className="text-sm text-slate-400">This page is coming soon.</p>
+      <p className={cn("text-lg font-semibold", isDark ? "text-[#dce1fb]" : "text-slate-700")}>{title}</p>
+      <p className={cn("text-sm", isDark ? "text-[#bccbb9]" : "text-slate-400")}>This page is coming soon.</p>
     </div>
   )
 }
 
-// ─── Route map ────────────────────────────────────────────────────────────────
+function renderContent(activeItem: string, setActiveItem: (id: string) => void) {
+  switch (activeItem) {
+    case "command-center": return <CommandCenter onNavigate={setActiveItem} />
+    case "general":        return <DashboardContainer />
+    case "dashboard":      return <CommandCenter onNavigate={setActiveItem} />
+    case "pm-overview":    return <ProjectManagementOverview />
+    case "favorites":      return <DashboardContainer />
+
+    case "timesheets-view":      return <TimesheetsViewEdit />
+    case "timesheets-approvals": return <TimesheetsApprovals />
+
+    case "activity-screenshots": return <ActivityScreenshots />
+    case "activity-apps":        return <ActivityApps />
+    case "activity-urls":        return <ActivityURLs />
+
+    case "pm-projects": return <Projects />
+    case "pm-tasks":    return <Tasks />
+    case "pm-clients":  return <Clients />
+    case "calendar-timeoff": return <Placeholder title="Time Off Requests" />
+
+    case "reports-time":     return <TimeAndActivityReport />
+    case "reports-daily":    return <Placeholder title="Daily Totals (Weekly)" />
+    case "reports-amounts":  return <Placeholder title="Amounts Owed" />
+    case "reports-payments": return <Placeholder title="Payments Report" />
+    case "reports-all":      return <Placeholder title="All Reports" />
+    case "reports-custom":   return <Placeholder title="Customized Reports" />
+
+    case "people-members": return <MembersPage />
+    case "people-teams":   return <TeamsPage />
+
+    case "financials-overview": return <Placeholder title="Financials Overview" />
+    case "financials-payroll":  return <Placeholder title="Manage Payroll" />
+    case "financials-create":   return <CreatePaymentsPage />
+    case "financials-records":  return <PaymentRecordsPage />
+    case "financials-invoices": return <InvoicesPage />
+    case "financials-expenses": return <ExpensesPage />
+
+    case "settings-all":          return <SettingsAllPage onNavigate={setActiveItem} />
+    case "settings-organization": return <OrganizationSettingsPage onNavigate={setActiveItem} />
+    case "settings-activity":     return <Placeholder title="Activity & Tracking" />
+    case "settings-integrations": return <Placeholder title="Integrations" />
+    case "settings-billing":      return <Placeholder title="Billing" />
+
+    default: return <DashboardContainer />
+  }
+}
 
 export default function Home() {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
   const [activeItem, setActiveItem] = useState("command-center")
-
-  function renderContent() {
-    switch (activeItem) {
-      // ── Dashboard
-      case "command-center":
-        return <CommandCenter onNavigate={setActiveItem} />
-      case "general":
-        return <DashboardContainer />
-      case "dashboard":
-        return <CommandCenter onNavigate={setActiveItem} />
-
-      // ── Project Management Overview
-      case "pm-overview":
-        return <ProjectManagementOverview />
-
-      // ── Favorites (mirrors dashboard for now)
-      case "favorites":
-        return <DashboardContainer />
-
-      // ── Timesheets
-      case "timesheets-view":
-        return <TimesheetsViewEdit />
-      case "timesheets-approvals":
-        return <TimesheetsApprovals />
-
-      // ── Activity
-      case "activity-screenshots":
-        return <ActivityScreenshots />
-      case "activity-apps":
-        return <ActivityApps />
-      case "activity-urls":
-        return <ActivityURLs />
-
-      // ── Project Management
-      case "pm-projects":
-        return <Projects />
-      case "pm-tasks":
-        return <Tasks />
-      case "pm-clients":
-        return <Clients />
-      case "calendar-timeoff":
-        return <Placeholder title="Time Off Requests" />
-
-      // ── Reports
-      case "reports-time":
-        return <TimeAndActivityReport />
-      case "reports-daily":
-        return <Placeholder title="Daily Totals (Weekly)" />
-      case "reports-amounts":
-        return <Placeholder title="Amounts Owed" />
-      case "reports-payments":
-        return <Placeholder title="Payments Report" />
-      case "reports-all":
-        return <Placeholder title="All Reports" />
-      case "reports-custom":
-        return <Placeholder title="Customized Reports" />
-
-      // ── People
-      case "people-members":
-        return <MembersPage />
-      case "people-teams":
-        return <TeamsPage />
-
-      // ── Financials
-      case "financials-overview":
-        return <Placeholder title="Financials Overview" />
-      case "financials-payroll":
-        return <Placeholder title="Manage Payroll" />
-      case "financials-create":
-        return <CreatePaymentsPage />
-      case "financials-records":
-        return <PaymentRecordsPage />
-      case "financials-invoices":
-        return <InvoicesPage />
-      case "financials-expenses":
-        return <ExpensesPage />
-
-      // ── Settings
-      case "settings-all":
-        return <SettingsAllPage onNavigate={setActiveItem} />
-      case "settings-organization":
-        return <OrganizationSettingsPage onNavigate={setActiveItem} />
-      case "settings-activity":
-        return <Placeholder title="Activity & Tracking" />
-      case "settings-integrations":
-        return <Placeholder title="Integrations" />
-      case "settings-billing":
-        return <Placeholder title="Billing" />
-
-      // ── Fallback
-      default:
-        return <DashboardContainer />
-    }
-  }
+  const { isDark } = useTheme()
 
   return (
-    <div className="flex h-screen bg-[#F8FAFC] overflow-hidden">
+    <div className={cn(
+      "flex h-screen overflow-hidden transition-colors duration-300",
+      isDark ? "bg-[#151b2d]" : "bg-slate-50"
+    )}>
       <Sidebar
         isCollapsed={isSidebarCollapsed}
-        onToggleCollapse={() => setIsSidebarCollapsed(prev => !prev)}
+        onToggleCollapse={() => setIsSidebarCollapsed(p => !p)}
         activeItem={activeItem}
         onNavigate={setActiveItem}
       />
@@ -159,8 +115,15 @@ export default function Home() {
           isCollapsed={!isSidebarCollapsed}
         />
 
-        <main className="flex-1 overflow-y-auto">
-          {renderContent()}
+        <main className="flex-1 overflow-hidden w-full p-8">
+          <div className={cn(
+            "w-full h-full max-w-full rounded-3xl p-8 overflow-y-auto scrollbar-hide transition-colors duration-300",
+            isDark
+              ? "bg-[#101417] shadow-[0_8px_40px_0_rgba(75,226,119,0.04)]"
+              : "bg-slate-50 shadow-sm border border-slate-200/70"
+          )}>
+            {renderContent(activeItem, setActiveItem)}
+          </div>
         </main>
       </div>
     </div>

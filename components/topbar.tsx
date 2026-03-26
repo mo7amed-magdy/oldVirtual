@@ -1,114 +1,144 @@
-//components/topbar.tsx
 "use client"
 
 import { useState, useEffect, useRef } from "react"
 import { motion, AnimatePresence, useDragControls } from "framer-motion"
 import {
-  Bell,
-  HelpCircle,
-  Search,
-  ChevronRight,
-  ChevronDown,
-  ChevronUp,
-  Square,
-  Play,
-  Check,
-  Timer,
-  X,
+  Bell, HelpCircle, Search, ChevronRight, ChevronDown,
+  ChevronUp, Square, Play, Check, Timer, X,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useTheme } from "@/components/theme-context"
 import { NAV_SECTIONS, getSectionForPage, getPageLabel } from "./nav-sections"
-
-// ─── Props ────────────────────────────────────────────────────────────────────
 
 interface TopbarProps {
   activeItem: string
   onNavigate: (id: string) => void
-  /** Pass the sidebar isCollapsed state so the button adapts */
   isCollapsed?: boolean
   searchPlaceholder?: string
 }
 
-// ─── Draggable timer popup ────────────────────────────────────────────────────
+const dark = {
+  header:        "bg-[#151b2d]",
+  breadcrumbBtn: "text-[#bccbb9] hover:bg-[#191f31]/60 hover:text-[#dce1fb]",
+  breadcrumbSep: "text-[#3d4a3d]",
+  pageBtn:       "text-[#dce1fb] hover:bg-[#191f31]/60",
+  pageBtnOpen:   "text-[#dce1fb] bg-[#191f31]/60",
+  chevron:       "text-[#bccbb9]",
+  searchWrap:    "bg-[#191f31] shadow-none focus-within:ring-2 focus-within:ring-[#4be277]/20",
+  searchIcon:    "text-[#bccbb9]",
+  searchInput:   "text-[#dce1fb] placeholder:text-[#bccbb9]",
+  iconBtn:       "text-[#bccbb9] hover:text-[#4be277] hover:bg-[#191f31]/60",
+  divider:       "bg-[#3d4a3d]/70",
+  dropdown:      "bg-[#191f31] border border-[#3d4a3d]/40 shadow-[0_8px_40px_0_rgba(75,226,119,0.06)]",
+  dropHead:      "border-b border-[#3d4a3d]/40",
+  dropHeadLabel: "text-[#bccbb9]",
+  dropItem:      "text-[#bccbb9] hover:bg-[#2e3447] font-medium",
+  dropItemActive:"text-[#4be277] font-semibold bg-[#2e3447]",
+  dropSep:       "bg-[#3d4a3d]/60",
+  dropOtherLabel:"text-[#bccbb9]",
+  dropOtherBtn:  "text-[#bccbb9]/60 hover:text-[#dce1fb] hover:bg-[#2e3447]",
+  notifHead:     "border-b border-[#3d4a3d]/40",
+  notifTitle:    "text-[#dce1fb]",
+  notifDivide:   "divide-[#3d4a3d]/30",
+  notifItemHover:"hover:bg-[#2e3447]",
+  notifItemTitle:"text-[#dce1fb]",
+  notifItemBody: "text-[#bccbb9]",
+  notifItemTime: "text-[#bccbb9]/60",
+  notifFoot:     "bg-[#151b2d]/60 border-t border-[#3d4a3d]/40",
+  timerTooltip:  "bg-[#2e3447] text-[#dce1fb]",
+  timerArrow:    "border-t-[#2e3447]",
+  popupWrap:     "bg-[#191f31] border border-[#3d4a3d]/40",
+  popupSep:      "border-r border-[#3d4a3d]/40",
+  popupTaskLabel:"text-[#bccbb9]/60",
+  popupTaskName: "text-[#dce1fb]",
+  popupTime:     "text-[#dce1fb]",
+  popupClose:    "bg-[#2e3447] hover:bg-[#3d4a3d]",
+}
 
-interface TimerPopupProps {
+const light = {
+  header:        "bg-slate-50",
+  breadcrumbBtn: "text-slate-400 hover:bg-white/70 hover:text-slate-700",
+  breadcrumbSep: "text-slate-300",
+  pageBtn:       "text-slate-900 hover:bg-white/70",
+  pageBtnOpen:   "text-slate-900 bg-white/70",
+  chevron:       "text-slate-400",
+  searchWrap:    "bg-white shadow-sm focus-within:ring-2 focus-within:ring-green-500/20",
+  searchIcon:    "text-slate-400",
+  searchInput:   "text-slate-700 placeholder:text-slate-400",
+  iconBtn:       "text-slate-400 hover:text-green-600 hover:bg-white/70",
+  divider:       "bg-slate-400",
+  dropdown:      "bg-white border border-slate-100 shadow-xl",
+  dropHead:      "border-b border-slate-300",
+  dropHeadLabel: "text-slate-400",
+  dropItem:      "text-slate-600 hover:bg-slate-50 font-medium",
+  dropItemActive:"text-green-700 font-semibold bg-green-50",
+  dropSep:       "bg-slate-300",
+  dropOtherLabel:"text-slate-400",
+  dropOtherBtn:  "text-slate-400 hover:text-slate-700 hover:bg-slate-50",
+  notifHead:     "border-b border-slate-300",
+  notifTitle:    "text-slate-800",
+  notifDivide:   "divide-slate-200",
+  notifItemHover:"hover:bg-slate-50",
+  notifItemTitle:"text-slate-800",
+  notifItemBody: "text-slate-500",
+  notifItemTime: "text-slate-400",
+  notifFoot:     "bg-slate-50/60 border-t border-slate-300",
+  timerTooltip:  "bg-slate-800 text-white",
+  timerArrow:    "border-t-slate-800",
+  popupWrap:     "bg-white border border-slate-200/80",
+  popupSep:      "border-r border-slate-400",
+  popupTaskLabel:"text-slate-400",
+  popupTaskName: "text-slate-900",
+  popupTime:     "text-slate-900",
+  popupClose:    "bg-slate-300 hover:bg-slate-400",
+}
+
+function TimerPopup({ time, isRunning, onToggle, onClose, fmt }: {
   time: number
   isRunning: boolean
   onToggle: () => void
   onClose: () => void
   fmt: (s: number) => string
-}
-
-function TimerPopup({ time, isRunning, onToggle, onClose, fmt }: TimerPopupProps) {
+}) {
+  const { isDark } = useTheme()
+  const t = isDark ? dark : light
   const dragControls = useDragControls()
 
   return (
     <motion.div
-      drag
-      dragControls={dragControls}
-      dragConstraints={false}
-      dragElastic={0}
-      dragMomentum={false}
+      drag dragControls={dragControls} dragConstraints={false}
+      dragElastic={0} dragMomentum={false}
       initial={{ opacity: 0, y: 16, scale: 0.95 }}
-      animate={{ opacity: 1, y: 0,  scale: 1    }}
-      exit={{   opacity: 0, y: 16, scale: 0.95  }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: 16, scale: 0.95 }}
       transition={{ type: "spring", stiffness: 420, damping: 32 }}
       className="fixed bottom-6 right-6 z-[9999] select-none"
       style={{ cursor: "grab", touchAction: "none" }}
       onPointerDown={e => dragControls.start(e)}
     >
-      {/* Pill container */}
-      <div className="flex items-center gap-5 bg-white border border-slate-200/80 rounded-2xl shadow-2xl px-5 py-3.5"
-           style={{ boxShadow: "0 8px 40px rgba(0,0,0,0.12), 0 2px 8px rgba(0,0,0,0.06)" }}>
-
-        {/* Pulse dot */}
-        <span className={cn(
-          "w-3 h-3 rounded-full shrink-0",
-          isRunning ? "bg-green-500 animate-pulse" : "bg-slate-300"
-        )} />
-
-        {/* Task label + name */}
-        <div className="flex flex-col min-w-0 pr-5 border-r border-slate-200">
-          <span className="text-[9px] font-black uppercase tracking-widest text-slate-400 leading-none mb-1">
-            Current Task
-          </span>
-          <span className="text-sm font-bold text-slate-900 truncate max-w-[160px]">
-            Hubstaff OS Dashboard
-          </span>
+      <div className={cn("flex items-center gap-5 rounded-2xl px-5 py-3.5", t.popupWrap)}>
+        <span className={cn("w-3 h-3 rounded-full shrink-0", isRunning ? "bg-green-500 animate-pulse" : "bg-slate-300")} />
+        <div className={cn("flex flex-col min-w-0 pr-5", t.popupSep)}>
+          <span className={cn("text-[9px] font-black uppercase tracking-widest leading-none mb-1", t.popupTaskLabel)}>Current Task</span>
+          <span className={cn("text-sm font-bold truncate max-w-[160px]", t.popupTaskName)}>Hubstaff OS Dashboard</span>
         </div>
-
-        {/* Time */}
-        <motion.span
-          key={time}
-          className="text-2xl font-black font-mono tabular-nums tracking-tight text-slate-900 whitespace-nowrap"
-          style={{ fontVariantNumeric: "tabular-nums" }}
-        >
+        <motion.span key={time} className={cn("text-2xl font-black font-mono tabular-nums tracking-tight whitespace-nowrap", t.popupTime)} style={{ fontVariantNumeric: "tabular-nums" }}>
           {fmt(time)}
         </motion.span>
-
-        {/* Stop / Start button — large rounded square like the reference */}
         <motion.button
-          whileHover={{ scale: 1.06 }}
-          whileTap={{ scale: 0.94 }}
+          whileHover={{ scale: 1.06 }} whileTap={{ scale: 0.94 }}
           onClick={e => { e.stopPropagation(); onToggle() }}
-          className={cn(
-            "w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition-colors",
-            isRunning
-              ? "bg-red-500 hover:bg-red-600"
-              : "bg-green-600 hover:bg-green-700"
-          )}
+          className={cn("w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition-colors",
+            isRunning ? "bg-red-500 hover:bg-red-600" : "bg-green-600 hover:bg-green-700")}
         >
           {isRunning
             ? <Square className="w-4 h-4 fill-white text-white" />
-            : <Play   className="w-4 h-4 fill-white text-white ml-0.5" />
-          }
+            : <Play className="w-4 h-4 fill-white text-white ml-0.5" />}
         </motion.button>
       </div>
-
-      {/* Close dot — top right */}
       <button
         onClick={e => { e.stopPropagation(); onClose() }}
-        className="absolute -top-2 -right-2 w-5 h-5 bg-slate-300 hover:bg-slate-400 rounded-full flex items-center justify-center transition-colors z-10"
+        className={cn("absolute -top-2 -right-2 w-5 h-5 rounded-full flex items-center justify-center transition-colors z-10", t.popupClose)}
       >
         <X className="w-3 h-3 text-white" />
       </button>
@@ -116,42 +146,31 @@ function TimerPopup({ time, isRunning, onToggle, onClose, fmt }: TimerPopupProps
   )
 }
 
-// ─── Main Topbar ──────────────────────────────────────────────────────────────
+export function Topbar({ activeItem, onNavigate, isCollapsed = false, searchPlaceholder }: TopbarProps) {
+  const { isDark } = useTheme()
+  const t = isDark ? dark : light
 
-export function Topbar({
-  activeItem,
-  onNavigate,
-  isCollapsed = false,
-  searchPlaceholder,
-}: TopbarProps) {
-
-  // ── timer state ──
-  const [isTimerRunning,    setIsTimerRunning]    = useState(false)
-  const [time,              setTime]              = useState(0)
-  const [showPopup,         setShowPopup]         = useState(false)
-  const [showTimerTooltip,  setShowTimerTooltip]  = useState(false)
-
-  // ── other state ──
-  const [notifOpen,  setNotifOpen]  = useState(false)
-  const [sectionOpen,setSectionOpen]= useState(false)
-  const [hasNotif]                  = useState(true)
+  const [isTimerRunning, setIsTimerRunning] = useState(false)
+  const [time, setTime] = useState(0)
+  const [showPopup, setShowPopup] = useState(false)
+  const [showTimerTooltip, setShowTimerTooltip] = useState(false)
+  const [notifOpen, setNotifOpen] = useState(false)
+  const [sectionOpen, setSectionOpen] = useState(false)
+  const [hasNotif] = useState(true)
 
   const sectionRef = useRef<HTMLDivElement>(null)
   const notifRef   = useRef<HTMLDivElement>(null)
 
   const currentSection = getSectionForPage(activeItem)
   const currentPage    = getPageLabel(activeItem)
-  const placeholder    = searchPlaceholder
-    ?? (currentSection ? `Search ${currentSection.label.toLowerCase()}...` : "Search...")
+  const placeholder    = searchPlaceholder ?? (currentSection ? `Search ${currentSection.label.toLowerCase()}...` : "Search...")
 
-  // ── timer tick ──
   useEffect(() => {
     if (!isTimerRunning) return
     const id = setInterval(() => setTime(t => t + 1), 1000)
     return () => clearInterval(id)
   }, [isTimerRunning])
 
-  // ── close dropdowns on outside click ──
   useEffect(() => {
     function onDown(e: MouseEvent) {
       if (sectionRef.current && !sectionRef.current.contains(e.target as Node)) setSectionOpen(false)
@@ -166,93 +185,69 @@ export function Topbar({
     return `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}`
   }
 
-  /** Clicking the topbar timer button:
-   *  - Not running + popup closed → start timer + open popup
-   *  - Running                    → toggle popup visibility
-   *  - Paused (was used before)   → resume + open popup
-   */
   function handleTimerClick() {
-    if (!isTimerRunning) {
-      setIsTimerRunning(true)
-      setShowPopup(true)
-    } else {
-      setShowPopup(v => !v)
-    }
-  }
-
-  function handlePopupToggle() { setIsTimerRunning(v => !v) }
-
-  function handlePopupClose() {
-    if (!isTimerRunning) setTime(0) // reset only if paused
-    setShowPopup(false)
+    if (!isTimerRunning) { setIsTimerRunning(true); setShowPopup(true) }
+    else setShowPopup(v => !v)
   }
 
   function navigateTo(id: string) { onNavigate(id); setSectionOpen(false) }
 
   return (
     <>
-      <header className="sticky top-0 z-40 grid grid-cols-3 items-center w-full px-6 bg-white/80 backdrop-blur-xl border-b border-slate-100/50 shadow-sm shrink-0 h-16">
+      <header className={cn(
+        "sticky top-0 z-40 grid grid-cols-3 items-center w-full px-6 backdrop-blur-xl shrink-0 h-16 transition-colors duration-300",
+        t.header
+      )}>
 
-        {/* ── Col 1: Breadcrumb (left-aligned) ────────────────────────────────── */}
         <div className="flex items-center">
           <div ref={sectionRef} className="relative flex items-center gap-1.5">
-
-            {/* Section — plain text, goes to first page */}
             <button
               onClick={() => { const p = currentSection?.pages[0]?.id ?? currentSection?.id; if (p) onNavigate(p) }}
-              className="text-sm font-medium text-slate-400 hover:text-slate-700 transition-colors whitespace-nowrap"
+              className={cn("text-sm font-medium transition-colors whitespace-nowrap rounded-lg px-2 py-1", t.breadcrumbBtn)}
             >
               {currentSection?.label ?? "Home"}
             </button>
-
-            <ChevronRight className="w-3.5 h-3.5 text-slate-300 shrink-0" />
-
-            {/* Current page — opens dropdown */}
+            <ChevronRight className={cn("w-3.5 h-3.5 shrink-0", t.breadcrumbSep)} />
             <button
               onClick={() => setSectionOpen(v => !v)}
-              className={cn(
-                "flex items-center gap-1 text-sm font-bold transition-all rounded-lg px-2 py-1",
-                sectionOpen ? "text-slate-900 bg-slate-100" : "text-slate-900 hover:bg-slate-100/70"
-              )}
+              className={cn("flex items-center gap-1 text-sm font-bold transition-all rounded-lg px-2 py-1",
+                sectionOpen ? t.pageBtnOpen : t.pageBtn)}
             >
               <span>{currentPage}</span>
               <motion.div animate={{ rotate: sectionOpen ? 180 : 0 }} transition={{ duration: 0.18 }}>
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                <ChevronDown className={cn("w-3.5 h-3.5", t.chevron)} />
               </motion.div>
             </button>
 
-            {/* Pages dropdown */}
             <AnimatePresence>
               {sectionOpen && currentSection && (
                 <motion.div
-                  initial={{ opacity: 0, y: -8, scale: 0.96 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -8, scale: 0.96 }}
-                  transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
-                  className="absolute left-0 top-full mt-2 w-56 bg-white rounded-xl shadow-xl border border-slate-100 py-1.5 z-50 overflow-hidden"
+                  initial={{ opacity: 0, y: -8, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -8, scale: 0.96 }} transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
+                  className={cn("absolute left-0 top-full mt-2 w-56 rounded-xl py-1.5 z-50 overflow-hidden", t.dropdown)}
                 >
-                  <div className="px-3 py-2 border-b border-slate-100 mb-1">
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">{currentSection.label}</p>
+                  <div className={cn("px-3 py-2 mb-1", t.dropHead)}>
+                    <p className={cn("text-[10px] font-bold uppercase tracking-widest", t.dropHeadLabel)}>{currentSection.label}</p>
                   </div>
                   {currentSection.pages.map(page => {
                     const isCur = activeItem === page.id
                     return (
                       <button key={page.id} onClick={() => navigateTo(page.id)}
                         className={cn("w-full flex items-center justify-between px-3 py-2.5 text-sm transition-colors text-left",
-                          isCur ? "text-green-700 font-semibold bg-green-50" : "text-slate-600 hover:bg-slate-50 font-medium")}>
+                          isCur ? t.dropItemActive : t.dropItem)}>
                         {page.label}
-                        {isCur && <Check className="w-3.5 h-3.5 text-green-600 shrink-0" />}
+                        {isCur && <Check className="w-3.5 h-3.5 text-green-500 shrink-0" />}
                       </button>
                     )
                   })}
                   {NAV_SECTIONS.filter(s => s.id !== currentSection.id && s.pages.length > 1).length > 0 && (
                     <>
-                      <div className="h-px bg-slate-100 mx-3 my-1.5" />
+                      <div className={cn("h-px mx-3 my-1.5", t.dropSep)} />
                       <div className="px-3 pb-1">
-                        <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1.5">Other sections</p>
+                        <p className={cn("text-[10px] font-bold uppercase tracking-widest mb-1.5", t.dropOtherLabel)}>Other sections</p>
                         {NAV_SECTIONS.filter(s => s.id !== currentSection.id && s.pages.length > 1).map(s => (
                           <button key={s.id} onClick={() => navigateTo(s.pages[0].id)}
-                            className="w-full flex items-center gap-2 px-1 py-1.5 text-xs text-slate-400 hover:text-slate-700 transition-colors text-left rounded-lg hover:bg-slate-50">
+                            className={cn("w-full flex items-center gap-2 px-1 py-1.5 text-xs transition-colors text-left rounded-lg", t.dropOtherBtn)}>
                             <ChevronRight className="w-3 h-3 shrink-0" />
                             {s.label}
                           </button>
@@ -264,26 +259,21 @@ export function Topbar({
               )}
             </AnimatePresence>
           </div>
-        </div>{/* end col 1 */}
+        </div>
 
-        {/* ── Col 2: Search — always perfectly centred ────────────────────────── */}
         <div className="flex items-center justify-center">
-          <div className="flex items-center gap-2 bg-slate-100 px-3 py-1.5 rounded-xl w-72 focus-within:ring-2 focus-within:ring-green-500/20 transition-all">
-            <Search className="w-4 h-4 text-slate-400 shrink-0" />
+          <div className={cn("flex items-center gap-2 px-3 py-1.5 rounded-xl w-72 transition-all", t.searchWrap)}>
+            <Search className={cn("w-4 h-4 shrink-0", t.searchIcon)} />
             <input type="text" placeholder={placeholder}
-              className="bg-transparent border-none focus:ring-0 text-sm w-full placeholder:text-slate-400 outline-none text-slate-700" />
+              className={cn("bg-transparent border-none focus:ring-0 text-sm w-full outline-none", t.searchInput)} />
           </div>
         </div>
 
-        {/* ── Col 3: Notif + help + timer button (right-aligned) ──────────────── */}
         <div className="flex items-center gap-1 justify-end">
-
-          {/* Notifications */}
           <div ref={notifRef} className="relative">
             <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
               onClick={() => setNotifOpen(v => !v)}
-              className="w-10 h-10 flex items-center justify-center rounded-xl text-slate-400 hover:text-green-600 hover:bg-slate-100 transition-colors relative"
-              title="Notifications"
+              className={cn("w-10 h-10 flex items-center justify-center rounded-xl transition-colors relative", t.iconBtn)}
             >
               <Bell className="w-5 h-5" />
               {hasNotif && <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} className="absolute top-2 right-2 w-2 h-2 bg-red-500 rounded-full" />}
@@ -291,128 +281,98 @@ export function Topbar({
             <AnimatePresence>
               {notifOpen && (
                 <motion.div
-                  initial={{ opacity: 0, y: -8, scale: 0.96 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -8, scale: 0.96 }}
-                  transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
-                  className="absolute right-0 top-full mt-2 w-80 bg-white rounded-xl shadow-xl border border-slate-100 z-50 overflow-hidden"
+                  initial={{ opacity: 0, y: -8, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -8, scale: 0.96 }} transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
+                  className={cn("absolute right-0 top-full mt-2 w-80 rounded-xl z-50 overflow-hidden", t.dropdown)}
                 >
-                  <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-                    <p className="text-sm font-bold text-slate-800">Notifications</p>
-                    <button className="text-xs text-green-600 font-semibold hover:underline">Mark all read</button>
+                  <div className={cn("px-4 py-3 flex items-center justify-between", t.notifHead)}>
+                    <p className={cn("text-sm font-bold", t.notifTitle)}>Notifications</p>
+                    <button className="text-xs text-green-500 font-semibold hover:underline">Mark all read</button>
                   </div>
-                  <div className="divide-y divide-slate-50">
+                  <div className={cn("divide-y", t.notifDivide)}>
                     {[
                       { title: "Budget alert",      body: "Enterprise Onboarding is at 100% budget.", time: "2m ago",  dot: "bg-red-500"   },
                       { title: "New timesheet",     body: "Sarah submitted timesheets for approval.",  time: "18m ago", dot: "bg-blue-500"  },
                       { title: "Project milestone", body: "Phoenix Redesign hit 80% completion.",      time: "1h ago",  dot: "bg-green-500" },
                     ].map((n, i) => (
-                      <button key={i} className="w-full flex items-start gap-3 px-4 py-3 hover:bg-slate-50 transition-colors text-left">
+                      <button key={i} className={cn("w-full flex items-start gap-3 px-4 py-3 transition-colors text-left", t.notifItemHover)}>
                         <span className={cn("w-2 h-2 rounded-full mt-1.5 shrink-0", n.dot)} />
                         <div className="flex-1 min-w-0">
-                          <p className="text-xs font-bold text-slate-800">{n.title}</p>
-                          <p className="text-xs text-slate-500 mt-0.5 truncate">{n.body}</p>
+                          <p className={cn("text-xs font-bold", t.notifItemTitle)}>{n.title}</p>
+                          <p className={cn("text-xs mt-0.5 truncate", t.notifItemBody)}>{n.body}</p>
                         </div>
-                        <span className="text-[10px] text-slate-400 shrink-0 mt-0.5">{n.time}</span>
+                        <span className={cn("text-[10px] shrink-0 mt-0.5", t.notifItemTime)}>{n.time}</span>
                       </button>
                     ))}
                   </div>
-                  <div className="px-4 py-2.5 bg-slate-50/60 border-t border-slate-100">
-                    <button className="w-full text-xs text-green-600 font-semibold hover:underline text-center">View all notifications</button>
+                  <div className={cn("px-4 py-2.5", t.notifFoot)}>
+                    <button className="w-full text-xs text-green-500 font-semibold hover:underline text-center">View all notifications</button>
                   </div>
                 </motion.div>
               )}
             </AnimatePresence>
           </div>
 
-          {/* Help */}
           <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
-            className="w-10 h-10 flex items-center justify-center rounded-xl text-slate-400 hover:text-green-600 hover:bg-slate-100 transition-colors"
-            title="Help"
+            className={cn("w-10 h-10 flex items-center justify-center rounded-xl transition-colors", t.iconBtn)}
           >
             <HelpCircle className="w-5 h-5" />
           </motion.button>
 
-          <div className="h-8 w-px bg-slate-100 mx-1" />
+          <div className={cn("h-8 w-px mx-1", t.divider)} />
 
-          {/* ── Timer button ──────────────────────────────────────────────────
-              • isCollapsed=true  → icon only (no text)
-              • isCollapsed=false → full pill with label
-              • isTimerRunning    → green + live time + chevron to toggle popup
-              • paused + time > 0 → "Resume timer" + hover tooltip shows time
-              • never started     → "Start timer"
-          ────────────────────────────────────────────────────────────────── */}
           <div
             className="relative"
             onMouseEnter={() => setShowTimerTooltip(true)}
             onMouseLeave={() => setShowTimerTooltip(false)}
           >
-            {/* Hover tooltip — only when paused and has been used */}
             <AnimatePresence>
               {showTimerTooltip && !isTimerRunning && time > 0 && (
                 <motion.div
-                  initial={{ opacity: 0, y: 4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 4 }}
+                  initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 4 }}
                   transition={{ duration: 0.12 }}
-                  className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap shadow-lg z-50 pointer-events-none"
+                  className={cn("absolute bottom-full mb-2 left-1/2 -translate-x-1/2 text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap shadow-lg z-50 pointer-events-none", t.timerTooltip)}
                 >
                   Paused · {fmt(time)}
-                  <span className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-slate-800" />
+                  <span className={cn("absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent", t.timerArrow)} />
                 </motion.div>
               )}
             </AnimatePresence>
 
             <motion.button
-              whileHover={{ scale: 1.03 }}
-              whileTap={{ scale: 0.97 }}
+              whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
               onClick={handleTimerClick}
               className={cn(
                 "relative flex items-center font-bold text-sm text-white rounded-xl overflow-hidden transition-shadow",
-                // collapsed = tight square; expanded = pill
                 isCollapsed ? "p-2.5" : "gap-2 px-4 py-2",
                 isTimerRunning
                   ? "bg-green-600 shadow-lg shadow-green-600/30 hover:bg-green-700"
-                  : "shadow-lg shadow-green-600/20"
+                  : isDark
+                    ? "shadow-lg shadow-[#4be277]/20"
+                    : "shadow-lg shadow-green-600/20"
               )}
-              style={!isTimerRunning ? { background: "linear-gradient(to bottom right,#006e2f,#22c55e)" } : undefined}
+              style={!isTimerRunning
+                ? { background: isDark
+                    ? "linear-gradient(135deg,#4be277,#22c55e)"
+                    : "linear-gradient(135deg,#006e2f,#22c55e)"
+                  }
+                : undefined}
             >
-              {/* Running pulse dot — expanded only */}
-              {isTimerRunning && !isCollapsed && (
-                <span className="w-2 h-2 rounded-full bg-white/80 animate-pulse shrink-0" />
-              )}
-
-              {/* Icon */}
+              {isTimerRunning && !isCollapsed && <span className="w-2 h-2 rounded-full bg-white/80 animate-pulse shrink-0" />}
               {isTimerRunning
                 ? <Timer className={cn("shrink-0", isCollapsed ? "w-5 h-5" : "w-4 h-4")} />
-                : <Play  className={cn("shrink-0 fill-white", isCollapsed ? "w-5 h-5 ml-0.5" : "w-4 h-4 ml-0.5")} />
-              }
-
-              {/* Label — hidden when sidebar collapsed */}
+                : <Play  className={cn("shrink-0 fill-white", isCollapsed ? "w-5 h-5 ml-0.5" : "w-4 h-4 ml-0.5")} />}
               {!isCollapsed && (
                 <motion.span
                   key={isTimerRunning ? "running" : time > 0 ? "resume" : "start"}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ duration: 0.15 }}
-                  className="whitespace-nowrap"
+                  initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}
+                  className={cn("whitespace-nowrap", isTimerRunning ? "" : isDark ? "text-[#0c1324]" : "text-white")}
                 >
-                  {isTimerRunning
-                    ? fmt(time)
-                    : time > 0
-                    ? "Resume timer"
-                    : "Start timer"
-                  }
+                  {isTimerRunning ? fmt(time) : time > 0 ? "Resume timer" : "Start timer"}
                 </motion.span>
               )}
-
-              {/* Chevron to toggle popup — expanded + running only */}
               {!isCollapsed && isTimerRunning && (
-                <motion.div
-                  animate={{ rotate: showPopup ? 180 : 0 }}
-                  transition={{ duration: 0.18 }}
-                  className="shrink-0"
-                >
+                <motion.div animate={{ rotate: showPopup ? 180 : 0 }} transition={{ duration: 0.18 }} className="shrink-0">
                   <ChevronUp className="w-3.5 h-3.5 text-white/70" />
                 </motion.div>
               )}
@@ -421,14 +381,12 @@ export function Topbar({
         </div>
       </header>
 
-      {/* ── Floating draggable timer popup ───────────────────────────────────── */}
       <AnimatePresence>
         {showPopup && (
           <TimerPopup
-            time={time}
-            isRunning={isTimerRunning}
-            onToggle={handlePopupToggle}
-            onClose={handlePopupClose}
+            time={time} isRunning={isTimerRunning}
+            onToggle={() => setIsTimerRunning(v => !v)}
+            onClose={() => { if (!isTimerRunning) setTime(0); setShowPopup(false) }}
             fmt={fmt}
           />
         )}
