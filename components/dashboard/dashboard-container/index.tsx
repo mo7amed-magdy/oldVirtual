@@ -175,7 +175,7 @@ export function DashboardContainer() {
           <SortableContext items={selectedSmallWidgets} strategy={rectSortingStrategy}>
             <div className="grid grid-cols-5 gap-4">
               {selectedSmallWidgets.map((id) => (
-                <DraggableWrapper key={id} id={id} isFavorite={getWidgetFavoriteStatus(id)}>
+                <DraggableWrapper key={id} id={id}>
                   {renderSmallWidget(id)}
                 </DraggableWrapper>
               ))}
@@ -189,7 +189,7 @@ export function DashboardContainer() {
           <SortableContext items={selectedLargeWidgets} strategy={rectSortingStrategy}>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               {selectedLargeWidgets.map((id) => (
-                <DraggableWrapper key={id} id={id} isLarge isFavorite={getWidgetFavoriteStatus(id)}>
+                <DraggableWrapper key={id} id={id} isLarge>
                   {renderLargeWidget(id)}
                 </DraggableWrapper>
               ))}

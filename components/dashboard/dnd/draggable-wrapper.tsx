@@ -5,20 +5,18 @@ import { type ReactNode } from "react"
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 import { motion } from "framer-motion"
-import { GripVertical, Star } from "lucide-react"
+import { GripVertical } from "lucide-react"
 
 interface DraggableWrapperProps {
   id: string
   children: ReactNode
   isLarge?: boolean
-  isFavorite?: boolean
 }
 
 export function DraggableWrapper({
   id,
   children,
   isLarge = false,
-  isFavorite = false,
 }: DraggableWrapperProps) {
   const {
     attributes,
@@ -43,14 +41,7 @@ export function DraggableWrapper({
         isDragging ? "opacity-90 scale-[1.02]" : ""
       }`}
     >
-      {/* Favorite Star Indicator */}
-      {isFavorite && (
-        <div className="absolute top-3 right-3 z-20">
-          <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
-        </div>
-      )}
-
-      {/* Drag Handle - appears on hover */}
+      {/* Drag Handle */}
       <motion.button
         {...attributes}
         {...listeners}
@@ -61,7 +52,7 @@ export function DraggableWrapper({
       >
         <GripVertical className="w-4 h-4 text-slate-400" />
       </motion.button>
-
+      
       {/* Widget Content */}
       <div className={`${isDragging ? "ring-2 ring-emerald-500 ring-offset-2 rounded-xl" : ""}`}>
         {children}
