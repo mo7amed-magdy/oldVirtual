@@ -22,7 +22,7 @@ export function WhosOnlineWidget({ view }: { view: "me" | "all" }) {
   const idleCount = members.filter(m => m.status === "Idle").length
 
   return (
-    <motion.div variants={widgetItemMotion} className="bg-white rounded-xl p-6 shadow-sm border border-slate-100 col-span-2">
+    <motion.div variants={widgetItemMotion} className="bg-white rounded-xl p-6 shadow-sm border border-slate-100 col-span-2 min-h-[400px] flex flex-col">
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-lg bg-cyan-500 flex items-center justify-center">
@@ -39,7 +39,7 @@ export function WhosOnlineWidget({ view }: { view: "me" | "all" }) {
           <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-slate-400" />Offline</span>
         </div>
       </div>
-      <div className="space-y-1">
+      <div className="space-y-1 flex-1">
         {members.map(member => (
           <UserStatusCard
             key={member.id}

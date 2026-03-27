@@ -173,7 +173,7 @@ export function DashboardContainer() {
       {selectedSmallWidgets.length > 0 && (
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEndSmall}>
           <SortableContext items={selectedSmallWidgets} strategy={rectSortingStrategy}>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-5 gap-4">
               {selectedSmallWidgets.map((id) => (
                 <DraggableWrapper key={id} id={id} isFavorite={getWidgetFavoriteStatus(id)}>
                   {renderSmallWidget(id)}

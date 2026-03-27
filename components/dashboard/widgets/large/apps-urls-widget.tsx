@@ -20,7 +20,7 @@ export function AppsUrlsWidget({ view }: { view: "me" | "all" }) {
       ]
 
   return (
-    <motion.div variants={widgetItemMotion} className="bg-white rounded-xl p-6 shadow-sm border border-slate-100 col-span-2">
+    <motion.div variants={widgetItemMotion} className="bg-white rounded-xl p-6 shadow-sm border border-slate-100 col-span-2 min-h-[400px] flex flex-col">
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-lg bg-purple-500 flex items-center justify-center">
@@ -35,7 +35,7 @@ export function AppsUrlsWidget({ view }: { view: "me" | "all" }) {
           View all <ExternalLink className="w-3.5 h-3.5" />
         </button>
       </div>
-      <div className="space-y-3">
+      <div className="space-y-3 flex-1">
         {apps.map((app, i) => (
           <div key={i} className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center text-xs font-bold text-slate-600">

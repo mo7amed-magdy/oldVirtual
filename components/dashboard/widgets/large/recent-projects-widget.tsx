@@ -13,7 +13,7 @@ export function RecentProjectsWidget() {
   ]
 
   return (
-    <motion.div variants={widgetItemMotion} className="bg-white rounded-xl p-6 shadow-sm border border-slate-100 col-span-2">
+    <motion.div variants={widgetItemMotion} className="bg-white rounded-xl p-6 shadow-sm border border-slate-100 col-span-2 min-h-[400px] flex flex-col">
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-lg bg-violet-500 flex items-center justify-center">
@@ -28,7 +28,7 @@ export function RecentProjectsWidget() {
           All projects <ExternalLink className="w-3.5 h-3.5" />
         </button>
       </div>
-      <div className="space-y-3">
+      <div className="space-y-3 flex-1">
         {projects.map((project, i) => (
           <div key={i} className="flex items-center gap-3">
             <div className={`w-2 h-10 rounded-full ${project.color}`} />
