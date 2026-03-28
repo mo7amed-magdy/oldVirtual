@@ -85,3 +85,13 @@ In "The Atmospheric Architect," depth is a physical property. We do not use trad
 *   **Don’t** use 1px solid borders for anything other than high-contrast accessibility requirements.
 *   **Don’t** use standard "Drop Shadows" (Black/Grey). Always tint shadows with the surface or accent color.
 *   **Don’t** crowd the interface. If a screen feels full, increase the `spacing` scale values. Editorial design requires the luxury of empty space.
+
+
+
+
+
+==========================
+1- Super Admin => owners and CEO's ==> Employees
+2- Admins ==> Employees
+3- Clients
+4- Employees
