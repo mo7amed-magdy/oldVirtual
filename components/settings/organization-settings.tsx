@@ -63,7 +63,7 @@ const UI = {
 
 function CompanyInformation() {
   return (
-    <div className="py-6 w-full space-y-5">
+    <div className="py-4 w-full space-y-5">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div><UI.Label label="Name" required /><UI.Input defaultValue="Acme Corp" /></div>
         <div><UI.Label label="Industry" required /><UI.Select options={["Technology","Design","Marketing","Finance","Healthcare"]} defaultValue="Technology" /></div>
@@ -95,14 +95,14 @@ function SecurityLogin() {
   const [active, setActive] = useState<"sso"|"2fa">("2fa"); const [scim, setScim] = useState(false); const [banner, setBanner] = useState(true)
   return (
     <div className="flex flex-col md:flex-row w-full min-h-[400px]">
-      <div className="w-full md:w-64 md:border-r border-slate-100 py-6 md:pr-4 space-y-0.5">
+      <div className="w-full md:w-64 md:border-r border-slate-100 py-4 md:pr-4 space-y-0.5">
         {[ {k:"sso",l:"Single Sign-on & SCIM",p:true}, {k:"2fa",l:"Two-factor authentication",p:false} ].map(i => (
           <button key={i.k} onClick={()=>setActive(i.k as any)} className={cn("w-full text-left text-sm py-2 px-3 transition-colors", active===i.k ? "text-[#006e2f] font-semibold border-l-2 border-[#006e2f]" : "text-slate-500")}>
             {i.l}{i.p && <span className="text-amber-400 ml-1">★</span>}
           </button>
         ))}
       </div>
-      <div className="flex-1 py-6 md:pl-8">
+      <div className="flex-1 py-4 md:pl-8">
         <AnimatePresence mode="wait">
           {active === "2fa" ? (
             <motion.div key="2fa" initial={{opacity:0}} animate={{opacity:1}} className="space-y-4 w-full">
@@ -141,10 +141,10 @@ export function OrganizationSettingsPage({ onNavigate }: Props) {
   const TABS = [{k:"company",l:"Company Information"},{k:"security",l:"Security & Log In"},{k:"projects",l:"Projects & To-Dos"},{k:"permissions",l:"Permissions"}]
 
   return (
-    <div className="p-4 md:p-8 w-full max-w-full mx-auto">
+    <div className="pt-1 px-4 md:px-8 w-full max-w-none">
       <div className="border-b border-slate-100 w-full overflow-x-auto flex">
         {TABS.map(t => (
-          <button key={t.k} onClick={()=>setTab(t.k)} className={cn("px-6 py-4 text-[11px] font-bold uppercase tracking-widest border-b-2 whitespace-nowrap", tab===t.k ? "text-[#006e2f] border-[#006e2f]" : "text-slate-400 border-transparent")}>
+          <button key={t.k} onClick={()=>setTab(t.k)} className={cn("px-6 py-3 text-[11px] font-bold uppercase tracking-widest border-b-2 whitespace-nowrap", tab===t.k ? "text-[#006e2f] border-[#006e2f]" : "text-slate-400 border-transparent")}>
             {t.l}
           </button>
         ))}
