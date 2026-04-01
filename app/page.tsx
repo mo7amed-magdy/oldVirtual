@@ -9,7 +9,7 @@ import { DashboardContainer } from "@/components/dashboard/dashboard-container/i
 import { CommandCenter } from "@/components/dashboard/command-center/index"
 import { ProjectManagementOverview } from "@/components/Projects/Overview"
 import { SettingsAllPage } from "@/components/settings/settings-all"
-import { OrganizationSettingsPage } from "@/components/settings/org/organization-settings"
+import  OrganizationSettingsPage  from "@/components/settings/org/organization-settings"
 import { TimesheetsViewEdit } from "@/components/timesheets/view-edit"
 import { TimesheetsApprovals } from "@/components/timesheets/approvals"
 import { ActivityScreenshots } from "@/components/activity/screenshots"
