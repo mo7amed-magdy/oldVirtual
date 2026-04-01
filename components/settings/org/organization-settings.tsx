@@ -6,6 +6,8 @@ import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/theme-context"
 import CompanyInformation from "./CompanyInformation"
 import SecurityLogin from "./SecurityLogin"
+import ProjectsTodos from "./ProjectsTodos"
+import Permissions from "./Permissions"
 
 const TABS = [
   { k: "company",     l: "Company Information" },
@@ -37,9 +39,8 @@ export default function OrganizationSettingsPage({ onNavigate }: { onNavigate?: 
           <motion.div key={tab} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="w-full">
             {tab === "company"     && <CompanyInformation />}
             {tab === "security"    && <SecurityLogin />}
-            {["projects", "permissions"].includes(tab) && (
-              <p className={cn("py-8 text-sm italic", isDark ? "text-white/20" : "text-slate-400")}>Settings module coming soon.</p>
-            )}
+            {tab === "projects"    && <ProjectsTodos />}
+            {tab === "permissions" && <Permissions />}
           </motion.div>
         </AnimatePresence>
       </div>
