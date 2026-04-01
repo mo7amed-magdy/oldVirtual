@@ -8,7 +8,7 @@ interface SettingsCard {
   title: string
   description: string
   link: string
-  navigateTo: string | null   // app-level route id, or null if not wired yet
+  navigateTo: string | null
 }
 
 const cards: SettingsCard[] = [
@@ -22,11 +22,7 @@ const cards: SettingsCard[] = [
   { icon: "receipt_long",   title: "Invoicing",             description: "Auto-invoicing rules, tax rate configurations, net terms, and client portal settings.", link: "Manage invoicing",  navigateTo: "financials-invoices"   },
 ]
 
-interface SettingsAllPageProps {
-  onNavigate: (id: string) => void
-}
-
-export function SettingsAllPage({ onNavigate }: SettingsAllPageProps) {
+export function SettingsAllPage({ onNavigate }: { onNavigate: (id: string) => void }) {
   useEffect(() => {
     const id = "material-symbols-font"
     if (!document.getElementById(id)) {
@@ -87,7 +83,6 @@ export function SettingsAllPage({ onNavigate }: SettingsAllPageProps) {
             </div>
           ))}
 
-          {/* Enterprise Security card */}
           <div className="group bg-[#006e2f] rounded-2xl p-6 transition-all duration-300 hover:shadow-xl hover:-translate-y-1 flex flex-col justify-between overflow-hidden relative cursor-pointer"
                onClick={() => onNavigate("settings-activity")}>
             <div className="relative z-10">
