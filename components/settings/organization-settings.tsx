@@ -179,15 +179,6 @@ export function OrganizationSettingsPage({ onNavigate }: Props) {
 
   return (
     <div className="p-8 max-w-7xl mx-auto">
-      {/* Back button — routes back to settings hub via topbar */}
-      <button
-        onClick={() => onNavigate?.("settings-all")}
-        className="flex items-center gap-1.5 text-sm text-slate-400 hover:text-slate-700 transition-colors mb-6"
-      >
-        <ChevronLeft className="w-4 h-4" />
-        All Settings
-      </button>
-
       <div className="border-b border-slate-100 mb-0">
         <div className="flex gap-0">
           {TABS.map(tab => (
