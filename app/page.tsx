@@ -99,7 +99,7 @@ export default function Home() {
   return (
     <div className={cn(
       "flex h-screen overflow-hidden transition-colors duration-300",
-      isDark ? "bg-[#151b2d]" : "bg-slate-50"
+      isDark ? "bg-[#151b2d]" : "bg-[#f0f4f8]"
     )}>
       <Sidebar
         isCollapsed={isSidebarCollapsed}
@@ -120,7 +120,7 @@ export default function Home() {
             "w-full h-full max-w-full rounded-3xl p-8 overflow-y-auto scrollbar-hide transition-colors duration-300",
             isDark
               ? "bg-[#101417] shadow-[0_8px_40px_0_rgba(75,226,119,0.04)]"
-              : "bg-slate-50 shadow-sm border border-slate-200/70"
+              : "bg-[#ffffff] shadow-lg"
           )}>
             {renderContent(activeItem, setActiveItem)}
           </div>

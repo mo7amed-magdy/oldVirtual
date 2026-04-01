@@ -57,32 +57,32 @@ const dark = {
 }
 
 const light = {
-  aside:        "bg-slate-50",
-  text:         "text-slate-900",
-  textMuted:    "text-slate-400",
-  iconActive:   "text-green-600",
-  iconDefault:  "text-slate-400",
-  itemActive:   "bg-white text-green-700 font-semibold",
-  itemHover:    "hover:bg-white/70 hover:text-slate-900",
-  itemInactive: "text-slate-500",
-  bar:          "bg-green-500",
-  userCard:     "bg-slate-100/60",
-  userMenu:     "bg-white border border-slate-100 shadow-2xl",
-  userMenuHead: "border-b border-slate-300 bg-slate-50/60",
-  userMenuFoot: "border-t border-slate-300 bg-slate-50/40",
-  sep:          "bg-slate-400",
-  contextMenu:  "bg-white border-slate-100",
-  contextItem:  "text-slate-700 hover:bg-slate-50",
-  addTaskFrom:  "#006e2f",
-  addTaskTo:    "#22c55e",
+  aside:        "bg-[#f0f4f8]",
+  text:         "text-[#171c1f]",
+  textMuted:    "text-[#171c1f]/60",
+  iconActive:   "text-[#6b38d4]",
+  iconDefault:  "text-[#171c1f]/60",
+  itemActive:   "bg-[#e4e9ed] text-[#6b38d4] font-semibold",
+  itemHover:    "hover:bg-[#e4e9ed] hover:text-[#171c1f]",
+  itemInactive: "text-[#171c1f]/60",
+  bar:          "bg-[#6b38d4]",
+  userCard:     "bg-[#f6fafe]",
+  userMenu:     "bg-[#f6fafe] shadow-xl",
+  userMenuHead: "border-b border-[#e4e9ed] bg-[#f6fafe]",
+  userMenuFoot: "border-t border-[#e4e9ed] bg-[#f6fafe]",
+  sep:          "bg-[#e4e9ed]",
+  contextMenu:  "bg-[#f6fafe] shadow-xl",
+  contextItem:  "text-[#171c1f] hover:bg-[#e4e9ed]",
+  addTaskFrom:  "#6b38d4",
+  addTaskTo:    "#8b5cf6",
   addTaskText:  "text-white",
-  themeActive:  "bg-green-600 text-white",
-  themeInactive:"bg-slate-100 text-slate-500 hover:bg-slate-200/60",
-  logoTitle:    "text-slate-900",
-  logoSub:      "text-slate-400",
-  collapseBtn:  "hover:bg-slate-200/70",
-  hiddenBorder: "border-slate-400",
-  scrollThumb:  "#cbd5e1",
+  themeActive:  "bg-[#6b38d4] text-white",
+  themeInactive:"bg-[#f6fafe] text-[#171c1f] hover:bg-[#e4e9ed]",
+  logoTitle:    "text-[#171c1f]",
+  logoSub:      "text-[#171c1f]/60",
+  collapseBtn:  "hover:bg-[#e4e9ed]",
+  hiddenBorder: "border-[#e4e9ed]",
+  scrollThumb:  "#cbc3d7",
 }
 
 function Divider({ sep }: { sep: string }) {
@@ -137,8 +137,18 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
         <AnimatePresence initial={false}>
           {!isCollapsed && (
             <motion.div key="logo" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="whitespace-nowrap overflow-hidden min-w-0">
-              <h1 className={cn("text-[17px] font-bold tracking-tight leading-tight", t.logoTitle)}>Hubstaff OS</h1>
-              <p className={cn("text-[9px] uppercase tracking-widest font-bold leading-tight", t.logoSub)}>Productivity Suite</p>
+              <h1
+                className={cn("text-[24px] tracking-tight leading-none", t.logoTitle)}
+                style={{ fontFamily: "'Exo 2', system-ui, sans-serif", fontWeight: 500 }}
+              >
+                Virtual Tracker <span style={{ fontSize: '16px', fontWeight: 600 }}>OS</span>
+              </h1>
+              <p
+                className={cn("text-[9px] uppercase tracking-widest font-medium leading-tight mt-0.5", t.logoSub)}
+                style={{ paddingLeft: '1px' }}
+              >
+                Productivity Suite
+              </p>
             </motion.div>
           )}
         </AnimatePresence>

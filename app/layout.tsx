@@ -11,8 +11,8 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: 'Hubstaff - Time Tracking & Productivity',
-  description: 'Track time, monitor productivity, and manage your remote team with Hubstaff.',
+  title: 'Virtual Tracker - Time Tracking & Productivity',
+  description: 'Track time, monitor productivity, and manage your remote team with Virtual Tracker.',
   generator: 'v0.app',
   icons: {
     icon: [

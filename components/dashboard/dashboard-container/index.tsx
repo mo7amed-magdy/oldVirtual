@@ -141,29 +141,25 @@ export function DashboardContainer() {
     <div className="p-6 space-y-6">
       <div className="sticky top-0 z-30 bg-inherit pt-2 pb-4">
         <div className="flex items-center justify-between">
-          <div className="relative bg-slate-100 rounded-full p-1 flex">
-            <motion.div
-              className="absolute top-1 bottom-1 bg-white rounded-full shadow-sm"
-              initial={false}
-              animate={{ x: activeView === "me" ? 0 : "100%", width: "48px" }}
-              transition={{ type: "spring", stiffness: 500, damping: 30 }}
-            />
-            <button
-              onClick={() => setActiveView("me")}
-              className={`relative z-10 px-4 py-1.5 text-sm font-medium rounded-full transition-colors ${
-                activeView === "me" ? "text-slate-900" : "text-slate-500 hover:text-slate-700"
-              }`}
-            >
-              Me
-            </button>
-            <button
-              onClick={() => setActiveView("all")}
-              className={`relative z-10 px-4 py-1.5 text-sm font-medium rounded-full transition-colors ${
-                activeView === "all" ? "text-slate-900" : "text-slate-500 hover:text-slate-700"
-              }`}
-            >
-              All
-            </button>
+          <div className="relative flex items-center bg-slate-100 rounded-full p-0.5 gap-0.5">
+            {(["me", "all"] as const).map((v) => (
+              <button
+                key={v}
+                onClick={() => setActiveView(v)}
+                className="relative flex items-center justify-center py-1.5 px-5 rounded-full text-sm font-medium transition-colors duration-200 select-none z-10"
+              >
+                {activeView === v && (
+                  <motion.div
+                    layoutId="active-pill"
+                    className="absolute inset-0 bg-white rounded-full shadow-sm"
+                    transition={{ type: "spring", stiffness: 500, damping: 30 }}
+                  />
+                )}
+                <span className={`relative z-10 ${activeView === v ? "text-slate-900" : "text-slate-500 hover:text-slate-700"}`}>
+                  {v === "me" ? "Me" : "All"}
+                </span>
+              </button>
+            ))}
           </div>
 
           <WidgetDropdown widgets={widgets} onToggleWidget={handleToggleWidget} />

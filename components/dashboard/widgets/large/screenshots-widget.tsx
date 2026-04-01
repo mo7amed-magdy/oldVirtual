@@ -39,7 +39,7 @@ export function ScreenshotsWidget() {
   ]
 
   return (
-    <motion.div variants={widgetItemMotion} className="bg-white rounded-xl p-6 shadow-sm border border-slate-100 col-span-2 min-h-[400px] flex flex-col">
+    <motion.div variants={widgetItemMotion} className="bg-white rounded-xl p-6 shadow-[0_8px_24px_-4px_rgba(0,0,0,0.18),0_4px_8px_-2px_rgba(0,0,0,0.12)] border border-slate-100 col-span-2 flex flex-col">
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-lg bg-pink-500 flex items-center justify-center">
@@ -58,8 +58,8 @@ export function ScreenshotsWidget() {
           View all <ExternalLink className="w-3.5 h-3.5" />
         </button>
       </div>
-
-      <div className="flex-1 space-y-4">
+      <div className="flex-1 flex flex-col items-center justify-center">
+        <div className="w-full space-y-4">
         {screenshotsByUser.map(user => (
           <div key={user.userId} className="space-y-2">
             <div className="flex items-center gap-2">
@@ -69,7 +69,6 @@ export function ScreenshotsWidget() {
               <span className="text-sm font-medium text-slate-700">{user.userName}</span>
               <span className="text-xs text-slate-400">{user.screenshots.length} screenshots</span>
             </div>
-
             <div className="flex gap-2 overflow-x-auto pb-2 -mx-1 px-1 scrollbar-thin scrollbar-thumb-slate-200 scrollbar-track-transparent">
               {user.screenshots.map((screenshot, i) => (
                 <motion.div
@@ -109,6 +108,7 @@ export function ScreenshotsWidget() {
           </div>
         ))}
       </div>
+        </div>
     </motion.div>
   )
 }
