@@ -29,8 +29,11 @@ const UI = {
       {label}{required && <span className="text-red-400">*</span>}
       {info && (
         <div className="group relative inline-flex items-center ml-1">
-          <Info className="w-3.5 h-3.5 text-slate-400 cursor-help" />
-          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-56 bg-slate-800 text-white text-xs rounded-lg px-3 py-2 opacity-0 group-hover:opacity-100 transition-opacity z-20 shadow-lg">{info}</div>
+          <Info className="w-3.5 h-3.5 text-slate-400 cursor-help hover:text-slate-600 transition-colors" />
+          <div className="absolute bottom-full left-0 mb-2 w-64 bg-slate-800 text-white text-[10px] normal-case tracking-normal font-medium rounded-lg px-3 py-2 opacity-0 group-hover:opacity-100 transition-opacity z-50 shadow-xl pointer-events-none">
+            {info}
+            <div className="absolute top-full left-1.5 -mt-1 border-4 border-transparent border-t-slate-800" />
+          </div>
         </div>
       )}
     </label>
@@ -65,13 +68,13 @@ function CompanyInformation() {
   return (
     <div className="py-4 w-full space-y-5">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div><UI.Label label="Name" required /><UI.Input defaultValue="Acme Corp" /></div>
-        <div><UI.Label label="Industry" required /><UI.Select options={["Technology","Design","Marketing","Finance","Healthcare"]} defaultValue="Technology" /></div>
-        <div><UI.Label label="Currency" required /><UI.Select options={["USD - United States Dollar","EUR - Euro","GBP - British Pound"]} defaultValue="USD - United States Dollar" /></div>
-        <div><UI.Label label="Start Week On" required /><UI.Select options={["Monday","Sunday"]} defaultValue="Monday" /></div>
-        <div><UI.Label label="Tax ID" info="Your organization's tax identification number" /><UI.Input placeholder="Enter tax ID" /></div>
+        <div><UI.Label label="Name" required info="The official legal name of your company." /><UI.Input defaultValue="Acme Corp" /></div>
+        <div><UI.Label label="Industry" required info="The primary sector your business operates in." /><UI.Select options={["Technology","Design","Marketing","Finance","Healthcare"]} defaultValue="Technology" /></div>
+        <div><UI.Label label="Currency" required info="The default currency for all financial transactions and reporting." /><UI.Select options={["USD - United States Dollar","EUR - Euro","GBP - British Pound"]} defaultValue="USD - United States Dollar" /></div>
+        <div><UI.Label label="Start Week On" required info="The day your weekly reporting cycles begin." /><UI.Select options={["Monday","Sunday"]} defaultValue="Monday" /></div>
+        <div><UI.Label label="Tax ID" info="Your organization's tax identification number." /><UI.Input placeholder="Enter tax ID" /></div>
         <div>
-          <UI.Label label="Logo" />
+          <UI.Label label="Logo" info="Used for branding on invoices and internal dashboards." />
           <div className="flex items-center gap-3">
             <label className="cursor-pointer px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white hover:bg-slate-50 transition-colors">Choose File<input type="file" className="hidden" /></label>
             <span className="text-sm text-slate-400">Max 1 MB</span>
@@ -79,10 +82,10 @@ function CompanyInformation() {
         </div>
       </div>
       <div>
-        <UI.Label label="Time Zone" required />
+        <UI.Label label="Time Zone" required info="Determines the timing of automated notifications and logs." />
         <UI.Select options={["(GMT-08:00) America/Los_Angeles","(GMT+00:00) UTC","(GMT+01:00) Europe/Berlin"]} defaultValue="(GMT+00:00) UTC" />
       </div>
-      <div><UI.Label label="Address" /><UI.Input isArea /></div>
+      <div><UI.Label label="Address" info="The physical billing address of the headquarters." /><UI.Input isArea /></div>
       <div className="flex gap-3 pt-2">
         <button className="px-5 py-2 text-sm font-medium border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 transition-colors">Cancel</button>
         <button className="px-5 py-2 text-sm font-semibold bg-[#006e2f] text-white rounded-lg hover:bg-[#005a26] transition-colors">Save</button>
@@ -106,8 +109,8 @@ function SecurityLogin() {
         <AnimatePresence mode="wait">
           {active === "2fa" ? (
             <motion.div key="2fa" initial={{opacity:0}} animate={{opacity:1}} className="space-y-4 w-full">
-              <UI.Label label="Require Two-Factor Authentication" info="Extra layer of security for logins." />
-              <p className="text-sm text-slate-500">Requires users to enter a code from their phone when logging in.</p>
+              <UI.Label label="Require Two-Factor Authentication" info="Adds an extra layer of security by requiring a mobile verification code." />
+              <p className="text-sm text-slate-500">Enforce 2FA for all members of the organization.</p>
               <UI.Segment options={["Not required","Required"]} value="Not required" onChange={()=>{}} />
             </motion.div>
           ) : (
@@ -122,11 +125,11 @@ function SecurityLogin() {
                 </div>
               )}
               <div>
-                <UI.Label label="Single Sign-On"/><button className="px-5 py-2 text-sm font-semibold bg-blue-500 text-white rounded-lg">Configure SSO</button>
+                <UI.Label label="Single Sign-On" info="Allow users to log in via Okta, Google, or Azure AD." /><button className="px-5 py-2 text-sm font-semibold bg-blue-500 text-white rounded-lg">Configure SSO</button>
               </div>
               <div className="border-t border-slate-100 pt-5 flex items-start gap-3">
                 <UI.Toggle checked={scim} onChange={()=>setScim(!scim)}/>
-                <div><p className="text-sm font-medium text-slate-700">Enable SCIM</p><p className="text-xs text-slate-400">Automate user management with your IdP.</p></div>
+                <div><UI.Label label="Enable SCIM" info="Automate user provisioning and deprovisioning through your Identity Provider." /><p className="text-xs text-slate-400">Automate user management with your IdP.</p></div>
               </div>
             </motion.div>
           )}
