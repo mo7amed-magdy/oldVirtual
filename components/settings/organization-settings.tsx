@@ -63,8 +63,8 @@ const UI = {
 
 function CompanyInformation() {
   return (
-    <div className="py-6 w-full space-y-5">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+    <div className="py-6 w-full space-y-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6">
         <div><UI.Label label="Name" required /><UI.Input defaultValue="Acme Corp" /></div>
         <div><UI.Label label="Industry" required /><UI.Select options={["Technology","Design","Marketing","Finance","Healthcare"]} defaultValue="Technology" /></div>
         <div><UI.Label label="Currency" required /><UI.Select options={["USD - United States Dollar","EUR - Euro","GBP - British Pound"]} defaultValue="USD - United States Dollar" /></div>
@@ -73,8 +73,8 @@ function CompanyInformation() {
         <div>
           <UI.Label label="Logo" />
           <div className="flex items-center gap-3">
-            <label className="cursor-pointer px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white hover:bg-slate-50 transition-colors">Choose File<input type="file" className="hidden" /></label>
-            <span className="text-sm text-slate-400">Max 1 MB</span>
+            <label className="cursor-pointer px-4 py-2 text-sm border border-slate-200 rounded-lg bg-white hover:bg-slate-50 transition-colors">Choose File<input type="file" className="hidden" /></label>
+            <span className="text-sm text-slate-400 italic">No file chosen</span>
           </div>
         </div>
       </div>
@@ -83,9 +83,9 @@ function CompanyInformation() {
         <UI.Select options={["(GMT-08:00) America/Los_Angeles","(GMT+00:00) UTC","(GMT+01:00) Europe/Berlin"]} defaultValue="(GMT+00:00) UTC" />
       </div>
       <div><UI.Label label="Address" /><UI.Input isArea /></div>
-      <div className="flex gap-3 pt-2">
-        <button className="px-5 py-2 text-sm font-medium border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 transition-colors">Cancel</button>
-        <button className="px-5 py-2 text-sm font-semibold bg-[#006e2f] text-white rounded-lg hover:bg-[#005a26] transition-colors">Save</button>
+      <div className="flex gap-3 pt-4 border-t border-slate-50">
+        <button className="px-6 py-2 text-sm font-medium border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 transition-colors">Cancel</button>
+        <button className="px-6 py-2 text-sm font-semibold bg-[#006e2f] text-white rounded-lg hover:bg-[#005a26] transition-colors shadow-sm">Save Changes</button>
       </div>
     </div>
   )
@@ -94,39 +94,41 @@ function CompanyInformation() {
 function SecurityLogin() {
   const [active, setActive] = useState<"sso"|"2fa">("2fa"); const [scim, setScim] = useState(false); const [banner, setBanner] = useState(true)
   return (
-    <div className="flex flex-col md:flex-row w-full min-h-[400px]">
-      <div className="w-full md:w-64 md:border-r border-slate-100 py-6 md:pr-4 space-y-0.5">
+    <div className="flex flex-col md:flex-row w-full min-h-[450px]">
+      <div className="w-full md:w-64 md:border-r border-slate-100 py-6 md:pr-6 space-y-1">
         {[ {k:"sso",l:"Single Sign-on & SCIM",p:true}, {k:"2fa",l:"Two-factor authentication",p:false} ].map(i => (
-          <button key={i.k} onClick={()=>setActive(i.k as any)} className={cn("w-full text-left text-sm py-2 px-3 transition-colors", active===i.k ? "text-[#006e2f] font-semibold border-l-2 border-[#006e2f]" : "text-slate-500")}>
-            {i.l}{i.p && <span className="text-amber-400 ml-1">★</span>}
+          <button key={i.k} onClick={()=>setActive(i.k as any)} className={cn("w-full text-left text-sm py-2.5 px-4 rounded-lg transition-all", active===i.k ? "bg-[#006e2f]/5 text-[#006e2f] font-semibold" : "text-slate-500 hover:bg-slate-50")}>
+            {i.l}{i.p && <span className="text-amber-400 ml-2">★</span>}
           </button>
         ))}
       </div>
-      <div className="flex-1 py-6 md:pl-8">
+      <div className="flex-1 py-6 md:pl-10">
         <AnimatePresence mode="wait">
           {active === "2fa" ? (
-            <motion.div key="2fa" initial={{opacity:0}} animate={{opacity:1}} className="space-y-4 w-full">
-              <UI.Label label="Require Two-Factor Authentication" info="Extra layer of security for logins." />
-              <p className="text-sm text-slate-500">Requires users to enter a code from their phone when logging in.</p>
-              <UI.Segment options={["Not required","Required"]} value="Not required" onChange={()=>{}} />
+            <motion.div key="2fa" initial={{opacity:0, y: 5}} animate={{opacity:1, y: 0}} className="space-y-6 w-full">
+              <div>
+                <UI.Label label="Require Two-Factor Authentication" info="Extra layer of security for logins." />
+                <p className="text-sm text-slate-500 mb-4">Requires users to enter a code from their phone when logging in from new devices.</p>
+                <UI.Segment options={["Not required","Required"]} value="Not required" onChange={()=>{}} />
+              </div>
             </motion.div>
           ) : (
-            <motion.div key="sso" initial={{opacity:0}} animate={{opacity:1}} className="space-y-6 w-full">
+            <motion.div key="sso" initial={{opacity:0, y: 5}} animate={{opacity:1, y: 0}} className="space-y-8 w-full">
               {banner && (
-                <div className="flex items-center justify-between bg-blue-50 border border-blue-100 rounded-xl px-4 py-3">
-                  <p className="text-sm text-blue-700">Enterprise plan required for SSO. Upgrade to enable.</p>
-                  <div className="flex items-center gap-2">
-                    <button className="px-4 py-1.5 text-xs font-semibold bg-blue-600 text-white rounded-lg">Upgrade</button>
-                    <button onClick={()=>setBanner(false)}><X className="w-4 h-4 text-blue-400"/></button>
+                <div className="flex items-center justify-between bg-blue-50/50 border border-blue-100 rounded-xl px-5 py-4">
+                  <p className="text-sm text-blue-800">Enterprise plan required for SSO. Upgrade to enable these features.</p>
+                  <div className="flex items-center gap-3">
+                    <button className="px-4 py-1.5 text-xs font-bold bg-blue-600 text-white rounded-lg shadow-sm">Upgrade</button>
+                    <button onClick={()=>setBanner(false)} className="hover:bg-blue-100 p-1 rounded-full transition-colors"><X className="w-4 h-4 text-blue-400"/></button>
                   </div>
                 </div>
               )}
-              <div>
-                <UI.Label label="Single Sign-On"/><button className="px-5 py-2 text-sm font-semibold bg-blue-500 text-white rounded-lg">Configure SSO</button>
+              <div className="space-y-2">
+                <UI.Label label="Single Sign-On"/><button className="px-5 py-2 text-sm font-semibold bg-blue-500 text-white rounded-lg shadow-sm">Configure SSO</button>
               </div>
-              <div className="border-t border-slate-100 pt-5 flex items-start gap-3">
+              <div className="border-t border-slate-100 pt-6 flex items-start gap-4">
                 <UI.Toggle checked={scim} onChange={()=>setScim(!scim)}/>
-                <div><p className="text-sm font-medium text-slate-700">Enable SCIM</p><p className="text-xs text-slate-400">Automate user management with your IdP.</p></div>
+                <div className="space-y-1"><p className="text-sm font-semibold text-slate-700">Enable SCIM</p><p className="text-xs text-slate-400 leading-relaxed">Automate user management and synchronization with your Identity Provider.</p></div>
               </div>
             </motion.div>
           )}
@@ -141,22 +143,24 @@ export function OrganizationSettingsPage({ onNavigate }: Props) {
   const TABS = [{k:"company",l:"Company Information"},{k:"security",l:"Security & Log In"},{k:"projects",l:"Projects & To-Dos"},{k:"permissions",l:"Permissions"}]
 
   return (
-    <div className="p-4 md:p-8 w-full max-w-full mx-auto">
-      <div className="border-b border-slate-100 w-full overflow-x-auto flex">
-        {TABS.map(t => (
-          <button key={t.k} onClick={()=>setTab(t.k)} className={cn("px-6 py-4 text-[11px] font-bold uppercase tracking-widest border-b-2 whitespace-nowrap", tab===t.k ? "text-[#006e2f] border-[#006e2f]" : "text-slate-400 border-transparent")}>
-            {t.l}
-          </button>
-        ))}
-      </div>
-      <div className="bg-white rounded-b-2xl border border-t-0 border-slate-100 px-4 md:px-8 min-h-[500px] w-full">
-        <AnimatePresence mode="wait">
-          <motion.div key={tab} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="w-full">
-            {tab === "company" && <CompanyInformation />}
-            {tab === "security" && <SecurityLogin />}
-            {["projects", "permissions"].includes(tab) && <div className="py-8 text-slate-400 text-sm italic">Settings module coming soon.</div>}
-          </motion.div>
-        </AnimatePresence>
+    <div className="w-full min-h-screen bg-slate-50/30 p-4 md:p-10">
+      <div className="max-w-full mx-auto bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="border-b border-slate-100 w-full overflow-x-auto flex bg-slate-50/50">
+          {TABS.map(t => (
+            <button key={t.k} onClick={()=>setTab(t.k)} className={cn("px-8 py-5 text-[11px] font-bold uppercase tracking-[0.1em] border-b-2 transition-all whitespace-nowrap", tab===t.k ? "text-[#006e2f] border-[#006e2f] bg-white" : "text-slate-400 border-transparent hover:text-slate-600")}>
+              {t.l}
+            </button>
+          ))}
+        </div>
+        <div className="p-6 md:p-10 w-full">
+          <AnimatePresence mode="wait">
+            <motion.div key={tab} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="w-full">
+              {tab === "company" && <CompanyInformation />}
+              {tab === "security" && <SecurityLogin />}
+              {["projects", "permissions"].includes(tab) && <div className="py-20 text-center text-slate-400 text-sm italic border-2 border-dashed border-slate-100 rounded-xl">Module content is currently being updated.</div>}
+            </motion.div>
+          </AnimatePresence>
+        </div>
       </div>
     </div>
   )
