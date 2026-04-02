@@ -7,8 +7,6 @@ import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/theme-context"
 import { Toggle } from "./ui"
 
-// ─── data ─────────────────────────────────────────────────────────────────────
-
 const ROLE_COLS = [
   { k: "org",     l: "Org Manager",     info: "Can do everything, except manage financials (depending on permissions) and send payments" },
   { k: "project", l: "Project Manager", info: "Can manage, track, view screenshots of members they oversee and report for any project they're added to" },
@@ -26,31 +24,29 @@ const ROLE_MATRIX: { group: string; groupInfo?: string; label: string; values: (
 const CUSTOM_PERMISSIONS = ["Invite team members", "Create teams", "Create projects", "Pay invoices", "Manage billing", "View insights", "Approve time off request", "Send payments/payroll"]
 
 const TEAM_PERMS: { label: string; checked: boolean; notifyToggle: boolean; sub?: { label: string; toggle: boolean } }[] = [
-  { label: "Approve timesheets",                    checked: true,  notifyToggle: false },
-  { label: "Approve time off requests",             checked: true,  notifyToggle: false },
-  { label: "Approve & deny manual time requests",   checked: true,  notifyToggle: true  },
-  { label: "Schedule shifts",                       checked: true,  notifyToggle: false },
-  { label: "Weekly time limit notifications",       checked: false, notifyToggle: false },
-  { label: "Receive work break issue notifications",checked: false, notifyToggle: false },
-  { label: "Create and remove team's projects",     checked: true,  notifyToggle: false },
-  { label: "Edit team members and project roles",   checked: true,  notifyToggle: false, sub: { label: "Invite members to the organization", toggle: false } },
-  { label: "Receive job enter/exit notifications",  checked: true,  notifyToggle: false },
+  { label: "Approve timesheets",                          checked: true,  notifyToggle: false },
+  { label: "Approve time off requests",                   checked: true,  notifyToggle: false },
+  { label: "Approve & deny manual time requests",         checked: true,  notifyToggle: true  },
+  { label: "Schedule shifts",                             checked: true,  notifyToggle: false },
+  { label: "Weekly time limit notifications",             checked: false, notifyToggle: false },
+  { label: "Receive work break issue notifications",      checked: false, notifyToggle: false },
+  { label: "Create and remove team's projects",           checked: true,  notifyToggle: false },
+  { label: "Edit team members and project roles",         checked: true,  notifyToggle: false, sub: { label: "Invite members to the organization", toggle: false } },
+  { label: "Receive job enter/exit notifications",        checked: true,  notifyToggle: false },
   { label: "View screenshots/activities for other members", checked: true, notifyToggle: false },
-  { label: "Manage financials",                     checked: false, notifyToggle: false },
+  { label: "Manage financials",                           checked: false, notifyToggle: false },
 ]
 
-// ─── fixed-position tooltip ───────────────────────────────────────────────────
+const PAGE_SIZE = 5
 
 function Tooltip({ text, children }: { text: string; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null)
-
   const show = () => {
     if (!ref.current) return
     const r = ref.current.getBoundingClientRect()
     setPos({ top: r.top - 8, left: r.left + r.width / 2 })
   }
-
   return (
     <div ref={ref} className="relative inline-flex items-center" onMouseEnter={show} onMouseLeave={() => setPos(null)}>
       {children}
@@ -65,7 +61,33 @@ function Tooltip({ text, children }: { text: string; children: React.ReactNode }
   )
 }
 
-// ─── Custom role modal ────────────────────────────────────────────────────────
+function Pagination({ page, total, onChange, isDark }: { page: number; total: number; onChange: (p: number) => void; isDark: boolean }) {
+  if (total <= 1) return null
+  const btn = (label: string, target: number, disabled: boolean) => (
+    <button onClick={() => onChange(target)} disabled={disabled}
+      className={cn("w-6 h-6 flex items-center justify-center rounded text-sm transition-colors",
+        disabled
+          ? isDark ? "text-white/20 cursor-not-allowed" : "text-slate-300 cursor-not-allowed"
+          : isDark ? "text-white/50 hover:bg-white/10" : "text-slate-500 hover:bg-slate-100"
+      )}>
+      {label}
+    </button>
+  )
+  return (
+    <div className="flex items-center gap-1">
+      {btn("‹", page - 1, page === 0)}
+      {Array.from({ length: total }, (_, i) => (
+        <button key={i} onClick={() => onChange(i)}
+          className={cn("w-6 h-6 flex items-center justify-center rounded text-xs font-medium transition-colors",
+            page === i ? "bg-[#006e2f] text-white" : isDark ? "text-white/40 hover:bg-white/10" : "text-slate-400 hover:bg-slate-100"
+          )}>
+          {i + 1}
+        </button>
+      ))}
+      {btn("›", page + 1, page === total - 1)}
+    </div>
+  )
+}
 
 function CustomRoleModal({ isDark, onClose }: { isDark: boolean; onClose: () => void }) {
   const [selected, setSelected] = useState<string[]>([])
@@ -114,8 +136,6 @@ function CustomRoleModal({ isDark, onClose }: { isDark: boolean; onClose: () => 
   )
 }
 
-// ─── Role permissions ─────────────────────────────────────────────────────────
-
 function RolePermissions({ isDark }: { isDark: boolean }) {
   const [modal, setModal] = useState(false)
   const [matrix, setMatrix] = useState(() => ROLE_MATRIX.map(r => ({ ...r, values: [...r.values] })))
@@ -140,21 +160,16 @@ function RolePermissions({ isDark }: { isDark: boolean }) {
 
   return (
     <div className="space-y-0 w-full">
-      {/* header row */}
       <div className={cn("grid items-center px-4 py-3 border-b", isDark ? "border-white/5" : "border-slate-100")}
         style={{ gridTemplateColumns: "1fr repeat(4, 130px)" }}>
         <div />
-        {ROLE_COLS.map((c) => (
+        {ROLE_COLS.map(c => (
           <div key={c.k} className="flex items-center justify-center gap-1">
             {c.k === "custom"
               ? <button onClick={() => setModal(true)} className={cn("px-4 py-1.5 text-sm border rounded-lg font-medium transition-colors", isDark ? "border-white/10 text-white/60 hover:bg-white/5" : "border-slate-200 text-slate-600 hover:bg-slate-50")}>{c.l}</button>
               : <>
                   <span className={cn("text-sm font-semibold", isDark ? "text-white/70" : "text-slate-700")}>{c.l}</span>
-                  {c.info && (
-                    <Tooltip text={c.info}>
-                      <Info className="w-3.5 h-3.5 text-slate-400 cursor-help" />
-                    </Tooltip>
-                  )}
+                  {c.info && <Tooltip text={c.info}><Info className="w-3.5 h-3.5 text-slate-400 cursor-help" /></Tooltip>}
                 </>
             }
           </div>
@@ -171,11 +186,7 @@ function RolePermissions({ isDark }: { isDark: boolean }) {
                 style={{ gridTemplateColumns: "1fr repeat(4, 130px)" }}>
                 <div className="flex items-center gap-1">
                   {row.group}
-                  {row.groupInfo && (
-                    <Tooltip text={row.groupInfo}>
-                      <Info className="w-3.5 h-3.5 text-slate-400 cursor-help" />
-                    </Tooltip>
-                  )}
+                  {row.groupInfo && <Tooltip text={row.groupInfo}><Info className="w-3.5 h-3.5 text-slate-400 cursor-help" /></Tooltip>}
                 </div>
                 {ROLE_COLS.map(c => <div key={c.k} />)}
               </div>
@@ -195,7 +206,6 @@ function RolePermissions({ isDark }: { isDark: boolean }) {
         )
       })}
 
-      {/* legend */}
       <div className={cn("flex items-center justify-end gap-6 px-4 py-3 border rounded-b-xl text-xs font-semibold", isDark ? "border-white/5 bg-white/5 text-white/50" : "border-slate-100 bg-slate-50 text-slate-600")}>
         <div className="flex items-center gap-1.5">
           <div className="w-4 h-4 rounded bg-blue-500 flex items-center justify-center">
@@ -224,18 +234,19 @@ function RolePermissions({ isDark }: { isDark: boolean }) {
   )
 }
 
-// ─── Team permissions ─────────────────────────────────────────────────────────
-
 function TeamPermissions({ isDark }: { isDark: boolean }) {
   const [allowLeads, setAllowLeads] = useState(true)
   const [perms, setPerms] = useState(TEAM_PERMS.map(p => ({ ...p })))
+  const [page, setPage] = useState(0)
 
   const togglePerm   = (i: number) => setPerms(prev => prev.map((p, j) => j !== i ? p : { ...p, checked: !p.checked }))
   const toggleNotify = (i: number) => setPerms(prev => prev.map((p, j) => j !== i ? p : { ...p, notifyToggle: !p.notifyToggle }))
 
+  const totalPages = Math.ceil(perms.length / PAGE_SIZE)
+  const paginated  = perms.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
+
   return (
-    <div className="flex flex-col h-full space-y-6">
-      {/* static header — never scrolls */}
+    <div className="space-y-6">
       <div>
         <div className="flex items-center gap-1 mb-1">
           <span className={cn("text-[11px] font-bold tracking-widest uppercase", isDark ? "text-white/40" : "text-slate-500")}>Team Permission Structure</span>
@@ -253,14 +264,12 @@ function TeamPermissions({ isDark }: { isDark: boolean }) {
         </label>
       </div>
 
-      {/* general settings — table scrolls inside */}
-      <div className={cn("border-t pt-6 flex flex-col min-h-0 flex-1", isDark ? "border-white/5" : "border-slate-100")}>
-        <h3 className={cn("text-base font-bold mb-1 shrink-0", isDark ? "text-white" : "text-slate-800")}>General settings</h3>
-        <p className={cn("text-sm mb-4 shrink-0", isDark ? "text-white/40" : "text-slate-500")}>Adjust all Team lead permissions with the general settings below</p>
+      <div className={cn("border-t pt-6", isDark ? "border-white/5" : "border-slate-100")}>
+        <h3 className={cn("text-base font-bold mb-1", isDark ? "text-white" : "text-slate-800")}>General settings</h3>
+        <p className={cn("text-sm mb-4", isDark ? "text-white/40" : "text-slate-500")}>Adjust all Team lead permissions with the general settings below</p>
 
-        <div className={cn("border rounded-xl overflow-hidden flex flex-col min-h-0", isDark ? "border-white/5" : "border-slate-100")}>
-          {/* sticky thead */}
-          <div className={cn("grid px-4 py-2.5 text-xs font-bold uppercase tracking-wider shrink-0", isDark ? "bg-white/5 text-white/30" : "bg-slate-50 text-slate-400")}
+        <div className={cn("border rounded-xl overflow-hidden", isDark ? "border-white/5" : "border-slate-100")}>
+          <div className={cn("grid px-4 py-2.5 text-xs font-bold uppercase tracking-wider", isDark ? "bg-white/5 text-white/30" : "bg-slate-50 text-slate-400")}
             style={{ gridTemplateColumns: "1fr 112px 176px" }}>
             <span>Team lead permissions</span>
             <div className="flex items-center gap-1 justify-center">
@@ -272,19 +281,19 @@ function TeamPermissions({ isDark }: { isDark: boolean }) {
             <span className="text-center">Only notify Team leads</span>
           </div>
 
-          {/* scrollable rows */}
-          <div className="overflow-y-auto max-h-[340px]">
-            {perms.map((p, i) => (
-              <div key={i} className={cn("border-b last:border-0", isDark ? "border-white/5" : "border-slate-100")}>
+          {paginated.map((p, i) => {
+            const globalIdx = page * PAGE_SIZE + i
+            return (
+              <div key={globalIdx} className={cn("border-b last:border-0", isDark ? "border-white/5" : "border-slate-100")}>
                 <div className="grid items-center px-4 py-3 gap-4" style={{ gridTemplateColumns: "1fr 112px 176px" }}>
                   <label className="flex items-start gap-3 cursor-pointer">
-                    <input type="checkbox" checked={p.checked} onChange={() => togglePerm(i)}
+                    <input type="checkbox" checked={p.checked} onChange={() => togglePerm(globalIdx)}
                       className="mt-0.5 w-4 h-4 rounded accent-blue-500 shrink-0" />
                     <span className={cn("text-sm", isDark ? "text-white/70" : "text-slate-700")}>{p.label}</span>
                   </label>
                   <div className="flex justify-center" />
                   <div className="flex justify-center">
-                    <button onClick={() => toggleNotify(i)}
+                    <button onClick={() => toggleNotify(globalIdx)}
                       className={cn("relative w-10 h-5 rounded-full border-2 flex items-center px-0.5 transition-colors",
                         p.notifyToggle ? "bg-[#006e2f] border-[#006e2f]" : isDark ? "border-white/20 bg-white/5" : "border-slate-300 bg-slate-100"
                       )}>
@@ -309,15 +318,18 @@ function TeamPermissions({ isDark }: { isDark: boolean }) {
                   </div>
                 )}
               </div>
-            ))}
+            )
+          })}
+
+          <div className={cn("flex items-center justify-between px-4 py-2.5 border-t text-xs", isDark ? "border-white/5 text-white/30" : "border-slate-100 text-slate-400")}>
+            <span>Showing {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, perms.length)} of {perms.length}</span>
+            <Pagination page={page} total={totalPages} onChange={setPage} isDark={isDark} />
           </div>
         </div>
       </div>
     </div>
   )
 }
-
-// ─── main export ──────────────────────────────────────────────────────────────
 
 const SUBNAV = [
   { k: "role", l: "Role permissions" },
@@ -339,9 +351,9 @@ export default function Permissions() {
           )}>{i.l}</button>
         ))}
       </div>
-      <div className="flex-1 py-4 md:pl-8 overflow-hidden">
+      <div className="flex-1 py-4 md:pl-8">
         <AnimatePresence mode="wait">
-          <motion.div key={active} initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="h-full">
+          <motion.div key={active} initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
             {active === "role" && <RolePermissions isDark={isDark} />}
             {active === "team" && <TeamPermissions isDark={isDark} />}
           </motion.div>
