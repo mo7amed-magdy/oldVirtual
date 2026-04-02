@@ -15,7 +15,6 @@ export default function Payments({ onNavigate }: { onNavigate: (id: string) => v
   return (
     <div className="space-y-8 max-w-xl">
       <div className="flex items-center justify-between">
-        <h3 className={cn("text-lg font-bold", isDark ? "text-white" : "text-slate-800")}>Payment Settings</h3>
         <div className="flex items-center gap-2">
           <button className={cn("px-4 py-1.5 text-sm font-medium transition-colors", isDark ? "text-white/50 hover:text-white/80" : "text-slate-500 hover:text-slate-700")}>Cancel</button>
           <button className="px-4 py-1.5 text-sm font-semibold bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors">Save</button>
