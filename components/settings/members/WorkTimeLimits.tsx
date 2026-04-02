@@ -1,0 +1,147 @@
+"use client"
+
+import { useState } from "react"
+import { cn } from "@/lib/utils"
+import { useTheme } from "@/components/theme-context"
+import { MEMBERS, PAGE_SIZE, SectionLabel, BluToggle, MemberAvatar, NumberInput, UnitBadge, Paginator } from "./primitives"
+
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+export default function WorkTimeLimits() {
+  const { isDark } = useTheme()
+  const [activeDays, setActiveDays] = useState(["Mon", "Tue", "Wed", "Thu", "Fri"])
+  const [disableSpecific, setDisableSpecific] = useState(false)
+  const [expectedHrs, setExpectedHrs] = useState("40")
+  const [weeklyLimit, setWeeklyLimit] = useState("")
+  const [dailyLimit, setDailyLimit] = useState("")
+  const [page, setPage] = useState(0)
+  const [memberSettings, setMemberSettings] = useState(
+    MEMBERS.map(m => ({ id: m.id, expectedHrs: m.id === 1 || m.id === 4 ? "40" : "", weeklyLimit: "", dailyLimit: "" }))
+  )
+
+  const toggleDay = (d: string) =>
+    setActiveDays(p => p.includes(d) ? p.filter(x => x !== d) : [...p, d])
+
+  const expectedDaysLabel = () => {
+    const wkdays = ["Mon", "Tue", "Wed", "Thu", "Fri"]
+    if (activeDays.length === 5 && wkdays.every(d => activeDays.includes(d))) return "Mon - Fri"
+    return activeDays.join(", ") || "None"
+  }
+
+  const pageSlice = memberSettings.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
+
+  return (
+    <div className="space-y-8">
+      <div className="flex items-center justify-between">
+        <h3 className={cn("text-lg font-bold", isDark ? "text-white" : "text-slate-800")}>Default settings</h3>
+        <div className="flex items-center gap-2">
+          <button className={cn("px-4 py-1.5 text-sm font-medium transition-colors", isDark ? "text-white/50 hover:text-white/80" : "text-slate-500 hover:text-slate-700")}>Cancel</button>
+          <button className="px-4 py-1.5 text-sm font-semibold bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors">Save</button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
+        <div className="space-y-3">
+          <SectionLabel label="Weekly Work Days" isDark={isDark} />
+          <p className={cn("text-sm", isDark ? "text-white/40" : "text-slate-500")}>
+            Set the week days members are expected to work. You can also set which days members are not allowed to track time.
+          </p>
+          <p className={cn("text-sm", isDark ? "text-white/60" : "text-slate-600")}>
+            Expected work days: <strong>{expectedDaysLabel()}</strong>
+          </p>
+          <div className="flex gap-2 flex-wrap">
+            {DAYS.map(d => (
+              <button key={d} onClick={() => toggleDay(d)}
+                className={cn("w-12 h-12 rounded-full text-sm font-semibold transition-colors",
+                  activeDays.includes(d)
+                    ? "bg-blue-500 text-white"
+                    : isDark ? "bg-white/5 text-white/50 hover:bg-white/10" : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+                )}>
+                {d}
+              </button>
+            ))}
+          </div>
+          <label className="flex items-center gap-3 cursor-pointer mt-2">
+            <BluToggle checked={disableSpecific} onChange={() => setDisableSpecific(p => !p)} />
+            <span className={cn("text-sm", isDark ? "text-white/70" : "text-slate-700")}>Disable time tracking on specific days</span>
+          </label>
+        </div>
+
+        <div className="space-y-5">
+          <div>
+            <SectionLabel label="Expected Weekly Work Hours" isDark={isDark} />
+            <p className={cn("text-sm mb-2", isDark ? "text-white/40" : "text-slate-500")}>Set the hours members are expected to work weekly</p>
+            <div className="flex items-center gap-2">
+              <NumberInput value={expectedHrs} onChange={setExpectedHrs} isDark={isDark} />
+              <UnitBadge label="hrs/wk" isDark={isDark} />
+            </div>
+            <button className="mt-1 text-sm text-blue-500 hover:underline">Remove</button>
+          </div>
+          <div>
+            <SectionLabel label="Weekly Limit" isDark={isDark} />
+            <p className={cn("text-sm mb-2", isDark ? "text-white/40" : "text-slate-500")}>Set the hours members are allowed to work weekly</p>
+            <div className="flex items-center gap-2">
+              <NumberInput value={weeklyLimit} onChange={setWeeklyLimit} placeholder="No weekly limit" isDark={isDark} />
+              <UnitBadge label="hrs/wk" isDark={isDark} />
+            </div>
+          </div>
+          <div>
+            <SectionLabel label="Daily Limit" isDark={isDark} />
+            <p className={cn("text-sm mb-2", isDark ? "text-white/40" : "text-slate-500")}>Set the hours members are allowed to work daily</p>
+            <div className="flex items-center gap-2">
+              <NumberInput value={dailyLimit} onChange={setDailyLimit} placeholder="No daily limit" isDark={isDark} />
+              <UnitBadge label="hrs/day" isDark={isDark} />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className={cn("border-t pt-6", isDark ? "border-white/5" : "border-slate-100")}>
+        <h3 className={cn("text-base font-bold mb-1", isDark ? "text-white" : "text-slate-800")}>Individual settings</h3>
+        <p className={cn("text-sm mb-4", isDark ? "text-white/40" : "text-slate-500")}>Override the organization default for specific members</p>
+        <div className={cn("border rounded-xl overflow-hidden", isDark ? "border-white/5" : "border-slate-100")}>
+          <div className={cn("grid items-center px-4 py-3 text-sm font-semibold gap-4", isDark ? "bg-white/5 text-white/50" : "bg-slate-50 text-slate-600")}
+            style={{ gridTemplateColumns: "1fr 2fr 1fr 1fr 1fr" }}>
+            <span>Name</span>
+            <span>Weekly work days</span>
+            <span>Expected work hours</span>
+            <span>Weekly limit</span>
+            <span>Daily limit</span>
+          </div>
+          {pageSlice.map((ms, i) => {
+            const m = MEMBERS.find(x => x.id === ms.id)!
+            const globalIdx = memberSettings.findIndex(x => x.id === ms.id)
+            const setMs = (field: string, val: string) =>
+              setMemberSettings(prev => prev.map((p, j) => j !== globalIdx ? p : { ...p, [field]: val }))
+            return (
+              <div key={ms.id} className={cn("grid items-center px-4 py-4 gap-4", i < pageSlice.length - 1 && (isDark ? "border-b border-white/5" : "border-b border-slate-100"))}
+                style={{ gridTemplateColumns: "1fr 2fr 1fr 1fr 1fr" }}>
+                <div className="flex items-center gap-2">
+                  <MemberAvatar m={m} />
+                  <span className={cn("text-sm font-medium", isDark ? "text-white/80" : "text-slate-700")}>{m.name}</span>
+                </div>
+                <div className={cn("text-sm", isDark ? "text-white/50" : "text-slate-500")}>
+                  <div>Expected work days: <strong className={isDark ? "text-white/70" : "text-slate-700"}>Mon - Fri</strong></div>
+                  <div>Not allowed to track on: <strong className={isDark ? "text-white/70" : "text-slate-700"}>-</strong></div>
+                </div>
+                <div className="flex items-center gap-1">
+                  <NumberInput value={ms.expectedHrs} onChange={v => setMs("expectedHrs", v)} isDark={isDark} />
+                  <UnitBadge label="wk" isDark={isDark} />
+                </div>
+                <div className="flex items-center gap-1">
+                  <NumberInput value={ms.weeklyLimit} onChange={v => setMs("weeklyLimit", v)} isDark={isDark} />
+                  <UnitBadge label="wk" isDark={isDark} />
+                </div>
+                <div className="flex items-center gap-1">
+                  <NumberInput value={ms.dailyLimit} onChange={v => setMs("dailyLimit", v)} isDark={isDark} />
+                  <UnitBadge label="day" isDark={isDark} />
+                </div>
+              </div>
+            )
+          })}
+          <Paginator page={page} total={memberSettings.length} onPage={setPage} isDark={isDark} />
+        </div>
+      </div>
+    </div>
+  )
+}
