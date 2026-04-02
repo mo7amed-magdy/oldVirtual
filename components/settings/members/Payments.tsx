@@ -49,9 +49,9 @@ export default function Payments({ onNavigate }: { onNavigate: (id: string) => v
   const [proofOn, setProofOn] = useState(true)
 
   return (
-    <div className="flex gap-10">
+    <div className="flex justify-between gap-6">
       {/* left: settings */}
-      <div className="flex-1 space-y-8 max-w-xl">
+      <div className="space-y-8 max-w-xl">
         <div>
           <h3 className={cn("text-base font-bold mb-1 flex items-center gap-1.5", isDark ? "text-white" : "text-slate-800")}>
             Process Payments
