@@ -1,13 +1,11 @@
 "use client"
 
-import { useState, useRef, useEffect } from "react"
+import { useState, useRef } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { X, Search, Plus, Info } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/theme-context"
 import { Toggle, Segment, Label } from "./ui"
-
-// ─── static data ─────────────────────────────────────────────────────────────
 
 const MEMBERS = [
   { id: 1, name: "Bella Jeffery",  initials: "BJ", color: "bg-sky-400" },
@@ -23,7 +21,7 @@ const PROJECTS = [
   "Sarah with Jerrod", "Thoraya with Yesenia",
 ]
 
-const ROLE_OPTS  = ["None", "Viewer", "User", "Manager"]
+const ROLE_OPTS   = ["None", "Viewer", "User", "Manager"]
 const BINARY_OPTS = ["Everyone", "Management Only"]
 
 const SUBNAV = [
@@ -34,8 +32,6 @@ const SUBNAV = [
   { k: "global",   l: "Global to-dos"          },
 ]
 
-// ─── fixed-position tooltip (escapes overflow/clip ancestors) ─────────────────
-
 function Tooltip({ text, children }: { text: string; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null)
@@ -45,16 +41,13 @@ function Tooltip({ text, children }: { text: string; children: React.ReactNode }
     const r = ref.current.getBoundingClientRect()
     setPos({ top: r.top - 8, left: r.left + r.width / 2 })
   }
-  const hide = () => setPos(null)
 
   return (
-    <div ref={ref} className="relative inline-flex items-center" onMouseEnter={show} onMouseLeave={hide}>
+    <div ref={ref} className="relative inline-flex items-center" onMouseEnter={show} onMouseLeave={() => setPos(null)}>
       {children}
       {pos && (
-        <div
-          style={{ position: "fixed", top: pos.top, left: pos.left, transform: "translate(-50%, -100%)", zIndex: 9999, pointerEvents: "none" }}
-          className="w-64 bg-slate-800 text-white text-xs rounded-lg px-3 py-2 shadow-lg"
-        >
+        <div style={{ position: "fixed", top: pos.top, left: pos.left, transform: "translate(-50%, -100%)", zIndex: 9999, pointerEvents: "none" }}
+          className="w-64 bg-slate-800 text-white text-xs rounded-lg px-3 py-2 shadow-lg">
           {text}
           <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-slate-800" />
         </div>
@@ -62,8 +55,6 @@ function Tooltip({ text, children }: { text: string; children: React.ReactNode }
     </div>
   )
 }
-
-// ─── shared inner components ──────────────────────────────────────────────────
 
 function SectionHeader({ title, info, isDark }: { title: string; info?: string; isDark: boolean }) {
   return (
@@ -86,8 +77,6 @@ function SearchInput({ placeholder, isDark, value, onChange }: { placeholder: st
     </div>
   )
 }
-
-// ─── subnav sections ──────────────────────────────────────────────────────────
 
 function DefaultProjectRole({ isDark }: { isDark: boolean }) {
   const [globalRole, setGlobalRole] = useState("None")
@@ -149,17 +138,14 @@ function AllowProjectTracking({ isDark }: { isDark: boolean }) {
   const filtered = PROJECTS.filter(p => p.toLowerCase().includes(search.toLowerCase()))
 
   return (
-    <div className="flex flex-col h-full space-y-6">
-      {/* static header — never scrolls */}
+    <div className="space-y-6">
       <div>
         <SectionHeader title="Allow Project Tracking" info="When enabled, members will be allowed to track time directly to the project. Disabling requires selecting a to-do before tracking." isDark={isDark} />
         <p className={cn("text-sm mb-4", isDark ? "text-white/40" : "text-slate-500")}>When enabled, members will be allowed to track time directly to the project. Disabling requires selecting a to-do first.</p>
         <Label label="Global:" isDark={isDark} />
         <Toggle checked={globalOn} onChange={() => setGlobalOn(p => !p)} />
       </div>
-
-      {/* individual settings — table scrolls inside */}
-      <div className="flex flex-col min-h-0 flex-1">
+      <div>
         <div className="flex items-end justify-between mb-3">
           <div>
             <h3 className={cn("text-base font-bold", isDark ? "text-white" : "text-slate-800")}>Individual settings</h3>
@@ -167,29 +153,25 @@ function AllowProjectTracking({ isDark }: { isDark: boolean }) {
           </div>
           <SearchInput placeholder="Search projects" isDark={isDark} value={search} onChange={setSearch} />
         </div>
-        <div className={cn("border rounded-xl overflow-hidden flex flex-col", isDark ? "border-white/5" : "border-slate-100")}>
-          {/* sticky thead */}
-          <div className={cn("grid items-center px-4 py-2.5 gap-4 text-xs font-bold uppercase tracking-wider shrink-0", isDark ? "bg-white/5 text-white/30" : "bg-slate-50 text-slate-400")}
+        <div className={cn("border rounded-xl overflow-hidden", isDark ? "border-white/5" : "border-slate-100")}>
+          <div className={cn("grid items-center px-4 py-2.5 gap-4 text-xs font-bold uppercase tracking-wider", isDark ? "bg-white/5 text-white/30" : "bg-slate-50 text-slate-400")}
             style={{ gridTemplateColumns: "24px 1fr 60px 56px" }}>
             <span />
             <span>Project</span>
             <span>Tasks</span>
             <span />
           </div>
-          {/* scrollable rows */}
-          <div className="overflow-y-auto max-h-[340px]">
-            {filtered.map((p, i) => (
-              <div key={p} className={cn("grid items-center px-4 py-3 gap-4", i < filtered.length - 1 && (isDark ? "border-b border-white/5" : "border-b border-slate-100"))}
-                style={{ gridTemplateColumns: "24px 1fr 60px 56px" }}>
-                <input type="checkbox" checked={!!checked[p]} onChange={() => setChecked(prev => ({ ...prev, [p]: !prev[p] }))}
-                  className="w-4 h-4 rounded border-slate-300 accent-[#006e2f]" />
-                <span className={cn("text-sm", isDark ? "text-white/80" : "text-slate-700")}>{p}</span>
-                <span className={cn("text-sm", isDark ? "text-white/30" : "text-slate-400")}>0</span>
-                <Toggle checked={projectToggles[p]} onChange={() => setProjectToggles(prev => ({ ...prev, [p]: !prev[p] }))} />
-              </div>
-            ))}
-          </div>
-          <div className={cn("px-4 py-2.5 text-xs shrink-0 border-t", isDark ? "text-white/30 border-white/5" : "text-slate-400 border-slate-100")}>
+          {filtered.map((p, i) => (
+            <div key={p} className={cn("grid items-center px-4 py-3 gap-4", i < filtered.length - 1 && (isDark ? "border-b border-white/5" : "border-b border-slate-100"))}
+              style={{ gridTemplateColumns: "24px 1fr 60px 56px" }}>
+              <input type="checkbox" checked={!!checked[p]} onChange={() => setChecked(prev => ({ ...prev, [p]: !prev[p] }))}
+                className="w-4 h-4 rounded border-slate-300 accent-[#006e2f]" />
+              <span className={cn("text-sm", isDark ? "text-white/80" : "text-slate-700")}>{p}</span>
+              <span className={cn("text-sm", isDark ? "text-white/30" : "text-slate-400")}>0</span>
+              <Toggle checked={projectToggles[p]} onChange={() => setProjectToggles(prev => ({ ...prev, [p]: !prev[p] }))} />
+            </div>
+          ))}
+          <div className={cn("px-4 py-2.5 text-xs border-t", isDark ? "text-white/30 border-white/5" : "text-slate-400 border-slate-100")}>
             Showing {filtered.length} of {PROJECTS.length} projects
           </div>
         </div>
@@ -303,8 +285,6 @@ function GlobalTodos({ isDark }: { isDark: boolean }) {
   )
 }
 
-// ─── main export ──────────────────────────────────────────────────────────────
-
 export default function ProjectsTodos() {
   const { isDark } = useTheme()
   const [active, setActive] = useState("role")
@@ -320,9 +300,9 @@ export default function ProjectsTodos() {
           )}>{i.l}</button>
         ))}
       </div>
-      <div className="flex-1 py-4 md:pl-8 overflow-hidden">
+      <div className="flex-1 py-4 md:pl-8">
         <AnimatePresence mode="wait">
-          <motion.div key={active} initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="h-full">
+          <motion.div key={active} initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
             {active === "role"     && <DefaultProjectRole isDark={isDark} />}
             {active === "complete" && <BinarySection title="Permission to Complete To-Dos" info="Allow tasks/to-dos completion within projects for everyone (role: users) or management only (roles: org owner and org managers)" isDark={isDark} />}
             {active === "manage"   && <BinarySection title="Permission to Manage To-Dos" info="Allow tasks/to-dos to be managed (create, edit, delete) by everyone (role: users) or management only (roles: org owner and org managers)" isDark={isDark} />}
