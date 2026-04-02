@@ -13,7 +13,7 @@ interface SettingsCard {
 
 const cards: SettingsCard[] = [
   { icon: "table_chart",    title: "Organization Settings", description: "General details, company branding, work week cycles, and global security policies.", link: "Manage settings",      navigateTo: "settings-organization" },
-  { icon: "group",          title: "Members",               description: "Invite new members to your organization, manage roles, and view invitation status.",  link: "Manage members",      navigateTo: "people-members"        },
+  { icon: "group",          title: "Members",               description: "Invite new members to your organization, manage roles, and view invitation status.",  link: "Manage members",      navigateTo: "settings-members"      },
   { icon: "groups",         title: "Teams",                 description: "Create and manage departmental teams, assign members, and set team-wide defaults.",   link: "Manage teams",        navigateTo: "people-teams"          },
   { icon: "assignment",     title: "Projects",              description: "Configure global project settings, budgeting defaults, and tracking requirements.",    link: "Manage projects",     navigateTo: "pm-projects"           },
   { icon: "calendar_today", title: "Schedules",             description: "Shift management, corporate holidays, time-off policies, and attendance tracking.",   link: "Manage schedules",    navigateTo: "calendar-timeoff"      },
