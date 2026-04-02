@@ -106,7 +106,8 @@ export const NAV_SECTIONS: NavSection[] = [
     icon: Settings,
     pages: [
       { label: "All settings",        id: "settings-all"          },
-      { label: "Organization",        id: "settings-organization"  },
+      { label: "Organization",        id: "settings-organization" },
+      { lable: "Members",             id: "Settings-members"      },
       { label: "Activity & tracking", id: "settings-activity"     },
       { label: "Integrations",        id: "settings-integrations" },
       { label: "Billing",             id: "settings-billing"      },
