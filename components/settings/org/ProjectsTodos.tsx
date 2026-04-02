@@ -35,13 +35,11 @@ const SUBNAV = [
 function Tooltip({ text, children }: { text: string; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null)
-
   const show = () => {
     if (!ref.current) return
     const r = ref.current.getBoundingClientRect()
     setPos({ top: r.top - 8, left: r.left + r.width / 2 })
   }
-
   return (
     <div ref={ref} className="relative inline-flex items-center" onMouseEnter={show} onMouseLeave={() => setPos(null)}>
       {children}
@@ -60,11 +58,7 @@ function SectionHeader({ title, info, isDark }: { title: string; info?: string; 
   return (
     <div className="flex items-center gap-1.5 mb-1">
       <span className={cn("text-[11px] font-bold tracking-widest uppercase", isDark ? "text-white/40" : "text-slate-500")}>{title}</span>
-      {info && (
-        <Tooltip text={info}>
-          <Info className={cn("w-3.5 h-3.5 cursor-help", isDark ? "text-white/30" : "text-slate-400")} />
-        </Tooltip>
-      )}
+      {info && <Tooltip text={info}><Info className={cn("w-3.5 h-3.5 cursor-help", isDark ? "text-white/30" : "text-slate-400")} /></Tooltip>}
     </div>
   )
 }
@@ -74,6 +68,34 @@ function SearchInput({ placeholder, isDark, value, onChange }: { placeholder: st
     <div className={cn("flex items-center gap-2 px-3 py-2 border rounded-full text-sm", isDark ? "bg-[#1a2235] border-white/10 text-white" : "bg-white border-slate-200 text-slate-600")}>
       <Search className="w-3.5 h-3.5 shrink-0 opacity-40" />
       <input value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} className="bg-transparent outline-none placeholder:opacity-40 w-40 text-sm" />
+    </div>
+  )
+}
+
+function Pagination({ page, total, onChange, isDark }: { page: number; total: number; onChange: (p: number) => void; isDark: boolean }) {
+  if (total <= 1) return null
+  const btn = (label: string, target: number, disabled: boolean) => (
+    <button onClick={() => onChange(target)} disabled={disabled}
+      className={cn("w-6 h-6 flex items-center justify-center rounded text-sm transition-colors",
+        disabled
+          ? isDark ? "text-white/20 cursor-not-allowed" : "text-slate-300 cursor-not-allowed"
+          : isDark ? "text-white/50 hover:bg-white/10" : "text-slate-500 hover:bg-slate-100"
+      )}>
+      {label}
+    </button>
+  )
+  return (
+    <div className="flex items-center gap-1">
+      {btn("‹", page - 1, page === 0)}
+      {Array.from({ length: total }, (_, i) => (
+        <button key={i} onClick={() => onChange(i)}
+          className={cn("w-6 h-6 flex items-center justify-center rounded text-xs font-medium transition-colors",
+            page === i ? "bg-[#006e2f] text-white" : isDark ? "text-white/40 hover:bg-white/10" : "text-slate-400 hover:bg-slate-100"
+          )}>
+          {i + 1}
+        </button>
+      ))}
+      {btn("›", page + 1, page === total - 1)}
     </div>
   )
 }
@@ -130,12 +152,20 @@ function BinarySection({ title, info, isDark }: { title: string; info: string; i
   )
 }
 
+const PAGE_SIZE = 5
+
 function AllowProjectTracking({ isDark }: { isDark: boolean }) {
   const [globalOn, setGlobalOn] = useState(true)
   const [projectToggles, setProjectToggles] = useState<Record<string, boolean>>(Object.fromEntries(PROJECTS.map(p => [p, true])))
   const [search, setSearch] = useState("")
   const [checked, setChecked] = useState<Record<string, boolean>>({})
+  const [page, setPage] = useState(0)
+
   const filtered = PROJECTS.filter(p => p.toLowerCase().includes(search.toLowerCase()))
+  const totalPages = Math.ceil(filtered.length / PAGE_SIZE)
+  const paginated = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
+
+  const handleSearch = (v: string) => { setSearch(v); setPage(0) }
 
   return (
     <div className="space-y-6">
@@ -151,18 +181,15 @@ function AllowProjectTracking({ isDark }: { isDark: boolean }) {
             <h3 className={cn("text-base font-bold", isDark ? "text-white" : "text-slate-800")}>Individual settings</h3>
             <p className={cn("text-sm", isDark ? "text-white/40" : "text-slate-500")}>Override the organization default for specific projects</p>
           </div>
-          <SearchInput placeholder="Search projects" isDark={isDark} value={search} onChange={setSearch} />
+          <SearchInput placeholder="Search projects" isDark={isDark} value={search} onChange={handleSearch} />
         </div>
         <div className={cn("border rounded-xl overflow-hidden", isDark ? "border-white/5" : "border-slate-100")}>
           <div className={cn("grid items-center px-4 py-2.5 gap-4 text-xs font-bold uppercase tracking-wider", isDark ? "bg-white/5 text-white/30" : "bg-slate-50 text-slate-400")}
             style={{ gridTemplateColumns: "24px 1fr 60px 56px" }}>
-            <span />
-            <span>Project</span>
-            <span>Tasks</span>
-            <span />
+            <span /><span>Project</span><span>Tasks</span><span />
           </div>
-          {filtered.map((p, i) => (
-            <div key={p} className={cn("grid items-center px-4 py-3 gap-4", i < filtered.length - 1 && (isDark ? "border-b border-white/5" : "border-b border-slate-100"))}
+          {paginated.map((p, i) => (
+            <div key={p} className={cn("grid items-center px-4 py-3 gap-4", i < paginated.length - 1 && (isDark ? "border-b border-white/5" : "border-b border-slate-100"))}
               style={{ gridTemplateColumns: "24px 1fr 60px 56px" }}>
               <input type="checkbox" checked={!!checked[p]} onChange={() => setChecked(prev => ({ ...prev, [p]: !prev[p] }))}
                 className="w-4 h-4 rounded border-slate-300 accent-[#006e2f]" />
@@ -171,8 +198,9 @@ function AllowProjectTracking({ isDark }: { isDark: boolean }) {
               <Toggle checked={projectToggles[p]} onChange={() => setProjectToggles(prev => ({ ...prev, [p]: !prev[p] }))} />
             </div>
           ))}
-          <div className={cn("px-4 py-2.5 text-xs border-t", isDark ? "text-white/30 border-white/5" : "text-slate-400 border-slate-100")}>
-            Showing {filtered.length} of {PROJECTS.length} projects
+          <div className={cn("flex items-center justify-between px-4 py-2.5 border-t text-xs", isDark ? "border-white/5 text-white/30" : "border-slate-100 text-slate-400")}>
+            <span>Showing {filtered.length === 0 ? 0 : page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, filtered.length)} of {filtered.length} projects</span>
+            <Pagination page={page} total={totalPages} onChange={setPage} isDark={isDark} />
           </div>
         </div>
       </div>
