@@ -10,6 +10,7 @@ import { CommandCenter } from "@/components/dashboard/command-center/index"
 import { ProjectManagementOverview } from "@/components/Projects/Overview"
 import { SettingsAllPage } from "@/components/settings/settings-all"
 import OrganizationSettingsPage from "@/components/settings/org/organization-settings"
+import MembersSettings from "@/components/settings/members/MembersSettings"
 import { TimesheetsViewEdit } from "@/components/timesheets/view-edit"
 import { TimesheetsApprovals } from "@/components/timesheets/approvals"
 import { ActivityScreenshots } from "@/components/activity/screenshots"
@@ -83,6 +84,7 @@ function renderContent(activeItem: string, setActiveItem: (id: string) => void) 
 
     case "settings-all":          return <SettingsAllPage onNavigate={setActiveItem} />
     case "settings-organization": return <OrganizationSettingsPage onNavigate={setActiveItem} />
+    case "settings-members":      return <MembersSettings onNavigate={setActiveItem} />
     case "settings-activity":     return <Placeholder title="Activity & Tracking" />
     case "settings-integrations": return <Placeholder title="Integrations" />
     case "settings-billing":      return <Placeholder title="Billing" />
@@ -107,14 +109,12 @@ export default function Home() {
         activeItem={activeItem}
         onNavigate={setActiveItem}
       />
-
       <div className="flex-1 flex flex-col overflow-hidden">
         <Topbar
           activeItem={activeItem}
           onNavigate={setActiveItem}
           isCollapsed={!isSidebarCollapsed}
         />
-
         <main className="flex-1 overflow-hidden w-full p-8">
           <div className={cn(
             "w-full h-full max-w-full rounded-3xl p-8 overflow-y-auto scrollbar-hide transition-colors duration-300",
