@@ -1,10 +1,6 @@
 //app/layout.tsx
 import type { Metadata } from 'next'
-<<<<<<< HEAD
-import { Analytics } from '@vercel/analytics/next'
-=======
 import { Inter } from 'next/font/google'
->>>>>>> 36521d8ea464c7f34954c0d153d695e850192a3f
 import './globals.css'
 import { ThemeProvider } from '@/components/theme-context'
 
