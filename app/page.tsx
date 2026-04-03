@@ -11,6 +11,7 @@ import { ProjectManagementOverview } from "@/components/Projects/Overview"
 import { SettingsAllPage } from "@/components/settings/settings-all"
 import OrganizationSettingsPage from "@/components/settings/org/organization-settings"
 import MembersSettings from "@/components/settings/members/Members-Settings"
+import SchedulesSettings from "@/components/settings/schedule/schedulessettings"
 import { TimesheetsViewEdit } from "@/components/timesheets/view-edit"
 import { TimesheetsApprovals } from "@/components/timesheets/approvals"
 import { ActivityScreenshots } from "@/components/activity/screenshots"
@@ -26,6 +27,7 @@ import { CreatePaymentsPage } from "@/components/financial/createpayments"
 import { PaymentRecordsPage } from "@/components/financial/payementsrecords"
 import { InvoicesPage } from "@/components/financial/invoices"
 import { ExpensesPage } from "@/components/financial/expenses"
+import { BillingPage } from "@/components/settings/billing-payments/billing"
 
 function Placeholder({ title }: { title: string }) {
   const { isDark } = useTheme()
@@ -85,9 +87,10 @@ function renderContent(activeItem: string, setActiveItem: (id: string) => void) 
     case "settings-all":          return <SettingsAllPage onNavigate={setActiveItem} />
     case "settings-organization": return <OrganizationSettingsPage onNavigate={setActiveItem} />
     case "settings-members":      return <MembersSettings onNavigate={setActiveItem} />
+    case "settings-schedules":    return <SchedulesSettings onNavigate={setActiveItem} />
     case "settings-activity":     return <Placeholder title="Activity & Tracking" />
     case "settings-integrations": return <Placeholder title="Integrations" />
-    case "settings-billing":      return <Placeholder title="Billing" />
+    case "settings-billing":      return <BillingPage onNavigate={setActiveItem}  />
 
     default: return <DashboardContainer />
   }

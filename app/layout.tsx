@@ -1,7 +1,6 @@
 //app/layout.tsx
 import type { Metadata } from 'next'
 import { Inter } from 'next/font/google'
-import { Analytics } from '@vercel/analytics/next'
 import './globals.css'
 import { ThemeProvider } from '@/components/theme-context'
 
@@ -13,7 +12,6 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: 'Virtual Tracker - Time Tracking & Productivity',
   description: 'Track time, monitor productivity, and manage your remote team with Virtual Tracker.',
-  generator: 'v0.app',
   icons: {
     icon: [
       {
@@ -43,7 +41,6 @@ export default function RootLayout({
       <body className={`${inter.variable} font-sans antialiased`}>
         <ThemeProvider>
           {children}
-          <Analytics />
         </ThemeProvider>
       </body>
     </html>
