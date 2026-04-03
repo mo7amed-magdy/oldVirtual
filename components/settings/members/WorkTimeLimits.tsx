@@ -3,15 +3,17 @@
 import { useState } from "react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/theme-context"
-import { MEMBERS, PAGE_SIZE, SectionLabel, BluToggle, MemberAvatar, NumberInput, UnitBadge, Paginator } from "./primitives"
+import { MEMBERS, PAGE_SIZE, SectionLabel, Toggle, MemberAvatar, NumberInput, UnitBadge, Paginator } from "./primitives"
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+const DEFAULT_ACTIVE_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"]
+const DEFAULT_EXPECTED_HRS = "40"
 
 export default function WorkTimeLimits() {
   const { isDark } = useTheme()
-  const [activeDays, setActiveDays] = useState(["Mon", "Tue", "Wed", "Thu", "Fri"])
+  const [activeDays, setActiveDays] = useState(DEFAULT_ACTIVE_DAYS)
   const [disableSpecific, setDisableSpecific] = useState(false)
-  const [expectedHrs, setExpectedHrs] = useState("40")
+  const [expectedHrs, setExpectedHrs] = useState(DEFAULT_EXPECTED_HRS)
   const [weeklyLimit, setWeeklyLimit] = useState("")
   const [dailyLimit, setDailyLimit] = useState("")
   const [page, setPage] = useState(0)
@@ -19,8 +21,10 @@ export default function WorkTimeLimits() {
     MEMBERS.map(m => ({ id: m.id, expectedHrs: m.id === 1 || m.id === 4 ? "40" : "", weeklyLimit: "", dailyLimit: "" }))
   )
 
-  const toggleDay = (d: string) =>
+  const toggleDay = (d: string) => {
+    if (disableSpecific) return
     setActiveDays(p => p.includes(d) ? p.filter(x => x !== d) : [...p, d])
+  }
 
   const expectedDaysLabel = () => {
     const wkdays = ["Mon", "Tue", "Wed", "Thu", "Fri"]
@@ -28,17 +32,19 @@ export default function WorkTimeLimits() {
     return activeDays.join(", ") || "None"
   }
 
+  const handleCancel = () => {
+    setActiveDays(DEFAULT_ACTIVE_DAYS)
+    setDisableSpecific(false)
+    setExpectedHrs(DEFAULT_EXPECTED_HRS)
+    setWeeklyLimit("")
+    setDailyLimit("")
+  }
+
   const pageSlice = memberSettings.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
 
   return (
     <div className="space-y-8">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <button className={cn("px-4 py-1.5 text-sm font-medium transition-colors", isDark ? "text-white/50 hover:text-white/80" : "text-slate-500 hover:text-slate-700")}>Cancel</button>
-          <button className="px-4 py-1.5 text-sm font-semibold bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors">Save</button>
-        </div>
-      </div>
-
+      {/* top section: days on left, hours+actions on right */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
         <div className="space-y-3">
           <SectionLabel label="Weekly Work Days" isDark={isDark} />
@@ -51,22 +57,31 @@ export default function WorkTimeLimits() {
           <div className="flex gap-2 flex-wrap">
             {DAYS.map(d => (
               <button key={d} onClick={() => toggleDay(d)}
+                disabled={disableSpecific}
                 className={cn("w-12 h-12 rounded-full text-sm font-semibold transition-colors",
-                  activeDays.includes(d)
-                    ? "bg-blue-500 text-white"
-                    : isDark ? "bg-white/5 text-white/50 hover:bg-white/10" : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+                  disableSpecific
+                    ? "opacity-40 cursor-not-allowed " + (activeDays.includes(d) ? "bg-blue-500 text-white" : isDark ? "bg-white/5 text-white/50" : "bg-slate-100 text-slate-500")
+                    : activeDays.includes(d)
+                      ? "bg-blue-500 text-white"
+                      : isDark ? "bg-white/5 text-white/50 hover:bg-white/10" : "bg-slate-100 text-slate-500 hover:bg-slate-200"
                 )}>
                 {d}
               </button>
             ))}
           </div>
           <label className="flex items-center gap-3 cursor-pointer mt-2">
-            <BluToggle checked={disableSpecific} onChange={() => setDisableSpecific(p => !p)} />
+            <Toggle checked={disableSpecific} onChange={() => setDisableSpecific(p => !p)} />
             <span className={cn("text-sm", isDark ? "text-white/70" : "text-slate-700")}>Disable time tracking on specific days</span>
           </label>
         </div>
 
         <div className="space-y-5">
+          {/* save/cancel at top-right of right column */}
+          <div className="flex items-center gap-2 justify-end">
+            <button onClick={handleCancel} className={cn("px-4 py-1.5 text-sm font-medium transition-colors", isDark ? "text-white/50 hover:text-white/80" : "text-slate-500 hover:text-slate-700")}>Cancel</button>
+            <button className="px-4 py-1.5 text-sm font-semibold bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors">Save</button>
+          </div>
+
           <div>
             <SectionLabel label="Expected Weekly Work Hours" isDark={isDark} />
             <p className={cn("text-sm mb-2", isDark ? "text-white/40" : "text-slate-500")}>Set the hours members are expected to work weekly</p>
@@ -74,13 +89,12 @@ export default function WorkTimeLimits() {
               <NumberInput value={expectedHrs} onChange={setExpectedHrs} isDark={isDark} />
               <UnitBadge label="hrs/wk" isDark={isDark} />
             </div>
-            <button className="mt-1 text-sm text-blue-500 hover:underline">Remove</button>
           </div>
           <div>
             <SectionLabel label="Weekly Limit" isDark={isDark} />
             <p className={cn("text-sm mb-2", isDark ? "text-white/40" : "text-slate-500")}>Set the hours members are allowed to work weekly</p>
             <div className="flex items-center gap-2">
-              <NumberInput value={weeklyLimit} onChange={setWeeklyLimit} placeholder="No weekly limit" isDark={isDark} />
+              <NumberInput value={weeklyLimit} onChange={setWeeklyLimit} isDark={isDark} />
               <UnitBadge label="hrs/wk" isDark={isDark} />
             </div>
           </div>
@@ -88,7 +102,7 @@ export default function WorkTimeLimits() {
             <SectionLabel label="Daily Limit" isDark={isDark} />
             <p className={cn("text-sm mb-2", isDark ? "text-white/40" : "text-slate-500")}>Set the hours members are allowed to work daily</p>
             <div className="flex items-center gap-2">
-              <NumberInput value={dailyLimit} onChange={setDailyLimit} placeholder="No daily limit" isDark={isDark} />
+              <NumberInput value={dailyLimit} onChange={setDailyLimit} isDark={isDark} />
               <UnitBadge label="hrs/day" isDark={isDark} />
             </div>
           </div>

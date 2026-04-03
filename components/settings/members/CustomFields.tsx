@@ -4,7 +4,7 @@ import { useState } from "react"
 import { X, Plus } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/theme-context"
-import { SectionLabel, BluToggle, SubNavLayout } from "./primitives"
+import { SectionLabel, Toggle, SubNavLayout } from "./primitives"
 
 function AddCustomFieldModal({ isDark, onClose }: { isDark: boolean; onClose: () => void }) {
   const [title, setTitle] = useState("")
@@ -102,7 +102,7 @@ function EmailNotifications({ isDark }: { isDark: boolean }) {
         </p>
         <SectionLabel label="Default" info="Global default for all new members" isDark={isDark} />
         <label className="flex items-center gap-3 cursor-pointer">
-          <BluToggle checked={allowed} onChange={() => setAllowed(p => !p)} />
+          <Toggle checked={allowed} onChange={() => setAllowed(p => !p)} />
           <span className={cn("text-sm", isDark ? "text-white/70" : "text-slate-700")}>Allow members to receive Hubstaff emails</span>
         </label>
       </div>

@@ -135,7 +135,9 @@ export default function Payments({ onNavigate }: { onNavigate: (id: string) => v
           </div>
         )}
 
-        <FakePayslip isDark={isDark} />
+        {proofOn && (
+          <FakePayslip isDark={isDark} />
+        )}
       </div>
     </div>
   )
