@@ -13,9 +13,9 @@ interface SettingsCard {
 
 const cards: SettingsCard[] = [
   { icon: "table_chart",    title: "Organization Settings", description: "General details, company branding, work week cycles, and global security policies.", link: "Manage settings",      navigateTo: "settings-organization" },
-  { icon: "group",          title: "Members",               description: "Invite new members to your organization, manage roles, and view invitation status.",  link: "Manage members",      navigateTo: "settings-members"      },
+  { icon: "groups",         title: "Members",               description: "Invite new members to your organization, manage roles, and view invitation status.",  link: "Manage members",      navigateTo: "settings-members"      },
   { icon: "assignment",     title: "Projects",              description: "Configure global project settings, budgeting defaults, and tracking requirements.",    link: "Manage projects",     navigateTo: "pm-projects"           },
-  { icon: "calendar_today", title: "Schedules",             description: "Shift management, corporate holidays, time-off policies, and attendance tracking.",   link: "Manage schedules",    navigateTo: "calendar-timeoff"      },
+  { icon: "calendar_today", title: "Schedules",             description: "Shift management, corporate holidays, time-off policies, and attendance tracking.",   link: "Manage schedules",    navigateTo: "settings-schedules"    },
   { icon: "payments",       title: "Billing",               description: "Review subscription plans, update payment methods, and download past invoices.",      link: "Manage billing",      navigateTo: "settings-billing"      },
   { icon: "hub",            title: "Integrations",          description: "Connect with third-party tools like Slack, Jira, Trello, and GitHub.",               link: "Manage integrations", navigateTo: "settings-integrations" },
   { icon: "receipt_long",   title: "Invoicing",             description: "Auto-invoicing rules, tax rate configurations, net terms, and client portal settings.", link: "Manage invoicing",  navigateTo: "financials-invoices"   },
@@ -72,14 +72,7 @@ export function SettingsAllPage({ onNavigate }: { onNavigate: (id: string) => vo
             >
               <div className="flex justify-between items-start mb-5">
                 <div className="w-11 h-11 bg-[#eaedff] rounded-xl flex items-center justify-center transition-colors group-hover:bg-[#6b38d4]/10">
-                  {title === "Members" ? (
-                    <span className="flex items-center gap-1">
-                      <span className="ms-icon text-[#6b38d4]">group</span>
-                      <span className="ms-icon text-[#6b38d4]">groups</span>
-                    </span>
-                  ) : (
-                    <span className="ms-icon text-[#6b38d4]">{icon}</span>
-                  )}
+                  <span className="ms-icon text-[#6b38d4]">{icon}</span>
                 </div>
                 <span className="ms-icon text-[#3d4a3d]/30 group-hover:text-[#006e2f] transition-colors">chevron_right</span>
               </div>

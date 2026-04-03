@@ -1,13 +1,16 @@
 //app/layout.tsx
 import type { Metadata } from 'next'
+<<<<<<< HEAD
 import { Analytics } from '@vercel/analytics/next'
+=======
+import { Inter } from 'next/font/google'
+>>>>>>> 36521d8ea464c7f34954c0d153d695e850192a3f
 import './globals.css'
 import { ThemeProvider } from '@/components/theme-context'
 
 export const metadata: Metadata = {
   title: 'Virtual Tracker - Time Tracking & Productivity',
   description: 'Track time, monitor productivity, and manage your remote team with Virtual Tracker.',
-  generator: 'v0.app',
   icons: {
     icon: [
       {
@@ -37,7 +40,6 @@ export default function RootLayout({
       <body className="font-sans antialiased" style={{ fontFamily: 'Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' }}>
         <ThemeProvider>
           {children}
-          <Analytics />
         </ThemeProvider>
       </body>
     </html>

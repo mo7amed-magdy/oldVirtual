@@ -244,7 +244,7 @@ function GracePeriodPanel({ isDark }: { isDark: boolean }) {
 }
 
 // ── Root ──────────────────────────────────────────────────────────────────────
-export default function SchedulesSettings() {
+export default function SchedulesSettings({ onNavigate }: { onNavigate: (id: string) => void }) {
   const { isDark } = useTheme()
   const [sub, setSub] = useState<ScheduleKey>("calendartype")
 
