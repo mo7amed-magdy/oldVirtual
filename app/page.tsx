@@ -28,7 +28,6 @@ import { CreatePaymentsPage } from "@/components/financial/createpayments"
 import { PaymentRecordsPage } from "@/components/financial/payementsrecords"
 import { InvoicesPage } from "@/components/financial/invoices"
 import { ExpensesPage } from "@/components/financial/expenses"
-import { BillingPage } from "@/components/settings/billing-payments/billing"
 
 function Placeholder({ title }: { title: string }) {
   const { isDark } = useTheme()
@@ -91,7 +90,7 @@ function renderContent(activeItem: string, setActiveItem: (id: string) => void) 
     case "settings-schedules":    return <SchedulesSettings onNavigate={setActiveItem} />
     case "settings-activity":     return <Placeholder title="Activity & Tracking" />
     case "settings-integrations": return <Placeholder title="Integrations" />
-    case "settings-billing":      return <BillingPage onNavigate={setActiveItem}  />
+    case "settings-billing":      return <BillingPage onNavigate={setActiveItem} />
 
     default: return <DashboardContainer />
   }
