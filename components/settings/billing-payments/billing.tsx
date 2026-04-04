@@ -1,6 +1,4 @@
-//components/settings/billing-payments/billing.tsx
 "use client"
-
 import { useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { cn } from "@/lib/utils"
@@ -8,10 +6,11 @@ import { BillingInformation }   from "./BillingInformation"
 import { SubscriptionInvoices } from "./SubscriptionInvoices"
 import { SubscriptionSettings } from "./SubscriptionSettings"
 import { ClientInvoice }        from "./ClientInvoice"
+import { SubscriptionPlans }    from "./SubscriptionPlans"
 
-type BillingTab = "info" | "invoices" | "settings" | "clientinvoice"
+type BillingTab = "info" | "invoices" | "settings" | "clientinvoice" | "plans"
 
-const TABS: { k: BillingTab; l: string }[] = [
+const BASE_TABS: { k: BillingTab; l: string }[] = [
   { k: "info",          l: "Billing Information"   },
   { k: "invoices",      l: "Subscription Invoices" },
   { k: "settings",      l: "Subscription Settings" },
@@ -19,13 +18,23 @@ const TABS: { k: BillingTab; l: string }[] = [
 ]
 
 export function BillingPage({ onNavigate }: { onNavigate: (id: string) => void }) {
-  const [tab, setTab] = useState<BillingTab>("info")
+  const [tab, setTab]           = useState<BillingTab>("info")
+  const [showPlans, setShowPlans] = useState(false)
+
+  const tabs = showPlans
+    ? [...BASE_TABS, { k: "plans" as BillingTab, l: "Subscription Plans" }]
+    : BASE_TABS
+
+  function handleChangePlan() {
+    setShowPlans(true)
+    setTab("plans")
+  }
 
   return (
     <div className="flex flex-col h-full w-full overflow-hidden">
       {/* Sticky tab bar */}
       <div className="shrink-0 border-b border-slate-200 flex gap-0 overflow-x-auto scrollbar-none">
-        {TABS.map(t => (
+        {tabs.map(t => (
           <button
             key={t.k}
             onClick={() => setTab(t.k)}
@@ -48,10 +57,11 @@ export function BillingPage({ onNavigate }: { onNavigate: (id: string) => void }
               initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
               transition={{ duration: 0.15 }}
             >
-              {tab === "info"          && <BillingInformation onNavigateToInvoices={() => setTab("invoices")} />}
+              {tab === "info"          && <BillingInformation onNavigateToInvoices={() => setTab("invoices")} onChangePlan={handleChangePlan} />}
               {tab === "invoices"      && <SubscriptionInvoices />}
               {tab === "settings"      && <SubscriptionSettings />}
               {tab === "clientinvoice" && <ClientInvoice />}
+              {tab === "plans"         && <SubscriptionPlans />}
             </motion.div>
           </AnimatePresence>
         </div>
