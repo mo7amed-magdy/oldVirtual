@@ -112,6 +112,8 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: "Activity & tracking", id: "settings-activity"     },
       { label: "Integrations",        id: "settings-integrations" },
       { label: "Billing",             id: "settings-billing"      },
+      // Sub-page: shown in breadcrumb as  Settings › Billing › Subscription Plans
+      { label: "Subscription Plans",  id: "settings-billing-plans" },
     ],
   },
 ]
@@ -131,4 +133,12 @@ export function getPageLabel(pageId: string): string {
     if (page) return page.label
   }
   return pageId
+}
+
+/**
+ * For pages that are "sub-pages" of another page, returns the parent page.
+ * e.g. "settings-billing-plans" → parent is "settings-billing"
+ */
+export const PAGE_PARENTS: Record<string, string> = {
+  "settings-billing-plans": "settings-billing",
 }
