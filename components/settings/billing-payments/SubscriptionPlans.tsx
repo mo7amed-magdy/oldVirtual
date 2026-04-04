@@ -234,7 +234,7 @@ function PlanCard({ plan, cycle, index }: { plan: Plan; cycle: Cycle; index: num
 
 // ─── Main Export ──────────────────────────────────────────────────────────────
 
-export function SubscriptionPlans() {
+export function SubscriptionPlans({ onNavigate }: { onNavigate?: (id: string) => void }) {
   const [cycle, setCycle] = useState<Cycle>("monthly")
 
   return (
@@ -262,3 +262,5 @@ export function SubscriptionPlans() {
     </div>
   )
 }
+
+export default SubscriptionPlans
