@@ -19,7 +19,8 @@ interface Plan {
   quarterlyPrice: number
   yearlyPrice: number
   note: string
-  features: string[]
+  highlight: string[]   // top 4 best features — shown bold/dark
+  features: string[]    // remaining features — shown dimmed
   addons?: string[]
   support: string[]
   inheritLabel?: string
@@ -28,6 +29,7 @@ interface Plan {
   borderColor: string
   badgeColor: string
   checkColor: string
+  highlightCheck: string
 }
 
 interface Addon {
@@ -58,18 +60,21 @@ const PLANS: Plan[] = [
     note: "2 seat minimum",
     borderColor: "border-slate-200",
     badgeColor: "bg-slate-100 text-slate-500",
-    checkColor: "text-emerald-500",
+    checkColor: "text-slate-300",
+    highlightCheck: "text-emerald-500",
     cta: "Choose Starter plan",
     support: ["Two-day email support SLA"],
-    features: [
+    highlight: [
       "Time tracking",
       "Timesheets",
       "Activity levels",
+      "Clients & Invoices",
+    ],
+    features: [
       "Limited screenshots",
       "Limited app & URL tracking",
       "Limited reports",
       "Limited payments",
-      "Clients & Invoices",
     ],
   },
   {
@@ -82,18 +87,21 @@ const PLANS: Plan[] = [
     note: "2 seat minimum",
     borderColor: "border-slate-200",
     badgeColor: "bg-slate-100 text-slate-500",
-    checkColor: "text-emerald-500",
+    checkColor: "text-slate-300",
+    highlightCheck: "text-emerald-500",
     cta: "Choose Grow plan",
     inheritLabel: "All Starter features, plus:",
     support: ["One-day email support SLA"],
     addons: ["Tasks"],
-    features: [
+    highlight: [
       "Reports",
-      "1 integration",
-      "Idle timeout",
       "Project budgets",
-      "Work breaks",
       "Expenses",
+      "Idle timeout",
+    ],
+    features: [
+      "1 integration",
+      "Work breaks",
       "Limited screenshots",
       "Limited app & URL tracking",
     ],
@@ -108,19 +116,22 @@ const PLANS: Plan[] = [
     note: "2 seat minimum",
     borderColor: "border-blue-400",
     badgeColor: "bg-blue-500 text-white",
-    checkColor: "text-blue-500",
+    checkColor: "text-blue-200",
+    highlightCheck: "text-blue-500",
     isPopular: true,
     cta: "Choose Team plan",
     inheritLabel: "All Grow features, plus:",
     support: ["Chat support", "One-day email support SLA"],
     addons: ["Insights", "Tasks"],
-    features: [
+    highlight: [
       "Unlimited screenshots",
-      "Unlimited app & URL tracking",
-      "Auto discard idle time",
-      "Teams",
       "Payments & payroll",
       "Unlimited integrations",
+      "Scheduling & attendance",
+    ],
+    features: [
+      "Unlimited app & URL tracking",
+      "Auto discard idle time",
       "Overtime",
       "Time off & holidays",
     ],
@@ -135,16 +146,23 @@ const PLANS: Plan[] = [
     note: "Billed annually",
     borderColor: "border-slate-200",
     badgeColor: "bg-slate-800 text-white",
-    checkColor: "text-emerald-500",
+    checkColor: "text-slate-300",
+    highlightCheck: "text-emerald-500",
     cta: "Let's talk",
     inheritLabel: "All Team features, plus:",
     support: ["Concierge setup", "Assigned account rep", "Two-hour email support SLA"],
     addons: ["Locations", "Insights", "Tasks", "Silent app"],
+    highlight: [
+      "HIPAA compliance",
+      "SOC-2 Type II compliance",
+      "Single sign-on",
+      "Enterprise deployment",
+    ],
     features: [
       "Higher limits on public API",
       "Pay by bank debit (ACH)",
-      "HIPAA compliance",
-      "SOC-2 Type II compliance",
+      "Account provisioning",
+      "Concierge setup",
     ],
   },
 ]
@@ -271,6 +289,39 @@ const ADDONS: Addon[] = [
   },
 ]
 
+// Inline small SVG icons for addon badges inside plan cards (w-4 h-4 — smaller than text)
+const ADDON_SMALL_ICONS: Record<string, React.ReactNode> = {
+  Insights: (
+    <svg viewBox="0 0 32 32" className="w-4 h-4 shrink-0" fill="none">
+      <path d="M8 24l6-8 4 4 6-10" stroke="#3b82f6" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="8" cy="24" r="2" fill="#3b82f6" />
+      <circle cx="14" cy="16" r="2" fill="#3b82f6" />
+      <circle cx="18" cy="20" r="2" fill="#3b82f6" />
+      <circle cx="24" cy="10" r="2" fill="#3b82f6" />
+    </svg>
+  ),
+  "Silent app": (
+    <svg viewBox="0 0 32 32" className="w-4 h-4 shrink-0" fill="none">
+      <rect x="6" y="10" width="20" height="14" rx="3" stroke="#3b82f6" strokeWidth="2" />
+      <path d="M11 10V8a5 5 0 0110 0v2" stroke="#3b82f6" strokeWidth="2" strokeLinecap="round" />
+      <circle cx="16" cy="17" r="2" fill="#3b82f6" />
+    </svg>
+  ),
+  Tasks: (
+    <svg viewBox="0 0 32 32" className="w-4 h-4 shrink-0" fill="none">
+      <path d="M8 10h16M8 16h10M8 22h12" stroke="#10b981" strokeWidth="2.5" strokeLinecap="round" />
+      <circle cx="24" cy="22" r="4" fill="#10b981" />
+      <path d="M22 22l1.5 1.5L26 20" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  ),
+  Locations: (
+    <svg viewBox="0 0 32 32" className="w-4 h-4 shrink-0" fill="none">
+      <path d="M16 4C11.6 4 8 7.6 8 12c0 6 8 16 8 16s8-10 8-16c0-4.4-3.6-8-8-8z" stroke="#3b82f6" strokeWidth="2" />
+      <circle cx="16" cy="12" r="3" stroke="#3b82f6" strokeWidth="2" />
+    </svg>
+  ),
+}
+
 const CYCLE_OPTIONS: { k: Cycle; label: string; badge?: string }[] = [
   { k: "monthly",   label: "Monthly" },
   { k: "quarterly", label: "Quarterly", badge: "Save 15%" },
@@ -352,11 +403,11 @@ function CycleToggle() {
 // ─── Addon Badge (inside plan card) ───────────────────────────────────────────
 
 function AddonBadge({ name }: { name: string }) {
-  const addon = ADDONS.find(a => a.name === name)
   return (
     <div className="flex items-center justify-between py-1.5 px-2">
       <div className="flex items-center gap-2">
-        <span className="w-5 h-5 shrink-0">{addon?.icon}</span>
+        {/* icon is w-4 h-4 — intentionally smaller than the text (text-sm = 14px) */}
+        {ADDON_SMALL_ICONS[name]}
         <span className="text-sm font-semibold text-slate-700">{name}</span>
       </div>
       <Info className="w-4 h-4 text-slate-400 shrink-0" />
@@ -390,11 +441,12 @@ function PlanCard({ plan, index }: { plan: Plan; index: number }) {
         plan.isPopular && "shadow-blue-100 shadow-xl"
       )}
     >
-      {/* Popular corner ribbon */}
+      {/* Popular badge — centered pill above card (from reference) */}
       {plan.isPopular && (
-        <div className="absolute top-0 right-0 overflow-hidden rounded-tr-2xl w-24 h-24 pointer-events-none">
-          <div className="absolute top-5 -right-5 w-28 bg-orange-400 text-white text-[10px] font-bold tracking-widest text-center py-1 rotate-45 shadow-sm">
-            POPULAR
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2">
+          <div className="bg-blue-500 py-1.5 px-4 rounded-full flex items-center gap-1.5 shadow-sm">
+            <Star className="w-3.5 h-3.5 text-white fill-white shrink-0" />
+            <span className="text-white text-xs font-semibold whitespace-nowrap">Most Popular</span>
           </div>
         </div>
       )}
@@ -409,7 +461,7 @@ function PlanCard({ plan, index }: { plan: Plan; index: number }) {
 
       <p className="text-sm text-slate-500 mb-4 leading-relaxed">{plan.description}</p>
 
-      {/* Price with NumberFlow animation */}
+      {/* Price */}
       <div className="mb-1">
         <span className="text-4xl font-black text-slate-900 tracking-tight">
           <NumberFlow
@@ -437,6 +489,7 @@ function PlanCard({ plan, index }: { plan: Plan; index: number }) {
         <p className="text-xs font-semibold text-slate-700 mb-2">{plan.inheritLabel}</p>
       )}
 
+      {/* Included add-ons */}
       {plan.addons && plan.addons.length > 0 && (
         <div className="bg-slate-50 rounded-xl mb-4 px-2 py-1">
           <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-2 pt-2 pb-1">Included Add-ons</p>
@@ -444,16 +497,27 @@ function PlanCard({ plan, index }: { plan: Plan; index: number }) {
         </div>
       )}
 
-      {/* flex-1 so support always pins to bottom */}
-      <ul className="space-y-2.5 flex-1">
+      {/* Highlighted top features */}
+      <ul className="space-y-2 mb-2">
+        {plan.highlight.map(f => (
+          <li key={f} className="flex items-start gap-2.5 text-sm font-semibold text-slate-800">
+            <Check className={cn("w-4 h-4 shrink-0 mt-0.5", plan.highlightCheck)} />
+            {f}
+          </li>
+        ))}
+      </ul>
+
+      {/* Remaining features — dimmed, flex-1 so support pins to bottom */}
+      <ul className="space-y-2 flex-1">
         {plan.features.map(f => (
-          <li key={f} className="flex items-start gap-2.5 text-sm text-slate-600">
+          <li key={f} className="flex items-start gap-2.5 text-sm text-slate-400">
             <Check className={cn("w-4 h-4 shrink-0 mt-0.5", plan.checkColor)} />
             {f}
           </li>
         ))}
       </ul>
 
+      {/* Support */}
       <div className="border-t border-slate-100 mt-5 pt-4">
         <p className="text-xs font-semibold text-slate-700 mb-1.5">Support</p>
         {plan.support.map(s => (
@@ -562,7 +626,8 @@ export function SubscriptionPlans({ onNavigate }: { onNavigate?: (id: string) =>
 
         <CycleToggle />
 
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 items-stretch">
+        {/* pt-4 on the grid gives room for the popular pill that overflows above */}
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 items-stretch pt-4">
           {PLANS.map((plan, i) => (
             <PlanCard key={plan.name} plan={plan} index={i} />
           ))}
