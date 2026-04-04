@@ -99,14 +99,12 @@ function PaymentDetailsModal({ onClose }: { onClose: () => void }) {
         initial={{ scale: 0.96, opacity: 0, y: 8 }} animate={{ scale: 1, opacity: 1, y: 0 }} exit={{ scale: 0.96, opacity: 0 }}
         transition={{ duration: 0.18 }}
       >
-        {/* Header */}
         <div className="flex items-center gap-3 px-7 pt-7 pb-5 border-b border-slate-100">
           <CreditCard className="w-5 h-5 text-slate-600" />
           <h2 className="text-lg font-bold text-slate-800">Payment Method Details</h2>
           <button onClick={onClose} className="ml-auto text-slate-400 hover:text-slate-600"><X className="w-5 h-5" /></button>
         </div>
 
-        {/* Body */}
         <div className="px-7 py-5 space-y-3">
           {single ? (
             <>
@@ -149,11 +147,8 @@ function PaymentDetailsModal({ onClose }: { onClose: () => void }) {
           )}
         </div>
 
-        {/* Footer */}
         <div className="flex justify-end px-7 pb-7 pt-2">
-          <button onClick={onClose} className="px-6 py-2 text-sm border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 transition-colors font-medium">
-            Close
-          </button>
+          <button onClick={onClose} className="px-6 py-2 text-sm border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 transition-colors font-medium">Close</button>
         </div>
       </motion.div>
     </motion.div>
@@ -204,9 +199,10 @@ function BankLinkModal({ bank, onClose }: { bank: typeof BANKS[number]; onClose:
 
 function PaymentModal({ onClose }: { onClose: () => void }) {
   const [tab, setTab] = useState<"card" | "bank">("card")
+  const [linkOpen, setLinkOpen] = useState(false)
   const [bankSearch, setBankSearch] = useState("")
   const [selectedBank, setSelectedBank] = useState<typeof BANKS[number] | null>(null)
-  const [form, setForm] = useState({ name: "", country: "Germany", address: "", cardNumber: "", expiry: "", cvc: "", email: "", phone: "", linkName: "" })
+  const [form, setForm] = useState({ name: "", country: "Germany", address: "", cardNumber: "", expiry: "", cvc: "", email: "", phone: "", linkName: "", linkEmail: "" })
 
   const filtered = BANKS.filter(b => b.name.toLowerCase().includes(bankSearch.toLowerCase()))
 
@@ -228,7 +224,7 @@ function PaymentModal({ onClose }: { onClose: () => void }) {
           <button onClick={onClose} className="text-slate-400 hover:text-slate-600"><X className="w-5 h-5" /></button>
         </div>
 
-        {/* Scrollable body — no scrollbar */}
+        {/* Scrollable body */}
         <div
           className="flex-1 min-h-0 overflow-y-auto px-8 pb-6 space-y-5"
           style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
@@ -253,23 +249,80 @@ function PaymentModal({ onClose }: { onClose: () => void }) {
             <input className="w-full border border-slate-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" value={form.address} onChange={e => setForm(p => ({ ...p, address: e.target.value }))} />
           </div>
 
+          {/* Card / Bank toggle */}
           <div className="grid grid-cols-2 gap-3">
-            <button onClick={() => setTab("card")} className={cn("flex items-center gap-2 border rounded-xl px-5 py-3.5 text-sm font-medium transition-colors", tab === "card" ? "border-slate-800 text-slate-800" : "border-slate-200 text-slate-500 hover:border-slate-300")}>
-              <CreditCard className="w-4 h-4" /> Card
+            {/* Card tab */}
+            <button
+              onClick={() => setTab("card")}
+              className={cn(
+                "flex items-center gap-2 border rounded-xl px-5 py-3.5 text-sm transition-colors",
+                tab === "card"
+                  ? "border-slate-800 text-slate-800 font-bold"
+                  : "border-slate-200 text-slate-400 font-normal hover:border-slate-300"
+              )}
+            >
+              <CreditCard className={cn("w-4 h-4", tab === "card" ? "text-slate-800" : "text-slate-400")} />
+              Card
             </button>
-            <button onClick={() => setTab("bank")} className={cn("flex items-center justify-between border rounded-xl px-5 py-3.5 text-sm font-medium transition-colors", tab === "bank" ? "border-slate-800 text-slate-800" : "border-slate-200 text-slate-500 hover:border-slate-300")}>
-              <span className="flex items-center gap-2"><Building2 className="w-4 h-4" /> Bank</span>
-              <span className="text-xs bg-green-500 text-white px-1.5 py-0.5 rounded font-bold">$5 back</span>
+
+            {/* Bank tab */}
+            <button
+              onClick={() => setTab("bank")}
+              className={cn(
+                "flex items-center justify-between border rounded-xl px-5 py-3.5 text-sm transition-colors",
+                tab === "bank"
+                  ? "border-slate-800 text-slate-800 font-bold"
+                  : "border-slate-200 text-slate-400 font-normal hover:border-slate-300"
+              )}
+            >
+              <span className="flex items-center gap-2">
+                <Building2 className={cn("w-4 h-4", tab === "bank" ? "text-slate-800" : "text-slate-400")} />
+                Bank
+              </span>
+              {tab !== "bank" && (
+                <span className="text-xs bg-green-500 text-white px-1.5 py-0.5 rounded font-bold">$5 back</span>
+              )}
             </button>
           </div>
 
           <AnimatePresence mode="wait">
             {tab === "card" && (
               <motion.div key="card" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-5">
-                <div className="flex items-center gap-2 text-sm text-slate-600">
-                  <Lock className="w-4 h-4 text-green-500" />
-                  <span className="font-medium">Secure, fast checkout with Link</span>
-                  <ChevronDown className="w-4 h-4 text-slate-400" />
+
+                {/* Link collapsible panel */}
+                <div className="border border-slate-200 rounded-xl overflow-hidden">
+                  <button
+                    onClick={() => setLinkOpen(p => !p)}
+                    className="w-full flex items-center justify-between px-4 py-3 text-sm hover:bg-slate-50 transition-colors"
+                  >
+                    <span className="flex items-center gap-2 font-medium text-slate-700">
+                      <Lock className="w-4 h-4 text-green-500" />
+                      Secure, fast checkout with Link
+                    </span>
+                    <X className={cn("w-4 h-4 text-slate-400 transition-transform", linkOpen ? "rotate-0" : "rotate-45")} />
+                  </button>
+
+                  <AnimatePresence>
+                    {linkOpen && (
+                      <motion.div
+                        initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: 0.2 }}
+                        className="overflow-hidden border-t border-slate-100"
+                      >
+                        <div className="px-4 py-4 space-y-4 bg-white">
+                          <p className="text-sm text-slate-500">Securely pay with your saved info, or create a Link account for faster checkout next time.</p>
+                          <div>
+                            <label className="block text-sm font-medium text-slate-600 mb-1.5">Email</label>
+                            <input placeholder="you@example.com" className="w-full border border-slate-300 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" value={form.linkEmail} onChange={e => setForm(p => ({ ...p, linkEmail: e.target.value }))} />
+                          </div>
+                          <div className="flex items-center gap-1.5 text-xs text-slate-400 border-t border-slate-100 pt-3">
+                            <span className="w-4 h-4 bg-green-500 rounded-full flex items-center justify-center text-white text-[9px]">▶</span>
+                            <span>link</span>
+                          </div>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
 
                 <div>
@@ -324,13 +377,16 @@ function PaymentModal({ onClose }: { onClose: () => void }) {
 
             {tab === "bank" && (
               <motion.div key="bank" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-5">
+                {/* Corrected banner text */}
                 <div className="bg-green-500 text-white text-sm rounded-xl px-5 py-3 flex items-center gap-2">
                   🏷️ <span>Get $5 when you pay for the first time with your bank. <button className="underline font-semibold">See terms</button></span>
                 </div>
+
                 <div className="relative">
                   <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                   <input placeholder="Search for your bank" className="w-full border border-slate-200 rounded-xl pl-10 pr-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" value={bankSearch} onChange={e => setBankSearch(e.target.value)} />
                 </div>
+
                 <div className="grid grid-cols-4 gap-3">
                   {filtered.map(bank => (
                     <button key={bank.name} onClick={() => setSelectedBank(bank)} className="flex flex-col items-center gap-2 p-3 rounded-xl border border-slate-100 hover:border-slate-300 hover:bg-slate-50 transition-all">
@@ -339,6 +395,7 @@ function PaymentModal({ onClose }: { onClose: () => void }) {
                     </button>
                   ))}
                 </div>
+
                 <div className="flex items-center gap-1 text-xs text-slate-400"><Lock className="w-3 h-3" /> Safe and secure.</div>
               </motion.div>
             )}
@@ -416,7 +473,6 @@ export function BillingInformation({ onNavigateToInvoices }: { onNavigateToInvoi
     <div className="space-y-10">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
 
-        {/* Left: Your plan + Referral */}
         <div className="space-y-8">
           <div>
             <h2 className="text-base font-bold text-slate-800 mb-3">Your plan</h2>
@@ -440,37 +496,27 @@ export function BillingInformation({ onNavigateToInvoices }: { onNavigateToInvoi
           </div>
         </div>
 
-        {/* Right: Payment method + Billing history */}
         <div className="space-y-8">
           <div>
             <h2 className="text-base font-bold text-slate-800 mb-2">Payment method</h2>
             <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Status</p>
             <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500 text-white mb-3">Active</span>
             <div className="flex items-center gap-2 flex-wrap">
-              <button onClick={() => setShowDetailsModal(true)} className="px-4 py-1.5 text-sm border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 transition-colors">
-                View payment details
-              </button>
-              <button onClick={() => setShowPaymentModal(true)} className="px-4 py-1.5 text-sm bg-blue-500 hover:bg-blue-600 text-white rounded-lg transition-colors">
-                Change payment method
-              </button>
-              <button className="px-4 py-1.5 text-sm bg-red-500 hover:bg-red-600 text-white rounded-lg transition-colors">
-                Remove payment method
-              </button>
+              <button onClick={() => setShowDetailsModal(true)} className="px-4 py-1.5 text-sm border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 transition-colors">View payment details</button>
+              <button onClick={() => setShowPaymentModal(true)} className="px-4 py-1.5 text-sm bg-blue-500 hover:bg-blue-600 text-white rounded-lg transition-colors">Change payment method</button>
+              <button className="px-4 py-1.5 text-sm bg-red-500 hover:bg-red-600 text-white rounded-lg transition-colors">Remove payment method</button>
             </div>
           </div>
           <div>
             <h2 className="text-base font-bold text-slate-800 mb-2">Billing history</h2>
             <div className="group relative inline-block">
-              <button onClick={onNavigateToInvoices} className="px-4 py-1.5 text-sm border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 transition-colors">
-                View billing history
-              </button>
+              <button onClick={onNavigateToInvoices} className="px-4 py-1.5 text-sm border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 transition-colors">View billing history</button>
               <div className="absolute top-full left-0 mt-1 bg-slate-700 text-white text-xs rounded-lg px-3 py-2 w-52 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-10">View past charges, proration history and print past invoices</div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Add-ons */}
       <div>
         <h2 className="text-base font-bold text-slate-800 mb-4">Compare plans</h2>
         <div className="grid grid-cols-1 gap-2 md:grid-cols-2 lg:grid-cols-8">
