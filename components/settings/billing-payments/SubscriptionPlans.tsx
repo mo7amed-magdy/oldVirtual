@@ -1,9 +1,13 @@
 "use client"
 
-import { useState, useRef, useEffect } from "react"
-import { motion, AnimatePresence } from "framer-motion"
-import { Check, Star, Zap, Shield, Building2, TrendingUp, Info } from "lucide-react"
+import { useState, useRef, useEffect, createContext, useContext } from "react"
+import { motion } from "framer-motion"
+import { Check, Star, Zap, Building2, TrendingUp, Info } from "lucide-react"
+import NumberFlow from "@number-flow/react"
+import confetti from "canvas-confetti"
 import { cn } from "@/lib/utils"
+
+// ─── Types ─────────────────────────────────────────────────────────────────────
 
 type Cycle = "monthly" | "quarterly" | "yearly"
 
@@ -14,15 +18,16 @@ interface Plan {
   monthlyPrice: number
   quarterlyPrice: number
   yearlyPrice: number
-  note?: string
+  note: string
   features: string[]
   addons?: string[]
   support: string[]
   inheritLabel?: string
   isPopular?: boolean
   cta: string
-  accentColor: string
+  borderColor: string
   badgeColor: string
+  checkColor: string
 }
 
 interface Addon {
@@ -33,6 +38,15 @@ interface Addon {
   features: string[]
 }
 
+// ─── Context ───────────────────────────────────────────────────────────────────
+
+const CycleContext = createContext<{ cycle: Cycle; setCycle: (c: Cycle) => void }>({
+  cycle: "monthly",
+  setCycle: () => {},
+})
+
+// ─── Data ──────────────────────────────────────────────────────────────────────
+
 const PLANS: Plan[] = [
   {
     name: "Starter",
@@ -42,8 +56,9 @@ const PLANS: Plan[] = [
     quarterlyPrice: 4.24,
     yearlyPrice: 3.49,
     note: "2 seat minimum",
-    accentColor: "border-slate-200",
-    badgeColor: "bg-slate-100 text-slate-600",
+    borderColor: "border-slate-200",
+    badgeColor: "bg-slate-100 text-slate-500",
+    checkColor: "text-emerald-500",
     cta: "Choose Starter plan",
     support: ["Two-day email support SLA"],
     features: [
@@ -65,8 +80,9 @@ const PLANS: Plan[] = [
     quarterlyPrice: 6.37,
     yearlyPrice: 5.25,
     note: "2 seat minimum",
-    accentColor: "border-slate-200",
-    badgeColor: "bg-slate-100 text-slate-600",
+    borderColor: "border-slate-200",
+    badgeColor: "bg-slate-100 text-slate-500",
+    checkColor: "text-emerald-500",
     cta: "Choose Grow plan",
     inheritLabel: "All Starter features, plus:",
     support: ["One-day email support SLA"],
@@ -85,13 +101,14 @@ const PLANS: Plan[] = [
   {
     name: "Team",
     description: "Advanced tracking features for productive, accountable teams.",
-    icon: <Star className="w-5 h-5 fill-current" />,
+    icon: <Star className="w-5 h-5 fill-white" />,
     monthlyPrice: 10,
     quarterlyPrice: 8.5,
     yearlyPrice: 7,
     note: "2 seat minimum",
-    accentColor: "border-blue-500",
+    borderColor: "border-blue-400",
     badgeColor: "bg-blue-500 text-white",
+    checkColor: "text-blue-500",
     isPopular: true,
     cta: "Choose Team plan",
     inheritLabel: "All Grow features, plus:",
@@ -106,10 +123,6 @@ const PLANS: Plan[] = [
       "Unlimited integrations",
       "Overtime",
       "Time off & holidays",
-      "Scheduling & attendance",
-      "Client budgets",
-      "Timesheet approvals",
-      "Daily & weekly limits",
     ],
   },
   {
@@ -120,8 +133,9 @@ const PLANS: Plan[] = [
     quarterlyPrice: 25,
     yearlyPrice: 25,
     note: "Billed annually",
-    accentColor: "border-slate-200",
+    borderColor: "border-slate-200",
     badgeColor: "bg-slate-800 text-white",
+    checkColor: "text-emerald-500",
     cta: "Let's talk",
     inheritLabel: "All Team features, plus:",
     support: ["Concierge setup", "Assigned account rep", "Two-hour email support SLA"],
@@ -131,10 +145,6 @@ const PLANS: Plan[] = [
       "Pay by bank debit (ACH)",
       "HIPAA compliance",
       "SOC-2 Type II compliance",
-      "Enterprise deployment",
-      "Account provisioning",
-      "Single sign-on",
-      "Silent app",
     ],
   },
 ]
@@ -185,8 +195,8 @@ const ADDONS: Addon[] = [
     ),
     pricePerSeat: 2.5,
     features: [
-      "Track time and activity in the background on company-owned devices.",
-      "Auto start/stop time tracking policies.",
+      "Track time and activity in the background on company-owned devices",
+      "Auto start/stop time tracking policies",
     ],
   },
   {
@@ -236,7 +246,7 @@ const ADDONS: Addon[] = [
     ),
     pricePerSeat: 1.67,
     features: [
-      "Data retention extended to 6 years for",
+      "Data retention extended to 6 years",
       "Time & activity data",
       "Calendar & limits",
       "Finances",
@@ -267,8 +277,12 @@ const CYCLE_OPTIONS: { k: Cycle; label: string; badge?: string }[] = [
   { k: "yearly",    label: "Yearly",    badge: "Save 30%" },
 ]
 
-function CycleToggle({ cycle, onChange }: { cycle: Cycle; onChange: (c: Cycle) => void }) {
+// ─── Cycle Toggle ──────────────────────────────────────────────────────────────
+
+function CycleToggle() {
+  const { cycle, setCycle } = useContext(CycleContext)
   const btnRefs = useRef<(HTMLButtonElement | null)[]>([])
+  const yearlyBtnRef = useRef<HTMLButtonElement | null>(null)
   const [pillStyle, setPillStyle] = useState<React.CSSProperties>({})
 
   useEffect(() => {
@@ -277,9 +291,30 @@ function CycleToggle({ cycle, onChange }: { cycle: Cycle; onChange: (c: Cycle) =
     if (btn) setPillStyle({ width: btn.offsetWidth, transform: `translateX(${btn.offsetLeft}px)` })
   }, [cycle])
 
+  const handleChange = (c: Cycle) => {
+    if (c === cycle) return
+    setCycle(c)
+    if (c === "yearly" && yearlyBtnRef.current) {
+      const rect = yearlyBtnRef.current.getBoundingClientRect()
+      confetti({
+        particleCount: 70,
+        spread: 70,
+        origin: {
+          x: (rect.left + rect.width / 2) / window.innerWidth,
+          y: (rect.top + rect.height / 2) / window.innerHeight,
+        },
+        colors: ["#3b82f6", "#10b981", "#f59e0b"],
+        ticks: 250,
+        gravity: 1.2,
+        decay: 0.94,
+        startVelocity: 28,
+      })
+    }
+  }
+
   return (
     <div className="flex justify-center mb-10">
-      <div className="relative flex w-fit items-center rounded-full bg-slate-100 p-1 gap-0">
+      <div className="relative flex w-fit items-center rounded-full bg-slate-100 p-1">
         <motion.div
           className="absolute left-0 top-0 h-full rounded-full bg-blue-500 p-1"
           style={pillStyle}
@@ -288,8 +323,11 @@ function CycleToggle({ cycle, onChange }: { cycle: Cycle; onChange: (c: Cycle) =
         {CYCLE_OPTIONS.map((opt, i) => (
           <button
             key={opt.k}
-            ref={el => { btnRefs.current[i] = el }}
-            onClick={() => onChange(opt.k)}
+            ref={el => {
+              btnRefs.current[i] = el
+              if (opt.k === "yearly") yearlyBtnRef.current = el
+            }}
+            onClick={() => handleChange(opt.k)}
             className={cn(
               "relative z-10 flex items-center gap-2 rounded-full px-5 py-2 text-sm font-medium transition-colors whitespace-nowrap",
               cycle === opt.k ? "text-white" : "text-slate-500 hover:text-slate-700"
@@ -311,6 +349,8 @@ function CycleToggle({ cycle, onChange }: { cycle: Cycle; onChange: (c: Cycle) =
   )
 }
 
+// ─── Addon Badge (inside plan card) ───────────────────────────────────────────
+
 function AddonBadge({ name }: { name: string }) {
   const addon = ADDONS.find(a => a.name === name)
   return (
@@ -324,7 +364,11 @@ function AddonBadge({ name }: { name: string }) {
   )
 }
 
-function PlanCard({ plan, cycle, index }: { plan: Plan; cycle: Cycle; index: number }) {
+// ─── Plan Card ────────────────────────────────────────────────────────────────
+
+function PlanCard({ plan, index }: { plan: Plan; index: number }) {
+  const { cycle } = useContext(CycleContext)
+
   const price =
     cycle === "monthly"   ? plan.monthlyPrice   :
     cycle === "quarterly" ? plan.quarterlyPrice :
@@ -342,48 +386,45 @@ function PlanCard({ plan, cycle, index }: { plan: Plan; cycle: Cycle; index: num
       transition={{ duration: 0.35, delay: index * 0.08, type: "spring", stiffness: 140, damping: 20 }}
       className={cn(
         "relative flex flex-col rounded-2xl border-2 bg-white p-7 transition-shadow hover:shadow-lg",
-        plan.accentColor,
+        plan.borderColor,
         plan.isPopular && "shadow-blue-100 shadow-xl"
       )}
     >
+      {/* Popular corner ribbon */}
       {plan.isPopular && (
-        <div className="absolute -top-3.5 right-0 overflow-hidden rounded-tr-2xl w-20 h-20 pointer-events-none">
-          <div className="absolute top-3 -right-6 w-24 bg-orange-400 text-white text-[10px] font-bold text-center py-1 rotate-45 shadow-sm">
+        <div className="absolute top-0 right-0 overflow-hidden rounded-tr-2xl w-24 h-24 pointer-events-none">
+          <div className="absolute top-5 -right-5 w-28 bg-orange-400 text-white text-[10px] font-bold tracking-widest text-center py-1 rotate-45 shadow-sm">
             POPULAR
           </div>
-          <Star className="absolute top-2 right-2 w-3 h-3 text-white fill-white" />
         </div>
       )}
 
+      {/* Header */}
       <div className="flex items-center gap-3 mb-3">
-        <span className={cn("w-9 h-9 rounded-xl flex items-center justify-center text-sm font-bold", plan.badgeColor)}>
+        <span className={cn("w-10 h-10 rounded-full flex items-center justify-center shrink-0", plan.badgeColor)}>
           {plan.icon}
         </span>
         <h3 className="text-base font-bold text-slate-800">{plan.name}</h3>
       </div>
 
-      <p className="text-xs text-slate-500 mb-4 leading-relaxed">{plan.description}</p>
+      <p className="text-sm text-slate-500 mb-4 leading-relaxed">{plan.description}</p>
 
+      {/* Price with NumberFlow animation */}
       <div className="mb-1">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={`${plan.name}-${cycle}`}
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 8 }}
-            transition={{ duration: 0.18 }}
-            className="flex items-end gap-1.5"
-          >
-            <span className="text-4xl font-black text-slate-900 tracking-tight">${price}</span>
-          </motion.div>
-        </AnimatePresence>
+        <span className="text-4xl font-black text-slate-900 tracking-tight">
+          <NumberFlow
+            value={price}
+            format={{ style: "currency", currency: "USD", minimumFractionDigits: 2 }}
+          />
+        </span>
         <p className="text-[11px] text-slate-400 mt-0.5">{perLabel}</p>
-        {plan.note && <p className="text-[11px] text-slate-400">{plan.note}</p>}
+        <p className="text-[11px] text-slate-400">{plan.note}</p>
       </div>
 
+      {/* CTA */}
       <button
         className={cn(
-          "w-full py-2.5 rounded-xl text-sm font-bold transition-all mt-5 mb-6",
+          "w-full py-2.5 rounded-xl text-sm font-bold transition-all mt-5 mb-5",
           plan.isPopular
             ? "bg-blue-500 hover:bg-blue-600 text-white shadow-sm shadow-blue-200"
             : "border border-slate-200 text-slate-700 hover:bg-slate-50"
@@ -403,17 +444,18 @@ function PlanCard({ plan, cycle, index }: { plan: Plan; cycle: Cycle; index: num
         </div>
       )}
 
+      {/* flex-1 so support always pins to bottom */}
       <ul className="space-y-2.5 flex-1">
         {plan.features.map(f => (
           <li key={f} className="flex items-start gap-2.5 text-sm text-slate-600">
-            <Check className={cn("w-4 h-4 shrink-0 mt-0.5", plan.isPopular ? "text-blue-500" : "text-emerald-500")} />
+            <Check className={cn("w-4 h-4 shrink-0 mt-0.5", plan.checkColor)} />
             {f}
           </li>
         ))}
       </ul>
 
       <div className="border-t border-slate-100 mt-5 pt-4">
-        <p className="text-xs font-semibold text-slate-700 mb-2">Support</p>
+        <p className="text-xs font-semibold text-slate-700 mb-1.5">Support</p>
         {plan.support.map(s => (
           <p key={s} className="text-sm text-slate-600">{s}</p>
         ))}
@@ -421,6 +463,8 @@ function PlanCard({ plan, cycle, index }: { plan: Plan; cycle: Cycle; index: num
     </motion.div>
   )
 }
+
+// ─── Free Plan ────────────────────────────────────────────────────────────────
 
 function FreePlan() {
   return (
@@ -433,9 +477,7 @@ function FreePlan() {
       <div className="flex flex-col md:flex-row md:items-center gap-6">
         <div className="md:w-44 shrink-0">
           <h3 className="text-xl font-bold text-slate-800 mb-1">Free</h3>
-          <div className="flex items-end gap-1">
-            <span className="text-3xl font-black text-slate-900">$0</span>
-          </div>
+          <span className="text-3xl font-black text-slate-900">$0</span>
           <p className="text-xs text-slate-400 mt-0.5">For one seat only</p>
         </div>
 
@@ -446,7 +488,7 @@ function FreePlan() {
         </div>
 
         <div className="shrink-0">
-          <button className="w-full md:w-auto px-8 py-2.5 rounded-xl text-sm font-bold bg-blue-200 text-blue-300 cursor-not-allowed">
+          <button disabled className="px-8 py-2.5 rounded-xl text-sm font-bold bg-blue-200 text-blue-300 cursor-not-allowed">
             Unavailable
           </button>
         </div>
@@ -454,6 +496,8 @@ function FreePlan() {
     </motion.div>
   )
 }
+
+// ─── Addon Card ───────────────────────────────────────────────────────────────
 
 function AddonCard({ addon }: { addon: Addon }) {
   return (
@@ -483,6 +527,8 @@ function AddonCard({ addon }: { addon: Addon }) {
   )
 }
 
+// ─── Addons Section ───────────────────────────────────────────────────────────
+
 function AddonsSection() {
   return (
     <div className="mt-14">
@@ -501,41 +547,45 @@ function AddonsSection() {
   )
 }
 
+// ─── Main Export ──────────────────────────────────────────────────────────────
+
 export function SubscriptionPlans({ onNavigate }: { onNavigate?: (id: string) => void }) {
   const [cycle, setCycle] = useState<Cycle>("monthly")
 
   return (
-    <div className="space-y-2">
-      <div className="mb-8">
-        <h2 className="text-xl font-bold text-slate-800 mb-1">Subscription Plans</h2>
-        <p className="text-sm text-slate-500">Choose the right plan for your team. Switch or cancel anytime.</p>
+    <CycleContext.Provider value={{ cycle, setCycle }}>
+      <div className="space-y-2">
+        <div className="mb-8">
+          <h2 className="text-xl font-bold text-slate-800 mb-1">Subscription Plans</h2>
+          <p className="text-sm text-slate-500">Choose the right plan for your team. Switch or cancel anytime.</p>
+        </div>
+
+        <CycleToggle />
+
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 items-stretch">
+          {PLANS.map((plan, i) => (
+            <PlanCard key={plan.name} plan={plan} index={i} />
+          ))}
+        </div>
+
+        <FreePlan />
+
+        <div className="flex justify-center pt-4">
+          <button className="px-8 py-2.5 rounded-full border border-blue-400 text-blue-500 text-sm font-medium hover:bg-blue-50 transition-colors flex items-center gap-2">
+            Show full plan comparison
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+          </button>
+        </div>
+
+        <AddonsSection />
+
+        <p className="text-center text-xs text-slate-400 pt-4">
+          All plans include a 14-day free trial. No credit card required to start.
+        </p>
       </div>
-
-      <CycleToggle cycle={cycle} onChange={setCycle} />
-
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 items-start">
-        {PLANS.map((plan, i) => (
-          <PlanCard key={plan.name} plan={plan} cycle={cycle} index={i} />
-        ))}
-      </div>
-
-      <FreePlan />
-
-      <div className="flex justify-center pt-4">
-        <button className="px-8 py-2.5 rounded-full border border-blue-400 text-blue-500 text-sm font-medium hover:bg-blue-50 transition-colors flex items-center gap-2">
-          Show full plan comparison
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-          </svg>
-        </button>
-      </div>
-
-      <AddonsSection />
-
-      <p className="text-center text-xs text-slate-400 pt-4">
-        All plans include a 14-day free trial. No credit card required to start.
-      </p>
-    </div>
+    </CycleContext.Provider>
   )
 }
 
