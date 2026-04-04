@@ -14,8 +14,6 @@ import OrganizationSettingsPage from "@/components/settings/org/organization-set
 import MembersSettings from "@/components/settings/members/Members-Settings"
 import SchedulesSettings from "@/components/settings/schedule/schedulessettings"
 import { BillingPage } from "@/components/settings/billing-payments/billing"
-// SubscriptionPlans has both a named export and a default export — either works.
-// Using the named export here to be explicit:
 import { SubscriptionPlans } from "@/components/settings/billing-payments/SubscriptionPlans"
 import { TimesheetsViewEdit } from "@/components/timesheets/view-edit"
 import { TimesheetsApprovals } from "@/components/timesheets/approvals"
