@@ -1,4 +1,3 @@
-//components/settings/billing-payments/BillingInformation.tsx
 "use client"
 
 import { useState } from "react"
@@ -219,13 +218,11 @@ function PaymentModal({ onClose }: { onClose: () => void }) {
         initial={{ scale: 0.96, opacity: 0, y: 8 }} animate={{ scale: 1, opacity: 1, y: 0 }} exit={{ scale: 0.96, opacity: 0 }}
         transition={{ duration: 0.18 }}
       >
-        {/* Header */}
         <div className="flex items-center justify-between px-8 pt-7 pb-5 shrink-0">
           <h2 className="text-xl font-bold text-slate-800">New payment method</h2>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-600"><X className="w-5 h-5" /></button>
         </div>
 
-        {/* Scrollable body */}
         <div
           className="flex-1 min-h-0 overflow-y-auto px-8 pb-6 space-y-5"
           style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
@@ -250,9 +247,7 @@ function PaymentModal({ onClose }: { onClose: () => void }) {
             <input className="w-full border border-slate-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" value={form.address} onChange={e => setForm(p => ({ ...p, address: e.target.value }))} />
           </div>
 
-          {/* Card / Bank toggle */}
           <div className="grid grid-cols-2 gap-3">
-            {/* Card tab */}
             <button
               onClick={() => setTab("card")}
               className={cn(
@@ -266,7 +261,6 @@ function PaymentModal({ onClose }: { onClose: () => void }) {
               Card
             </button>
 
-            {/* Bank tab */}
             <button
               onClick={() => setTab("bank")}
               className={cn(
@@ -289,8 +283,6 @@ function PaymentModal({ onClose }: { onClose: () => void }) {
           <AnimatePresence mode="wait">
             {tab === "card" && (
               <motion.div key="card" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-5">
-
-                {/* Link collapsible panel */}
                 <div className="border border-slate-200 rounded-xl overflow-hidden">
                   <button
                     onClick={() => setLinkOpen(p => !p)}
@@ -378,7 +370,6 @@ function PaymentModal({ onClose }: { onClose: () => void }) {
 
             {tab === "bank" && (
               <motion.div key="bank" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-5">
-                {/* Corrected banner text */}
                 <div className="bg-green-500 text-white text-sm rounded-xl px-5 py-3 flex items-center gap-2">
                   🏷️ <span>Get $5 when you pay for the first time with your bank. <button className="underline font-semibold">See terms</button></span>
                 </div>
@@ -403,7 +394,6 @@ function PaymentModal({ onClose }: { onClose: () => void }) {
           </AnimatePresence>
         </div>
 
-        {/* Footer */}
         <div className="flex justify-end gap-3 px-8 py-5 border-t border-slate-100 shrink-0">
           <button onClick={onClose} className="px-6 py-2.5 text-sm border border-slate-200 rounded-xl text-slate-700 hover:bg-slate-50 transition-colors">Cancel</button>
           <button className="px-6 py-2.5 text-sm bg-blue-500 hover:bg-blue-600 text-white rounded-xl font-semibold transition-colors">Save</button>
@@ -461,7 +451,13 @@ function AddonCard({ addon, onToggle }: { addon: typeof ADD_ONS[number]; onToggl
 
 // ─── Main Export ──────────────────────────────────────────────────────────────
 
-export function BillingInformation({ onNavigateToInvoices }: { onNavigateToInvoices: () => void }) {
+export function BillingInformation({
+  onNavigateToInvoices,
+  onChangePlan,
+}: {
+  onNavigateToInvoices: () => void
+  onChangePlan: () => void
+}) {
   const [showReferral, setShowReferral] = useState(false)
   const [showPaymentModal, setShowPaymentModal] = useState(false)
   const [showDetailsModal, setShowDetailsModal] = useState(false)
@@ -481,7 +477,13 @@ export function BillingInformation({ onNavigateToInvoices }: { onNavigateToInvoi
             <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500 text-white mb-3">Active</span>
             <div className="flex items-center gap-2 mb-2">
               <button className="px-4 py-1.5 text-sm border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 transition-colors">Team — Monthly</button>
-              <button className="px-4 py-1.5 text-sm border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 transition-colors">Change plan</button>
+              {/* ← wired to onChangePlan */}
+              <button
+                onClick={onChangePlan}
+                className="px-4 py-1.5 text-sm border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 transition-colors"
+              >
+                Change plan
+              </button>
             </div>
             <p className="text-sm text-slate-500 flex items-center gap-1.5">
               <Tip text="Number of paid, occupied, and open seats in your plan" />
