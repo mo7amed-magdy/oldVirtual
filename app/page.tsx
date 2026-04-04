@@ -14,6 +14,7 @@ import OrganizationSettingsPage from "@/components/settings/org/organization-set
 import MembersSettings from "@/components/settings/members/Members-Settings"
 import SchedulesSettings from "@/components/settings/schedule/schedulessettings"
 import { BillingPage } from "@/components/settings/billing-payments/billing"
+import SubscriptionPlans from "@/components/settings/billing-payments/SubscriptionPlans"
 import { TimesheetsViewEdit } from "@/components/timesheets/view-edit"
 import { TimesheetsApprovals } from "@/components/timesheets/approvals"
 import { ActivityScreenshots } from "@/components/activity/screenshots"
@@ -85,13 +86,14 @@ function renderContent(activeItem: string, setActiveItem: (id: string) => void) 
     case "financials-invoices": return <InvoicesPage />
     case "financials-expenses": return <ExpensesPage />
 
-    case "settings-all":          return <SettingsAllPage onNavigate={setActiveItem} />
-    case "settings-organization": return <OrganizationSettingsPage onNavigate={setActiveItem} />
-    case "settings-members":      return <MembersSettings onNavigate={setActiveItem} />
-    case "settings-schedules":    return <SchedulesSettings onNavigate={setActiveItem} />
-    case "settings-activity":     return <Placeholder title="Activity & Tracking" />
-    case "settings-integrations": return <Placeholder title="Integrations" />
-    case "settings-billing":      return <BillingPage onNavigate={setActiveItem} />
+    case "settings-all":            return <SettingsAllPage onNavigate={setActiveItem} />
+    case "settings-organization":   return <OrganizationSettingsPage onNavigate={setActiveItem} />
+    case "settings-members":        return <MembersSettings onNavigate={setActiveItem} />
+    case "settings-schedules":      return <SchedulesSettings onNavigate={setActiveItem} />
+    case "settings-activity":       return <Placeholder title="Activity & Tracking" />
+    case "settings-integrations":   return <Placeholder title="Integrations" />
+    case "settings-billing":        return <BillingPage onNavigate={setActiveItem} />
+    case "settings-billing-plans":  return <SubscriptionPlans onNavigate={setActiveItem}/>
 
     default: return <DashboardContainer />
   }
