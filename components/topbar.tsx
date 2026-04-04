@@ -8,7 +8,7 @@ import {
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/theme-context"
-import { NAV_SECTIONS, getSectionForPage, getPageLabel } from "./nav-sections"
+import { NAV_SECTIONS, getSectionForPage, getPageLabel, PAGE_PARENTS } from "./nav-sections"
 
 interface TopbarProps {
   activeItem: string
@@ -163,7 +163,12 @@ export function Topbar({ activeItem, onNavigate, isCollapsed = false, searchPlac
 
   const currentSection = getSectionForPage(activeItem)
   const currentPage    = getPageLabel(activeItem)
-  const placeholder    = searchPlaceholder ?? (currentSection ? `Search ${currentSection.label.toLowerCase()}...` : "Search...")
+
+  // Detect if this page has a parent page (e.g. settings-billing-plans → settings-billing)
+  const parentPageId    = PAGE_PARENTS[activeItem] ?? null
+  const parentPageLabel = parentPageId ? getPageLabel(parentPageId) : null
+
+  const placeholder = searchPlaceholder ?? (currentSection ? `Search ${currentSection.label.toLowerCase()}...` : "Search...")
 
   useEffect(() => {
     if (!isTimerRunning) return
@@ -199,68 +204,107 @@ export function Topbar({ activeItem, onNavigate, isCollapsed = false, searchPlac
         t.header
       )}>
 
+        {/* ── Left: Breadcrumb ── */}
         <div className="flex items-center">
           <div ref={sectionRef} className="relative flex items-center gap-1.5">
+
+            {/* Segment 1: Section label (e.g. "Settings") */}
             <button
               onClick={() => { const p = currentSection?.pages[0]?.id ?? currentSection?.id; if (p) onNavigate(p) }}
               className={cn("text-sm font-medium transition-colors whitespace-nowrap rounded-lg px-2 py-1", t.breadcrumbBtn)}
             >
               {currentSection?.label ?? "Home"}
             </button>
-            <ChevronRight className={cn("w-3.5 h-3.5 shrink-0", t.breadcrumbSep)} />
-            <button
-              onClick={() => setSectionOpen(v => !v)}
-              className={cn("flex items-center gap-1 text-sm font-bold transition-all rounded-lg px-2 py-1",
-                sectionOpen ? t.pageBtnOpen : t.pageBtn)}
-            >
-              <span>{currentPage}</span>
-              <motion.div animate={{ rotate: sectionOpen ? 180 : 0 }} transition={{ duration: 0.18 }}>
-                <ChevronDown className={cn("w-3.5 h-3.5", t.chevron)} />
-              </motion.div>
-            </button>
 
-            <AnimatePresence>
-              {sectionOpen && currentSection && (
-                <motion.div
-                  initial={{ opacity: 0, y: -8, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -8, scale: 0.96 }} transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
-                  className={cn("absolute left-0 top-full mt-2 w-56 rounded-xl py-1.5 z-50 overflow-hidden", t.dropdown)}
+            <ChevronRight className={cn("w-3.5 h-3.5 shrink-0", t.breadcrumbSep)} />
+
+            {/* Segment 2: either the parent page (clickable, dim) or the current page (bold + dropdown) */}
+            {parentPageId && parentPageLabel ? (
+              <>
+                {/* Parent page button — e.g. "Billing" — navigates back */}
+                <button
+                  onClick={() => onNavigate(parentPageId)}
+                  className={cn("text-sm font-medium transition-colors whitespace-nowrap rounded-lg px-2 py-1", t.breadcrumbBtn)}
                 >
-                  <div className={cn("px-3 py-2 mb-1", t.dropHead)}>
-                    <p className={cn("text-[10px] font-bold uppercase tracking-widest", t.dropHeadLabel)}>{currentSection.label}</p>
-                  </div>
-                  {currentSection.pages.map(page => {
-                    const isCur = activeItem === page.id
-                    return (
-                      <button key={page.id} onClick={() => navigateTo(page.id)}
-                        className={cn("w-full flex items-center justify-between px-3 py-2.5 text-sm transition-colors text-left",
-                          isCur ? t.dropItemActive : t.dropItem)}>
-                        {page.label}
-                        {isCur && <Check className="w-3.5 h-3.5 text-green-500 shrink-0" />}
-                      </button>
-                    )
-                  })}
-                  {NAV_SECTIONS.filter(s => s.id !== currentSection.id && s.pages.length > 1).length > 0 && (
-                    <>
-                      <div className={cn("h-px mx-3 my-1.5", t.dropSep)} />
-                      <div className="px-3 pb-1">
-                        <p className={cn("text-[10px] font-bold uppercase tracking-widest mb-1.5", t.dropOtherLabel)}>Other sections</p>
-                        {NAV_SECTIONS.filter(s => s.id !== currentSection.id && s.pages.length > 1).map(s => (
-                          <button key={s.id} onClick={() => navigateTo(s.pages[0].id)}
-                            className={cn("w-full flex items-center gap-2 px-1 py-1.5 text-xs transition-colors text-left rounded-lg", t.dropOtherBtn)}>
-                            <ChevronRight className="w-3 h-3 shrink-0" />
-                            {s.label}
-                          </button>
-                        ))}
+                  {parentPageLabel}
+                </button>
+
+                <ChevronRight className={cn("w-3.5 h-3.5 shrink-0", t.breadcrumbSep)} />
+
+                {/* Segment 3: current sub-page (bold, no dropdown needed) */}
+                <AnimatePresence mode="wait">
+                  <motion.span
+                    key={activeItem}
+                    initial={{ opacity: 0, x: -6 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: 6 }}
+                    transition={{ duration: 0.18 }}
+                    className={cn("text-sm font-bold whitespace-nowrap rounded-lg px-2 py-1", t.pageBtn)}
+                  >
+                    {currentPage}
+                  </motion.span>
+                </AnimatePresence>
+              </>
+            ) : (
+              /* Normal 2-segment breadcrumb with dropdown on current page */
+              <>
+                <button
+                  onClick={() => setSectionOpen(v => !v)}
+                  className={cn("flex items-center gap-1 text-sm font-bold transition-all rounded-lg px-2 py-1",
+                    sectionOpen ? t.pageBtnOpen : t.pageBtn)}
+                >
+                  <span>{currentPage}</span>
+                  <motion.div animate={{ rotate: sectionOpen ? 180 : 0 }} transition={{ duration: 0.18 }}>
+                    <ChevronDown className={cn("w-3.5 h-3.5", t.chevron)} />
+                  </motion.div>
+                </button>
+
+                <AnimatePresence>
+                  {sectionOpen && currentSection && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -8, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -8, scale: 0.96 }} transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
+                      className={cn("absolute left-0 top-full mt-2 w-56 rounded-xl py-1.5 z-50 overflow-hidden", t.dropdown)}
+                    >
+                      <div className={cn("px-3 py-2 mb-1", t.dropHead)}>
+                        <p className={cn("text-[10px] font-bold uppercase tracking-widest", t.dropHeadLabel)}>{currentSection.label}</p>
                       </div>
-                    </>
+                      {/* Filter out sub-pages (those with a parent) from the dropdown */}
+                      {currentSection.pages.filter(p => !PAGE_PARENTS[p.id]).map(page => {
+                        const isCur = activeItem === page.id
+                        return (
+                          <button key={page.id} onClick={() => navigateTo(page.id)}
+                            className={cn("w-full flex items-center justify-between px-3 py-2.5 text-sm transition-colors text-left",
+                              isCur ? t.dropItemActive : t.dropItem)}>
+                            {page.label}
+                            {isCur && <Check className="w-3.5 h-3.5 text-green-500 shrink-0" />}
+                          </button>
+                        )
+                      })}
+                      {NAV_SECTIONS.filter(s => s.id !== currentSection.id && s.pages.length > 1).length > 0 && (
+                        <>
+                          <div className={cn("h-px mx-3 my-1.5", t.dropSep)} />
+                          <div className="px-3 pb-1">
+                            <p className={cn("text-[10px] font-bold uppercase tracking-widest mb-1.5", t.dropOtherLabel)}>Other sections</p>
+                            {NAV_SECTIONS.filter(s => s.id !== currentSection.id && s.pages.length > 1).map(s => (
+                              <button key={s.id} onClick={() => navigateTo(s.pages[0].id)}
+                                className={cn("w-full flex items-center gap-2 px-1 py-1.5 text-xs transition-colors text-left rounded-lg", t.dropOtherBtn)}>
+                                <ChevronRight className="w-3 h-3 shrink-0" />
+                                {s.label}
+                              </button>
+                            ))}
+                          </div>
+                        </>
+                      )}
+                    </motion.div>
                   )}
-                </motion.div>
-              )}
-            </AnimatePresence>
+                </AnimatePresence>
+              </>
+            )}
           </div>
         </div>
 
+        {/* ── Center: Search ── */}
         <div className="flex items-center justify-center">
           <div className={cn("flex items-center gap-2 px-3 py-1.5 rounded-xl w-72 transition-all", t.searchWrap)}>
             <Search className={cn("w-4 h-4 shrink-0", t.searchIcon)} />
@@ -269,6 +313,7 @@ export function Topbar({ activeItem, onNavigate, isCollapsed = false, searchPlac
           </div>
         </div>
 
+        {/* ── Right: Actions ── */}
         <div className="flex items-center gap-1 justify-end">
           <div ref={notifRef} className="relative">
             <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
