@@ -11,78 +11,13 @@ import {
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/theme-context"
 import { NAV_SECTIONS, type NavSection } from "./nav-sections"
+import { THEME_OPTIONS, USER_MENU, dark, light, type ThemeColors, type UserMenuAction } from "@/constants/ui/sidebar"
 
 interface SidebarProps {
   isCollapsed: boolean
   onToggleCollapse: () => void
   activeItem: string
   onNavigate: (id: string) => void
-}
-
-type Theme = "light" | "dark" | "system"
-
-const THEME_OPTIONS: { label: string; value: Theme; icon: LucideIcon }[] = [
-  { label: "Light",  value: "light",  icon: Sun     },
-  { label: "Dark",   value: "dark",   icon: Moon    },
-  { label: "System", value: "system", icon: Monitor },
-]
-
-const dark = {
-  aside:        "bg-[#151b2d]",
-  text:         "text-[#dce1fb]",
-  textMuted:    "text-[#bccbb9]",
-  iconActive:   "text-[#4be277]",
-  iconDefault:  "text-[#bccbb9]",
-  itemActive:   "bg-[#191f31] text-[#4be277] font-semibold",
-  itemHover:    "hover:bg-[#191f31]/60 hover:text-[#dce1fb]",
-  itemInactive: "text-[#bccbb9]",
-  bar:          "bg-[#4be277]",
-  userCard:     "bg-[#191f31]/60",
-  userMenu:     "bg-[#191f31] border border-[#3d4a3d]/40 shadow-[0_8px_40px_0_rgba(75,226,119,0.06)]",
-  userMenuHead: "border-b border-[#3d4a3d]/40 bg-[#151b2d]/60",
-  userMenuFoot: "border-t border-[#3d4a3d]/40 bg-[#151b2d]/40",
-  sep:          "bg-[#3d4a3d]/70",
-  contextMenu:  "bg-[#191f31] border-[#3d4a3d]/40",
-  contextItem:  "text-[#dce1fb] hover:bg-[#2e3447]",
-  addTaskFrom:  "#4be277",
-  addTaskTo:    "#22c55e",
-  addTaskText:  "text-[#0c1324]",
-  themeActive:  "bg-[#4be277] text-[#0c1324]",
-  themeInactive:"bg-[#2e3447] text-[#bccbb9] hover:bg-[#3d4a3d]/60",
-  logoTitle:    "text-[#dce1fb]",
-  logoSub:      "text-[#bccbb9]",
-  collapseBtn:  "hover:bg-[#191f31]/80",
-  hiddenBorder: "border-[#3d4a3d]/50",
-  scrollThumb:  "#3d4a3d",
-}
-
-const light = {
-  aside:        "bg-[#f0f4f8]",
-  text:         "text-[#171c1f]",
-  textMuted:    "text-[#171c1f]/60",
-  iconActive:   "text-[#6b38d4]",
-  iconDefault:  "text-[#171c1f]/60",
-  itemActive:   "bg-[#e4e9ed] text-[#6b38d4] font-semibold",
-  itemHover:    "hover:bg-[#e4e9ed] hover:text-[#171c1f]",
-  itemInactive: "text-[#171c1f]/60",
-  bar:          "bg-[#6b38d4]",
-  userCard:     "bg-[#f6fafe]",
-  userMenu:     "bg-[#f6fafe] shadow-xl",
-  userMenuHead: "border-b border-[#e4e9ed] bg-[#f6fafe]",
-  userMenuFoot: "border-t border-[#e4e9ed] bg-[#f6fafe]",
-  sep:          "bg-[#e4e9ed]",
-  contextMenu:  "bg-[#f6fafe] shadow-xl",
-  contextItem:  "text-[#171c1f] hover:bg-[#e4e9ed]",
-  addTaskFrom:  "#6b38d4",
-  addTaskTo:    "#8b5cf6",
-  addTaskText:  "text-white",
-  themeActive:  "bg-[#6b38d4] text-white",
-  themeInactive:"bg-[#f6fafe] text-[#171c1f] hover:bg-[#e4e9ed]",
-  logoTitle:    "text-[#171c1f]",
-  logoSub:      "text-[#171c1f]/60",
-  collapseBtn:  "hover:bg-[#e4e9ed]",
-  hiddenBorder: "border-[#e4e9ed]",
-  scrollThumb:  "#cbc3d7",
 }
 
 function Divider({ sep }: { sep: string }) {
@@ -119,12 +54,21 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
 
   const visibleSections = NAV_SECTIONS.filter(s => s.id !== "favorites" && !hiddenSections.has(s.id))
 
-  const USER_MENU = [
-    { label: "Profile",     icon: User,      action: () => { onNavigate("profile");  setUserMenuOpen(false) }, danger: false },
-    { label: "Settings",    icon: User,      action: () => { onNavigate("settings"); setUserMenuOpen(false) }, danger: false },
-    { label: "Switch user", icon: RefreshCw, action: () => setUserMenuOpen(false),                            danger: false },
-    { label: "Log out",     icon: LogOut,    action: () => setUserMenuOpen(false),                            danger: true  },
-  ]
+  const handleUserMenuAction = (action: UserMenuAction) => {
+    switch (action) {
+      case "profile":
+        onNavigate("profile")
+        break
+      case "settings":
+        onNavigate("settings")
+        break
+      case "switch":
+        break
+      case "logout":
+        break
+    }
+    setUserMenuOpen(false)
+  }
 
   return (
     <motion.aside
@@ -296,7 +240,7 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
                     {USER_MENU.map(m => {
                       const MIcon = m.icon
                       return (
-                        <button key={m.label} onClick={m.action}
+                        <button key={m.label} onClick={() => handleUserMenuAction(m.action)}
                           className={cn("w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors text-left",
                             m.danger ? "text-red-400 hover:bg-red-500/10" : t.contextItem)}>
                           <MIcon className={cn("w-4 h-4 shrink-0", m.danger ? "text-red-400" : t.iconDefault)} />

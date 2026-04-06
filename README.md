@@ -175,14 +175,37 @@ npm run build
 npm start
 ```
 
-### Deploy to Vercel
-```bash
-npm install -g vercel
-vercel
-```
-
 ### Deploy to Other Platforms
 The application can be deployed to any platform that supports Next.js applications.
+
+### Popular Deployment Options
+
+#### Netlify
+```bash
+npm install -g netlify-cli
+netlify deploy --prod
+```
+
+#### Railway
+```bash
+# Install Railway CLI
+npm install -g @railway/cli
+railway login
+railway up
+```
+
+#### DigitalOcean App Platform
+```bash
+# Install doctl
+npm install -g doctl
+doctl apps create --spec .do/app.yaml
+```
+
+#### Traditional VPS/Server
+```bash
+npm run build
+npm start
+```
 
 ## 🤝 Contributing
 

@@ -1,0 +1,2 @@
+export const HIGH_ACTIVITY_THRESHOLD = 90
+export const LOW_ACTIVITY_THRESHOLD = 50

@@ -9,88 +9,13 @@ import {
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/theme-context"
 import { NAV_SECTIONS, getSectionForPage, getPageLabel, PAGE_PARENTS } from "./nav-sections"
+import { dark, light, type TopbarThemeColors } from "@/constants/ui/topbar"
 
 interface TopbarProps {
   activeItem: string
   onNavigate: (id: string) => void
   isCollapsed?: boolean
   searchPlaceholder?: string
-}
-
-const dark = {
-  header:        "bg-[#151b2d]",
-  breadcrumbBtn: "text-[#bccbb9] hover:bg-[#191f31]/60 hover:text-[#dce1fb]",
-  breadcrumbSep: "text-[#3d4a3d]",
-  pageBtn:       "text-[#dce1fb] hover:bg-[#191f31]/60",
-  pageBtnOpen:   "text-[#dce1fb] bg-[#191f31]/60",
-  chevron:       "text-[#bccbb9]",
-  searchWrap:    "bg-[#191f31] shadow-none focus-within:ring-2 focus-within:ring-[#4be277]/20",
-  searchIcon:    "text-[#bccbb9]",
-  searchInput:   "text-[#dce1fb] placeholder:text-[#bccbb9]",
-  iconBtn:       "text-[#bccbb9] hover:text-[#4be277] hover:bg-[#191f31]/60",
-  divider:       "bg-[#3d4a3d]/70",
-  dropdown:      "bg-[#191f31] border border-[#3d4a3d]/40 shadow-[0_8px_40px_0_rgba(75,226,119,0.06)]",
-  dropHead:      "border-b border-[#3d4a3d]/40",
-  dropHeadLabel: "text-[#bccbb9]",
-  dropItem:      "text-[#bccbb9] hover:bg-[#2e3447] font-medium",
-  dropItemActive:"text-[#4be277] font-semibold bg-[#2e3447]",
-  dropSep:       "bg-[#3d4a3d]/60",
-  dropOtherLabel:"text-[#bccbb9]",
-  dropOtherBtn:  "text-[#bccbb9]/60 hover:text-[#dce1fb] hover:bg-[#2e3447]",
-  notifHead:     "border-b border-[#3d4a3d]/40",
-  notifTitle:    "text-[#dce1fb]",
-  notifDivide:   "divide-[#3d4a3d]/30",
-  notifItemHover:"hover:bg-[#2e3447]",
-  notifItemTitle:"text-[#dce1fb]",
-  notifItemBody: "text-[#bccbb9]",
-  notifItemTime: "text-[#bccbb9]/60",
-  notifFoot:     "bg-[#151b2d]/60 border-t border-[#3d4a3d]/40",
-  timerTooltip:  "bg-[#2e3447] text-[#dce1fb]",
-  timerArrow:    "border-t-[#2e3447]",
-  popupWrap:     "bg-[#191f31] border border-[#3d4a3d]/40",
-  popupSep:      "border-r border-[#3d4a3d]/40",
-  popupTaskLabel:"text-[#bccbb9]/60",
-  popupTaskName: "text-[#dce1fb]",
-  popupTime:     "text-[#dce1fb]",
-  popupClose:    "bg-[#2e3447] hover:bg-[#3d4a3d]",
-}
-
-const light = {
-  header:        "bg-[#f0f4f8]",
-  breadcrumbBtn: "text-[#171c1f]/60 hover:bg-[#e4e9ed] hover:text-[#171c1f]",
-  breadcrumbSep: "text-[#171c1f]/40",
-  pageBtn:       "text-[#171c1f] hover:bg-[#e4e9ed]",
-  pageBtnOpen:   "text-[#171c1f] bg-[#e4e9ed]",
-  chevron:       "text-[#171c1f]/60",
-  searchWrap:    "bg-[#f6fafe] focus-within:ring-2 focus-within:ring-[#6b38d4]/20",
-  searchIcon:    "text-[#171c1f]/40",
-  searchInput:   "text-[#171c1f] placeholder:text-[#171c1f]/40",
-  iconBtn:       "text-[#171c1f]/60 hover:text-[#6b38d4] hover:bg-[#e4e9ed]",
-  divider:       "bg-[#e4e9ed]",
-  dropdown:      "bg-[#f6fafe] shadow-xl",
-  dropHead:      "border-b border-[#e4e9ed] bg-[#f6fafe]",
-  dropHeadLabel: "text-[#171c1f]/60",
-  dropItem:      "text-[#171c1f]/80 hover:bg-[#e4e9ed] font-medium",
-  dropItemActive:"text-[#6b38d4] font-semibold bg-[#e4e9ed]",
-  dropSep:       "bg-[#e4e9ed]",
-  dropOtherLabel:"text-[#171c1f]/60",
-  dropOtherBtn:  "text-[#171c1f]/60 hover:text-[#171c1f] hover:bg-[#e4e9ed]",
-  notifHead:     "border-b border-[#e4e9ed] bg-[#f6fafe]",
-  notifTitle:    "text-[#171c1f]",
-  notifDivide:   "divide-[#e4e9ed]",
-  notifItemHover:"hover:bg-[#e4e9ed]",
-  notifItemTitle:"text-[#171c1f]",
-  notifItemBody: "text-[#171c1f]/60",
-  notifItemTime: "text-[#171c1f]/40",
-  notifFoot:     "bg-[#f6fafe] border-t border-[#e4e9ed]",
-  timerTooltip:  "bg-[#171c1f] text-white",
-  timerArrow:    "border-t-[#171c1f]",
-  popupWrap:     "bg-[#f6fafe] shadow-xl",
-  popupSep:      "border-r border-[#e4e9ed]",
-  popupTaskLabel:"text-[#171c1f]/60",
-  popupTaskName: "text-[#171c1f]",
-  popupTime:     "text-[#171c1f]",
-  popupClose:    "bg-[#e4e9ed] hover:bg-[#cbc3d7]",
 }
 
 function TimerPopup({ time, isRunning, onToggle, onClose, fmt }: {
