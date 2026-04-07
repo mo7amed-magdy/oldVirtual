@@ -241,7 +241,6 @@ export function SubscriptionPlans({ onNavigate }: { onNavigate?: (id: string) =>
 
   return (
     <CycleContext.Provider value={{ cycle, setCycle }}>
-      <div>
         <CycleToggle />
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 items-stretch pt-4">
           {PLANS.map((plan, i) => (
@@ -256,7 +255,6 @@ export function SubscriptionPlans({ onNavigate }: { onNavigate?: (id: string) =>
         <p className="text-center text-sm text-slate-400 mt-8">
           All plans include a 14-day free trial. No credit card required to start.
         </p>
-      </div>
     </CycleContext.Provider>
   )
 }
