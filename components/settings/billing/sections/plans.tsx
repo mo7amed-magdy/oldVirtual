@@ -241,12 +241,6 @@ export function SubscriptionPlans({ onNavigate }: { onNavigate?: (id: string) =>
 
   return (
     <CycleContext.Provider value={{ cycle, setCycle }}>
-      <div className="space-y-2">
-        <div className="mb-8">
-          <h2 className="text-xl font-bold text-slate-800 mb-1">Subscription Plans</h2>
-          <p className="text-sm text-slate-500">Choose the right plan for your team. Switch or cancel anytime.</p>
-        </div>
-
         <CycleToggle />
 
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 items-stretch pt-4">
