@@ -3,11 +3,11 @@
 
 import { useState, useRef, useEffect, createContext, useContext } from "react"
 import { motion, AnimatePresence } from "framer-motion"
-import { Check, Info } from "lucide-react"
+import { Check, X, ChevronDown, Info } from "lucide-react"
 import NumberFlow from "@number-flow/react"
 import confetti from "canvas-confetti"
 import { cn } from "@/lib/utils"
-import { CYCLE_OPTIONS } from "@/constants/settings/billing/plans"
+import { CYCLE_OPTIONS, FREE_FEATURES } from "@/constants/settings/billing/plans"
 import { PLANS, ADDONS } from "@/constants/settings/billing/plans-data"
 import type { Addon } from "@/constants/settings/billing/plans-data"
 
@@ -19,6 +19,35 @@ const CycleContext = createContext<{ cycle: Cycle; setCycle: (c: Cycle) => void 
 })
 
 const ADDON_MAP = Object.fromEntries(ADDONS.map(a => [a.name, a])) as Record<string, Addon>
+
+const COMPARISON_ROWS: { label: string; free: boolean | string; starter: boolean | string; grow: boolean | string; team: boolean | string; enterprise: boolean | string }[] = [
+  { label: "Time tracking",              free: true,  starter: true,        grow: true,        team: true,        enterprise: true },
+  { label: "Timesheets",                 free: true,  starter: true,        grow: true,        team: true,        enterprise: true },
+  { label: "Activity levels",            free: true,  starter: true,        grow: true,        team: true,        enterprise: true },
+  { label: "Clients & Invoices",         free: true,  starter: true,        grow: true,        team: true,        enterprise: true },
+  { label: "Screenshots",               free: "Limited", starter: "Limited", grow: "Limited",  team: "Unlimited", enterprise: "Unlimited" },
+  { label: "App & URL tracking",        free: "Limited", starter: "Limited", grow: "Limited",  team: "Unlimited", enterprise: "Unlimited" },
+  { label: "Reports",                   free: "Limited", starter: "Limited", grow: true,        team: "Custom",    enterprise: "Custom" },
+  { label: "Payments",                  free: "Limited", starter: "Limited", grow: true,        team: true,        enterprise: true },
+  { label: "Integrations",             free: false, starter: false,       grow: "1",         team: "Unlimited", enterprise: "Unlimited" },
+  { label: "Idle timeout",             free: false, starter: false,       grow: true,        team: true,        enterprise: true },
+  { label: "Project budgets",          free: false, starter: false,       grow: true,        team: true,        enterprise: true },
+  { label: "Scheduling & attendance",  free: false, starter: false,       grow: false,       team: true,        enterprise: true },
+  { label: "HIPAA compliance",         free: false, starter: false,       grow: false,       team: false,       enterprise: true },
+  { label: "SOC-2 Type II",            free: false, starter: false,       grow: false,       team: false,       enterprise: true },
+  { label: "Single sign-on",           free: false, starter: false,       grow: false,       team: false,       enterprise: true },
+  { label: "Tasks add-on",             free: false, starter: false,       grow: "Included",  team: "Included",  enterprise: "Included" },
+  { label: "Insights add-on",          free: false, starter: false,       grow: false,       team: "Included",  enterprise: "Included" },
+  { label: "Locations add-on",         free: false, starter: false,       grow: false,       team: false,       enterprise: "Included" },
+  { label: "Silent app add-on",        free: false, starter: false,       grow: false,       team: false,       enterprise: "Included" },
+  { label: "Support SLA",             free: "Limited", starter: "2-day",  grow: "1-day",     team: "Same-day",  enterprise: "2-hour" },
+]
+
+function CellValue({ val }: { val: boolean | string }) {
+  if (val === true)  return <Check className="w-5 h-5 text-emerald-500 mx-auto" />
+  if (val === false) return <X className="w-5 h-5 text-slate-200 mx-auto" />
+  return <span className="text-xs font-medium text-slate-600">{val}</span>
+}
 
 function AddonTooltip({ text }: { text: string }) {
   const [open, setOpen] = useState(false)
@@ -52,14 +81,23 @@ function AddonTooltip({ text }: { text: string }) {
 
 function CycleToggle() {
   const { cycle, setCycle } = useContext(CycleContext)
+  const containerRef = useRef<HTMLDivElement>(null)
   const btnRefs = useRef<(HTMLButtonElement | null)[]>([])
   const yearlyBtnRef = useRef<HTMLButtonElement | null>(null)
-  const [pillStyle, setPillStyle] = useState<React.CSSProperties>({})
+  const [pillStyle, setPillStyle] = useState<{ width: number; x: number }>({ width: 0, x: 0 })
 
   useEffect(() => {
     const idx = CYCLE_OPTIONS.findIndex(o => o.k === cycle)
     const btn = btnRefs.current[idx]
-    if (btn) setPillStyle({ width: btn.offsetWidth, transform: `translateX(${btn.offsetLeft}px)` })
+    const container = containerRef.current
+    if (btn && container) {
+      const btnRect = btn.getBoundingClientRect()
+      const containerRect = container.getBoundingClientRect()
+      setPillStyle({
+        width: btnRect.width,
+        x: btnRect.left - containerRect.left,
+      })
+    }
   }, [cycle])
 
   const handleChange = (c: Cycle) => {
@@ -79,17 +117,17 @@ function CycleToggle() {
 
   return (
     <div className="flex justify-center mb-8">
-      <div className="relative inline-flex items-center bg-slate-100 rounded-full p-1">
+      <div ref={containerRef} className="relative inline-flex items-center bg-slate-100 rounded-full p-1">
         <motion.div
-          className="absolute h-[calc(100%-0.5rem)] top-[0.25rem] left-1 bg-white rounded-full shadow-sm"
-          style={pillStyle}
+          className="absolute top-1 bottom-1 bg-white rounded-full shadow-sm"
+          animate={{ x: pillStyle.x, width: pillStyle.width }}
           transition={{ type: "spring", stiffness: 500, damping: 38 }}
         />
         {CYCLE_OPTIONS.map((opt, i) => (
           <button
             key={opt.k}
             ref={el => {
-              if (el) btnRefs.current[i] = el
+              btnRefs.current[i] = el
               if (opt.k === "yearly") yearlyBtnRef.current = el
             }}
             onClick={() => handleChange(opt.k)}
@@ -180,6 +218,109 @@ function PlanCard({ plan, index }: { plan: (typeof PLANS)[number]; index: number
   )
 }
 
+function FreePlanBanner() {
+  const mid = Math.ceil(FREE_FEATURES.length / 2)
+  const col1 = FREE_FEATURES.slice(0, mid)
+  const col2 = FREE_FEATURES.slice(mid)
+
+  return (
+    <div className="mt-6 bg-white border border-slate-200 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center gap-6">
+      <div className="shrink-0">
+        <h3 className="text-2xl font-light text-slate-800">Free</h3>
+        <div className="mt-2 flex items-baseline gap-1.5">
+          <span className="text-4xl font-bold text-slate-800">$0</span>
+          <span className="text-sm text-slate-500">For one seat only</span>
+        </div>
+      </div>
+
+      <div className="flex-1 grid grid-cols-2 gap-x-8 gap-y-1.5">
+        {col1.map((f, i) => (
+          <p key={i} className="text-sm text-slate-600">{f}</p>
+        ))}
+        {col2.map((f, i) => (
+          <p key={i} className="text-sm text-slate-600">{f}</p>
+        ))}
+      </div>
+
+      <button
+        disabled
+        className="shrink-0 px-8 py-3 rounded-xl font-semibold text-sm bg-blue-200 text-white cursor-not-allowed"
+      >
+        Unavailable
+      </button>
+    </div>
+  )
+}
+
+function ComparisonTable() {
+  const [open, setOpen] = useState(false)
+  const allPlans = ["Free", "Starter", "Grow", "Team", "Enterprise"]
+  const keys = ["free", "starter", "grow", "team", "enterprise"] as const
+
+  return (
+    <div className="mt-6">
+      <button
+        onClick={() => setOpen(v => !v)}
+        className="w-full flex items-center justify-center gap-2 py-3 px-6 rounded-full border border-blue-300 text-blue-500 font-semibold text-sm hover:bg-blue-50 transition-colors"
+      >
+        Show full plan comparison
+        <motion.span animate={{ rotate: open ? 180 : 0 }} transition={{ duration: 0.2 }}>
+          <ChevronDown className="w-4 h-4" />
+        </motion.span>
+      </button>
+
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.3, ease: "easeInOut" }}
+            className="overflow-hidden mt-6"
+          >
+            <div className="overflow-x-auto rounded-2xl border border-slate-200">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-slate-100">
+                    <th className="text-left p-4 font-semibold text-slate-700 w-48">Feature</th>
+                    {allPlans.map((p, i) => (
+                      <th key={p} className="p-4 text-center font-semibold text-slate-700">
+                        <div>{p}</div>
+                        {i > 0 && (
+                          <button className={cn(
+                            "mt-2 px-4 py-1.5 rounded-lg text-xs font-semibold border transition-colors",
+                            PLANS[i - 1].isPopular
+                              ? "bg-blue-500 text-white border-blue-500"
+                              : "text-blue-500 border-blue-300 hover:bg-blue-50"
+                          )}>
+                            {i === 4 ? "Let's talk" : "Choose plan"}
+                          </button>
+                        )}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {COMPARISON_ROWS.map((row, i) => (
+                    <tr key={i} className={cn("border-b border-slate-50 transition-colors hover:bg-slate-50", i % 2 === 0 ? "bg-white" : "bg-slate-50/50")}>
+                      <td className="p-4 font-medium text-slate-700">{row.label}</td>
+                      {keys.map(k => (
+                        <td key={k} className="p-4 text-center">
+                          <CellValue val={row[k]} />
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}
+
 function AddonsSection() {
   return (
     <div className="space-y-6">
@@ -229,6 +370,8 @@ export function SubscriptionPlans() {
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 items-stretch">
         {PLANS.map((plan, i) => <PlanCard key={plan.name} plan={plan} index={i} />)}
       </div>
+      <FreePlanBanner />
+      <ComparisonTable />
       <div className="mt-12"><AddonsSection /></div>
       <p className="text-center text-sm text-slate-400 mt-8">
         All plans include a 14-day free trial. No credit card required to start.
