@@ -12,6 +12,7 @@ import { PLANS, ADDONS } from "@/constants/settings/billing/plans-data"
 import type { Addon } from "@/constants/settings/billing/plans-data"
 
 type Cycle = "monthly" | "quarterly" | "yearly"
+type V = boolean | string
 
 const CycleContext = createContext<{ cycle: Cycle; setCycle: (c: Cycle) => void }>({
   cycle: "monthly",
@@ -20,33 +21,126 @@ const CycleContext = createContext<{ cycle: Cycle; setCycle: (c: Cycle) => void 
 
 const ADDON_MAP = Object.fromEntries(ADDONS.map(a => [a.name, a])) as Record<string, Addon>
 
-const COMPARISON_ROWS: { label: string; free: boolean | string; starter: boolean | string; grow: boolean | string; team: boolean | string; enterprise: boolean | string }[] = [
-  { label: "Time tracking",              free: true,  starter: true,        grow: true,        team: true,        enterprise: true },
-  { label: "Timesheets",                 free: true,  starter: true,        grow: true,        team: true,        enterprise: true },
-  { label: "Activity levels",            free: true,  starter: true,        grow: true,        team: true,        enterprise: true },
-  { label: "Clients & Invoices",         free: true,  starter: true,        grow: true,        team: true,        enterprise: true },
-  { label: "Screenshots",               free: "Limited", starter: "Limited", grow: "Limited",  team: "Unlimited", enterprise: "Unlimited" },
-  { label: "App & URL tracking",        free: "Limited", starter: "Limited", grow: "Limited",  team: "Unlimited", enterprise: "Unlimited" },
-  { label: "Reports",                   free: "Limited", starter: "Limited", grow: true,        team: "Custom",    enterprise: "Custom" },
-  { label: "Payments",                  free: "Limited", starter: "Limited", grow: true,        team: true,        enterprise: true },
-  { label: "Integrations",             free: false, starter: false,       grow: "1",         team: "Unlimited", enterprise: "Unlimited" },
-  { label: "Idle timeout",             free: false, starter: false,       grow: true,        team: true,        enterprise: true },
-  { label: "Project budgets",          free: false, starter: false,       grow: true,        team: true,        enterprise: true },
-  { label: "Scheduling & attendance",  free: false, starter: false,       grow: false,       team: true,        enterprise: true },
-  { label: "HIPAA compliance",         free: false, starter: false,       grow: false,       team: false,       enterprise: true },
-  { label: "SOC-2 Type II",            free: false, starter: false,       grow: false,       team: false,       enterprise: true },
-  { label: "Single sign-on",           free: false, starter: false,       grow: false,       team: false,       enterprise: true },
-  { label: "Tasks add-on",             free: false, starter: false,       grow: "Included",  team: "Included",  enterprise: "Included" },
-  { label: "Insights add-on",          free: false, starter: false,       grow: false,       team: "Included",  enterprise: "Included" },
-  { label: "Locations add-on",         free: false, starter: false,       grow: false,       team: false,       enterprise: "Included" },
-  { label: "Silent app add-on",        free: false, starter: false,       grow: false,       team: false,       enterprise: "Included" },
-  { label: "Support SLA",             free: "Limited", starter: "2-day",  grow: "1-day",     team: "Same-day",  enterprise: "2-hour" },
+type Row = { label: string; note?: string; free: V; starter: V; grow: V; team: V; enterprise: V }
+type Section = { title: string; rows: Row[] }
+
+const COMPARISON: Section[] = [
+  {
+    title: "Time tracking",
+    rows: [
+      { label: "Multi-platform timer app",  free: true,  starter: true,  grow: true,  team: true,  enterprise: true },
+      { label: "Timesheets",                free: true,  starter: true,  grow: true,  team: true,  enterprise: true },
+      { label: "Timesheet approvals",       free: false, starter: false, grow: false, team: true,  enterprise: true },
+      { label: "Idle time out",             free: false, starter: false, grow: true,  team: true,  enterprise: true },
+      { label: "Custom time out",           free: false, starter: false, grow: false, team: true,  enterprise: true },
+      { label: "Auto-discard idle time",    free: false, starter: false, grow: false, team: true,  enterprise: true },
+      { label: "Background timer", note: "2", free: false, starter: false, grow: false, team: false, enterprise: true },
+    ],
+  },
+  {
+    title: "Productivity monitoring",
+    rows: [
+      { label: "Screenshots",         free: true,  starter: "500/user/mo",   grow: "1,500/user/mo", team: true,  enterprise: true },
+      { label: "Activity levels",     free: true,  starter: true,            grow: true,            team: true,  enterprise: true },
+      { label: "App and URL tracking",free: false, starter: "500/user/mo",   grow: "1,500/user/mo", team: true,  enterprise: true },
+      { label: "Achievement badges",  free: false, starter: false,           grow: false,           team: true,  enterprise: true },
+    ],
+  },
+  {
+    title: "Workforce management",
+    rows: [
+      { label: "Dashboard",                free: true,   starter: true,  grow: true,  team: true,  enterprise: true },
+      { label: "Scheduling and attendance",free: false,  starter: false, grow: false, team: true,  enterprise: true },
+      { label: "Daily and weekly limits",  free: false,  starter: false, grow: false, team: true,  enterprise: true },
+      { label: "Time off and holidays",    free: false,  starter: false, grow: false, team: true,  enterprise: true },
+      { label: "Overtime",                 free: false,  starter: false, grow: false, team: true,  enterprise: true },
+      { label: "Work breaks",              free: false,  starter: false, grow: false, team: true,  enterprise: true },
+      { label: "Teams",                    free: false,  starter: false, grow: false, team: true,  enterprise: true },
+      { label: "Clients",                  free: "3",    starter: "5",   grow: true,  team: true,  enterprise: true },
+      { label: "Client invoices",          free: true,   starter: true,  grow: true,  team: true,  enterprise: true },
+      { label: "Team invoices",            free: false,  starter: false, grow: false, team: true,  enterprise: true },
+      { label: "Expense tracking",         free: false,  starter: false, grow: false, team: true,  enterprise: true },
+      { label: "Per user settings", note: "i", free: false, starter: true, grow: true, team: true, enterprise: true },
+      { label: "Payments and payroll",     free: false,  starter: "Limited", grow: "Limited", team: true, enterprise: true },
+      { label: "Pay by bank debit (ACH)", free: false,  starter: false, grow: false, team: false, enterprise: true },
+      { label: "Account provisioning", note: "2", free: false, starter: false, grow: false, team: false, enterprise: true },
+    ],
+  },
+  {
+    title: "Workforce analytics",
+    rows: [
+      { label: "Categorized work time", note: "1", free: false, starter: false, grow: false, team: true, enterprise: true },
+      { label: "Smart notifications",   note: "1", free: false, starter: false, grow: false, team: true, enterprise: true },
+      { label: "Benchmarks and trends", note: "1", free: false, starter: false, grow: false, team: true, enterprise: true },
+      { label: "Employee utilization",  note: "1", free: false, starter: false, grow: false, team: true, enterprise: true },
+      { label: "Focus time",            note: "1", free: false, starter: false, grow: false, team: true, enterprise: true },
+      { label: "Meeting time",          note: "1", free: false, starter: false, grow: false, team: true, enterprise: true },
+      { label: "Behavioral highlights", note: "1", free: false, starter: false, grow: false, team: true, enterprise: true },
+      { label: "Suspicious activity detection", note: "1", free: false, starter: false, grow: false, team: true, enterprise: true },
+      { label: "Work time classification", note: "1", free: false, starter: false, grow: false, team: true, enterprise: true },
+      { label: "Team leaderboard",      note: "1", free: false, starter: false, grow: false, team: true, enterprise: true },
+      { label: "Daily timeline",        note: "1", free: false, starter: false, grow: false, team: true, enterprise: true },
+    ],
+  },
+  {
+    title: "Project management",
+    rows: [
+      { label: "Project budgets",       free: false, starter: false,        grow: true,           team: true, enterprise: true },
+      { label: "Client budgets",        free: false, starter: false,        grow: false,          team: true, enterprise: true },
+      { label: "Tasks and to-do lists", free: "100", starter: "500",        grow: "1,500",        team: true, enterprise: true },
+      { label: "Work orders and Jobs", note: "6", free: false, starter: false, grow: false,       team: false, enterprise: true },
+      { label: "Integrations",          free: false, starter: false,        grow: "1 integration",team: true, enterprise: true },
+    ],
+  },
+  {
+    title: "Security and Privacy",
+    rows: [
+      { label: "HIPAA compliance",           free: false, starter: false, grow: false, team: false, enterprise: true },
+      { label: "SOC-2 Type II compliance", note: "i", free: false, starter: false, grow: false, team: false, enterprise: true },
+      { label: "Single sign-on",             free: false, starter: false, grow: false, team: false, enterprise: true },
+      { label: "Two-factor authentication",  free: true,  starter: true,  grow: true,  team: true,  enterprise: true },
+    ],
+  },
+  {
+    title: "Data and Compliance",
+    rows: [
+      { label: "Public API",               free: false, starter: false, grow: false,  team: "Limited",  enterprise: "Limited" },
+      { label: "Scheduled reports",        free: false, starter: true,  grow: true,   team: true,       enterprise: true },
+      { label: "Custom fields",            free: false, starter: true,  grow: true,   team: true,       enterprise: true },
+      { label: "Historical bill/pay rates",free: false, starter: true,  grow: true,   team: true,       enterprise: true },
+      { label: "Department/cost centers",  free: false, starter: true,  grow: true,   team: true,       enterprise: true },
+    ],
+  },
+  {
+    title: "Support",
+    rows: [
+      { label: "Help Center",             free: true,  starter: true,  grow: true,  team: true,  enterprise: true },
+      { label: "Learning Center",         free: true,  starter: true,  grow: true,  team: true,  enterprise: true },
+      { label: "Chat support",            free: false, starter: false, grow: false, team: true,  enterprise: true },
+      { label: "Email support SLA (24x5)",free: "Limited support", starter: "2 days", grow: "1 day", team: "1 day", enterprise: "2 hours" },
+      { label: "Assigned account rep",    free: false, starter: false, grow: false, team: false, enterprise: true },
+      { label: "Concierge setup",         free: false, starter: false, grow: false, team: false, enterprise: true },
+      { label: "VIP Support \"Enhanced\"", free: false, starter: "$29/mo per organization for orgs with monthly subscriptions between $275 - $400", grow: false, team: false, enterprise: true },
+      { label: "VIP Support \"The works\"",free: false, starter: "$59/mo per organization for orgs with monthly subscriptions above $400",          grow: false, team: false, enterprise: true },
+    ],
+  },
 ]
 
-function CellValue({ val }: { val: boolean | string }) {
-  if (val === true)  return <Check className="w-5 h-5 text-emerald-500 mx-auto" />
-  if (val === false) return <X className="w-5 h-5 text-slate-200 mx-auto" />
-  return <span className="text-xs font-medium text-slate-600">{val}</span>
+const KEYS = ["free", "starter", "grow", "team", "enterprise"] as const
+
+function CheckIcon() {
+  return (
+    <svg className="w-5 h-5 mx-auto text-blue-400" viewBox="0 0 20 20" fill="none">
+      <circle cx="10" cy="10" r="9" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M6.5 10.5l2.5 2.5 4.5-5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+function CellValue({ val }: { val: V }) {
+  if (val === true)  return <CheckIcon />
+  if (val === false) return <span className="text-slate-300 text-base select-none">—</span>
+  return <span className="text-xs text-slate-600">{val}</span>
 }
 
 function AddonTooltip({ text }: { text: string }) {
@@ -93,10 +187,7 @@ function CycleToggle() {
     if (btn && container) {
       const btnRect = btn.getBoundingClientRect()
       const containerRect = container.getBoundingClientRect()
-      setPillStyle({
-        width: btnRect.width,
-        x: btnRect.left - containerRect.left,
-      })
+      setPillStyle({ width: btnRect.width, x: btnRect.left - containerRect.left })
     }
   }, [cycle])
 
@@ -132,7 +223,7 @@ function CycleToggle() {
             }}
             onClick={() => handleChange(opt.k)}
             className={cn(
-              "relative z-10 flex items-center gap-2 rounded-full px-5 py-2 text-sm font-medium transition-colors whitespace-nowrap",
+              "relative z-10 flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium transition-colors whitespace-nowrap",
               cycle === opt.k ? "text-slate-800" : "text-slate-500 hover:text-slate-700"
             )}
           >
@@ -220,9 +311,6 @@ function PlanCard({ plan, index }: { plan: (typeof PLANS)[number]; index: number
 
 function FreePlanBanner() {
   const mid = Math.ceil(FREE_FEATURES.length / 2)
-  const col1 = FREE_FEATURES.slice(0, mid)
-  const col2 = FREE_FEATURES.slice(mid)
-
   return (
     <div className="mt-6 bg-white border border-slate-200 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center gap-6">
       <div className="shrink-0">
@@ -232,20 +320,11 @@ function FreePlanBanner() {
           <span className="text-sm text-slate-500">For one seat only</span>
         </div>
       </div>
-
       <div className="flex-1 grid grid-cols-2 gap-x-8 gap-y-1.5">
-        {col1.map((f, i) => (
-          <p key={i} className="text-sm text-slate-600">{f}</p>
-        ))}
-        {col2.map((f, i) => (
-          <p key={i} className="text-sm text-slate-600">{f}</p>
-        ))}
+        {FREE_FEATURES.slice(0, mid).map((f, i) => <p key={i} className="text-sm text-slate-600">{f}</p>)}
+        {FREE_FEATURES.slice(mid).map((f, i) => <p key={i} className="text-sm text-slate-600">{f}</p>)}
       </div>
-
-      <button
-        disabled
-        className="shrink-0 px-8 py-3 rounded-xl font-semibold text-sm bg-blue-200 text-white cursor-not-allowed"
-      >
+      <button disabled className="shrink-0 px-8 py-3 rounded-xl font-semibold text-sm bg-blue-200 text-white cursor-not-allowed">
         Unavailable
       </button>
     </div>
@@ -254,14 +333,13 @@ function FreePlanBanner() {
 
 function ComparisonTable() {
   const [open, setOpen] = useState(false)
-  const allPlans = ["Free", "Starter", "Grow", "Team", "Enterprise"]
-  const keys = ["free", "starter", "grow", "team", "enterprise"] as const
+  const planNames = ["Free", "Starter", "Grow", "Team", "Enterprise"]
 
   return (
     <div className="mt-6">
       <button
         onClick={() => setOpen(v => !v)}
-        className="w-full flex items-center justify-center gap-2 py-3 px-6 rounded-full border border-blue-300 text-blue-500 font-semibold text-sm hover:bg-blue-50 transition-colors"
+        className="mx-auto flex items-center gap-2 py-3 px-6 rounded-full border border-blue-300 text-blue-500 font-semibold text-sm hover:bg-blue-50 transition-colors"
       >
         Show full plan comparison
         <motion.span animate={{ rotate: open ? 180 : 0 }} transition={{ duration: 0.2 }}>
@@ -278,17 +356,17 @@ function ComparisonTable() {
             transition={{ duration: 0.3, ease: "easeInOut" }}
             className="overflow-hidden mt-6"
           >
-            <div className="overflow-x-auto rounded-2xl border border-slate-200">
+            <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-slate-100">
-                    <th className="text-left p-4 font-semibold text-slate-700 w-48">Feature</th>
-                    {allPlans.map((p, i) => (
+                  <tr className="border-b border-slate-200">
+                    <th className="text-left p-4 font-semibold text-slate-700 w-52" />
+                    {planNames.map((p, i) => (
                       <th key={p} className="p-4 text-center font-semibold text-slate-700">
-                        <div>{p}</div>
+                        <div className="mb-2">{p}</div>
                         {i > 0 && (
                           <button className={cn(
-                            "mt-2 px-4 py-1.5 rounded-lg text-xs font-semibold border transition-colors",
+                            "px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors",
                             PLANS[i - 1].isPopular
                               ? "bg-blue-500 text-white border-blue-500"
                               : "text-blue-500 border-blue-300 hover:bg-blue-50"
@@ -301,15 +379,27 @@ function ComparisonTable() {
                   </tr>
                 </thead>
                 <tbody>
-                  {COMPARISON_ROWS.map((row, i) => (
-                    <tr key={i} className={cn("border-b border-slate-50 transition-colors hover:bg-slate-50", i % 2 === 0 ? "bg-white" : "bg-slate-50/50")}>
-                      <td className="p-4 font-medium text-slate-700">{row.label}</td>
-                      {keys.map(k => (
-                        <td key={k} className="p-4 text-center">
-                          <CellValue val={row[k]} />
+                  {COMPARISON.map(section => (
+                    <>
+                      <tr key={section.title}>
+                        <td colSpan={6} className="pt-8 pb-3 px-4">
+                          <h3 className="text-xl font-light text-slate-700">{section.title}</h3>
                         </td>
+                      </tr>
+                      {section.rows.map((row, i) => (
+                        <tr key={row.label} className={cn("border-b border-slate-100", i % 2 === 0 ? "bg-white" : "bg-slate-50/60")}>
+                          <td className="p-4 text-slate-600 font-normal">
+                            {row.label}
+                            {row.note && <sup className="ml-0.5 text-slate-400">{row.note}</sup>}
+                          </td>
+                          {KEYS.map(k => (
+                            <td key={k} className="p-4 text-center">
+                              <CellValue val={row[k]} />
+                            </td>
+                          ))}
+                        </tr>
                       ))}
-                    </tr>
+                    </>
                   ))}
                 </tbody>
               </table>
@@ -324,7 +414,7 @@ function ComparisonTable() {
 function AddonsSection() {
   return (
     <div className="space-y-6">
-      <div>
+      <div className="text-center">
         <h2 className="text-2xl font-bold text-slate-800 mb-1">Add-ons</h2>
         <p className="text-slate-500 text-sm">Enhance your plan with powerful add-ons</p>
       </div>
