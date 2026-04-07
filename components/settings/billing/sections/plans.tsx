@@ -137,12 +137,6 @@ function CheckIcon() {
   )
 }
 
-function CellValue({ val }: { val: V }) {
-  if (val === true)  return <CheckIcon />
-  if (val === false) return <span className="text-slate-300 text-base select-none">—</span>
-  return <span className="text-xs text-slate-600">{val}</span>
-}
-
 function AddonTooltip({ text }: { text: string }) {
   const [open, setOpen] = useState(false)
   return (
@@ -331,6 +325,12 @@ function FreePlanBanner() {
   )
 }
 
+function CellValue({ val }: { val: V }) {
+  if (val === true)  return <Check className="w-5 h-5 text-emerald-500 mx-auto" />
+  if (val === false) return <X className="w-5 h-5 text-slate-200 mx-auto" />
+  return <span className="text-xs font-medium text-slate-600">{val}</span>
+}
+
 function ComparisonTable() {
   const [open, setOpen] = useState(false)
   const planNames = ["Free", "Starter", "Grow", "Team", "Enterprise"]
@@ -356,10 +356,10 @@ function ComparisonTable() {
             transition={{ duration: 0.3, ease: "easeInOut" }}
             className="overflow-hidden mt-6"
           >
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto rounded-2xl border border-slate-200">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-slate-200">
+                  <tr className="border-b border-slate-100">
                     <th className="text-left p-4 font-semibold text-slate-700 w-52" />
                     {planNames.map((p, i) => (
                       <th key={p} className="p-4 text-center font-semibold text-slate-700">
@@ -382,13 +382,13 @@ function ComparisonTable() {
                   {COMPARISON.map(section => (
                     <>
                       <tr key={section.title}>
-                        <td colSpan={6} className="pt-8 pb-3 px-4">
-                          <h3 className="text-xl font-light text-slate-700">{section.title}</h3>
+                        <td colSpan={6} className="pt-6 pb-2 px-4 bg-slate-50">
+                          <h3 className="text-base font-bold text-slate-700">{section.title}</h3>
                         </td>
                       </tr>
                       {section.rows.map((row, i) => (
-                        <tr key={row.label} className={cn("border-b border-slate-100", i % 2 === 0 ? "bg-white" : "bg-slate-50/60")}>
-                          <td className="p-4 text-slate-600 font-normal">
+                        <tr key={row.label} className={cn("border-b border-slate-50 transition-colors hover:bg-slate-50", i % 2 === 0 ? "bg-white" : "bg-slate-50/50")}>
+                          <td className="p-4 font-medium text-slate-700">
                             {row.label}
                             {row.note && <sup className="ml-0.5 text-slate-400">{row.note}</sup>}
                           </td>
