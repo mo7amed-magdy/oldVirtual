@@ -159,25 +159,35 @@ export function ClientInvoice() {
               </div>
             </div>
 
-            {/* Delay Sending + Send Reminder — side by side */}
-            <div className="grid grid-cols-2 gap-4">
-              {[
-                { label: "Delay Sending", tip: "Days to wait before sending the invoice", val: delaySending, set: setDelaySending },
-                { label: "Send Reminder to Pay After Due", tip: "Days after due date to send payment reminder", val: sendReminder, set: setSendReminder },
-              ].map(({ label, tip, val, set }) => (
-                <div key={label}>
-                  <label className={cn(labelCls, "flex items-center gap-1")}>
-                    {label} <Tip text={tip} />
-                  </label>
-                  <div className="flex items-center">
-                    <input
-                      value={val} onChange={e => set(e.target.value)} type="number"
-                      className="flex-1 px-3 py-2 border border-slate-200 border-r-0 rounded-l-lg text-sm focus:outline-none focus:border-blue-400"
-                    />
-                    <span className="px-3 py-2 border border-slate-200 rounded-r-lg text-sm text-slate-500 bg-slate-50">days</span>
-                  </div>
+            {/* Delay Sending + Send Reminder — compact inputs, right tooltip anchored left to avoid edge clipping */}
+            <div className="grid grid-cols-2 gap-6">
+              <div>
+                <label className={cn(labelCls, "flex items-center gap-1")}>
+                  Delay Sending <Tip text="Days to wait before sending the invoice" />
+                </label>
+                <div className="flex items-center">
+                  <input
+                    value={delaySending} onChange={e => setDelaySending(e.target.value)} type="number"
+                    className="w-14 px-2 py-2 border border-slate-200 border-r-0 rounded-l-lg text-sm focus:outline-none focus:border-blue-400"
+                  />
+                  <span className="px-3 py-2 border border-slate-200 rounded-r-lg text-sm text-slate-500 bg-slate-50">days</span>
                 </div>
-              ))}
+              </div>
+
+              <div>
+                <label className={cn(labelCls, "flex items-center gap-1")}>
+                  Send Reminder to Pay After Due
+                  {/* preferLeft keeps the tooltip from overflowing the right edge */}
+                  <Tip text="Days after due date to send payment reminder" preferLeft />
+                </label>
+                <div className="flex items-center">
+                  <input
+                    value={sendReminder} onChange={e => setSendReminder(e.target.value)} type="number"
+                    className="w-14 px-2 py-2 border border-slate-200 border-r-0 rounded-l-lg text-sm focus:outline-none focus:border-blue-400"
+                  />
+                  <span className="px-3 py-2 border border-slate-200 rounded-r-lg text-sm text-slate-500 bg-slate-50">days</span>
+                </div>
+              </div>
             </div>
 
             <div>
