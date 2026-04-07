@@ -129,32 +129,37 @@ export function ClientInvoice() {
           </p>
 
           <div className={cn("space-y-5 transition-opacity", !autoInvoicing && "opacity-40 pointer-events-none")}>
-            <div>
-              <label className={labelCls}>Amount Based On</label>
-              <div className="space-y-2">
-                {(["Hourly", "Fixed price"] as const).map(opt => (
-                  <label key={opt} className="flex items-center gap-2 cursor-pointer">
-                    <input type="radio" checked={amountBased === opt} onChange={() => setAmountBased(opt)} className="accent-blue-500" />
-                    <span className="text-sm text-slate-700">{opt}</span>
-                    {opt === "Fixed price" && (
-                      <div className="flex items-center ml-2">
-                        <input
-                          value={fixedPrice} onChange={e => setFixedPrice(e.target.value)} type="number"
-                          className="w-20 px-2 py-1 border border-slate-200 border-r-0 rounded-l text-sm focus:outline-none focus:border-blue-400"
-                        />
-                        <span className="px-2 py-1 border border-slate-200 rounded-r text-sm text-slate-500 bg-slate-50">USD</span>
-                      </div>
-                    )}
-                  </label>
-                ))}
+
+            {/* Amount Based On + Frequency — side by side */}
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className={labelCls}>Amount Based On</label>
+                <div className="space-y-2">
+                  {(["Hourly", "Fixed price"] as const).map(opt => (
+                    <label key={opt} className="flex items-center gap-2 cursor-pointer">
+                      <input type="radio" checked={amountBased === opt} onChange={() => setAmountBased(opt)} className="accent-blue-500" />
+                      <span className="text-sm text-slate-700">{opt}</span>
+                      {opt === "Fixed price" && (
+                        <div className="flex items-center ml-2">
+                          <input
+                            value={fixedPrice} onChange={e => setFixedPrice(e.target.value)} type="number"
+                            className="w-16 px-2 py-1 border border-slate-200 border-r-0 rounded-l text-sm focus:outline-none focus:border-blue-400"
+                          />
+                          <span className="px-2 py-1 border border-slate-200 rounded-r text-sm text-slate-500 bg-slate-50">USD</span>
+                        </div>
+                      )}
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className={labelCls}>Frequency</label>
+                <SimpleDropdown value={frequency} options={FREQUENCY_OPTIONS} onChange={setFrequency} />
               </div>
             </div>
 
-            <div>
-              <label className={labelCls}>Frequency</label>
-              <SimpleDropdown value={frequency} options={FREQUENCY_OPTIONS} onChange={setFrequency} />
-            </div>
-
+            {/* Delay Sending + Send Reminder — side by side */}
             <div className="grid grid-cols-2 gap-4">
               {[
                 { label: "Delay Sending", tip: "Days to wait before sending the invoice", val: delaySending, set: setDelaySending },
