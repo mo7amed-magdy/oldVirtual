@@ -360,20 +360,10 @@ function ComparisonTable() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-slate-100">
-                    <th className="text-left p-4 font-semibold text-slate-700 w-52" />
-                    {planNames.map((p, i) => (
-                      <th key={p} className="p-4 text-center font-semibold text-slate-700">
-                        <div className="mb-2">{p}</div>
-                        {i > 0 && (
-                          <button className={cn(
-                            "px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors",
-                            PLANS[i - 1].isPopular
-                              ? "bg-blue-500 text-white border-blue-500"
-                              : "text-blue-500 border-blue-300 hover:bg-blue-50"
-                          )}>
-                            {i === 4 ? "Let's talk" : "Choose plan"}
-                          </button>
-                        )}
+                    <th className="text-left p-4 font-semibold text-slate-700 w-52">Feature</th>
+                    {planNames.map(p => (
+                      <th key={p} className="p-4 text-center font-semibold text-slate-700 w-[calc((100%-13rem)/5)]">
+                        {p}
                       </th>
                     ))}
                   </tr>
