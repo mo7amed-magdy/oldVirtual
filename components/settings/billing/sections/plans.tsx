@@ -241,8 +241,8 @@ export function SubscriptionPlans({ onNavigate }: { onNavigate?: (id: string) =>
 
   return (
     <CycleContext.Provider value={{ cycle, setCycle }}>
+      <div>
         <CycleToggle />
-
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 items-stretch pt-4">
           {PLANS.map((plan, i) => (
             <PlanCard key={plan.name} plan={plan} index={i} />
