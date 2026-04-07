@@ -1,3 +1,4 @@
+//constants/settings/billing/plans.ts
 export const FREE_FEATURES = [
   "Time tracking",
   "Timesheets",
