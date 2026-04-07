@@ -1,3 +1,4 @@
+//components/settings/billing/sections/plans.tsx
 "use client"
 
 import { useState, useRef, useEffect, createContext, useContext } from "react"
@@ -82,26 +83,14 @@ function CycleToggle() {
 
 function PlanCard({ plan, index }: { plan: (typeof PLANS)[number]; index: number }) {
   const { cycle } = useContext(CycleContext)
-
-  const price =
-    cycle === "monthly"   ? plan.monthlyPrice   :
-    cycle === "quarterly" ? plan.quarterlyPrice :
-    plan.yearlyPrice
-
-  const perLabel =
-    cycle === "monthly"   ? "/ seat / mo" :
-    cycle === "quarterly" ? "/ seat / mo" :
-    "/ seat / mo"
+  const price = cycle === "monthly" ? plan.monthlyPrice : cycle === "quarterly" ? plan.quarterlyPrice : plan.yearlyPrice
 
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: index * 0.08, duration: 0.4 }}
-      className={cn(
-        "relative bg-white rounded-2xl border-2 p-6 flex flex-col transition-all hover:shadow-lg",
-        plan.borderColor
-      )}
+      className={cn("relative bg-white rounded-2xl border-2 p-6 flex flex-col transition-all hover:shadow-lg", plan.borderColor)}
     >
       {plan.isPopular && (
         <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 bg-blue-500 text-white text-xs font-bold rounded-full whitespace-nowrap">
@@ -110,29 +99,20 @@ function PlanCard({ plan, index }: { plan: (typeof PLANS)[number]; index: number
       )}
 
       <div className="mb-5">
-        <div className={cn("inline-flex p-2 rounded-xl mb-3", plan.badgeColor)}>
-          {plan.icon}
-        </div>
+        <div className={cn("inline-flex p-2 rounded-xl mb-3", plan.badgeColor)}>{plan.icon}</div>
         <h3 className="text-xl font-semibold text-slate-800">{plan.name}</h3>
         <p className="text-sm text-slate-500 mt-1">{plan.description}</p>
       </div>
 
       <div className="mb-5">
         <div className="flex items-baseline gap-1">
-          <span className="text-4xl font-bold text-slate-800">
-            $<NumberFlow value={price} />
-          </span>
-          <span className="text-sm text-slate-500 ml-1">{perLabel}</span>
+          <span className="text-4xl font-bold text-slate-800">$<NumberFlow value={price} /></span>
+          <span className="text-sm text-slate-500 ml-1">/ seat / mo</span>
         </div>
         <p className="text-xs text-slate-400 mt-1">{plan.note}</p>
       </div>
 
-      <button className={cn(
-        "w-full py-2.5 rounded-xl font-semibold text-sm transition-colors mb-6",
-        plan.isPopular
-          ? "bg-blue-500 hover:bg-blue-600 text-white"
-          : "bg-blue-500 hover:bg-blue-600 text-white"
-      )}>
+      <button className="w-full py-2.5 rounded-xl font-semibold text-sm bg-blue-500 hover:bg-blue-600 text-white transition-colors mb-6">
         {plan.cta}
       </button>
 
@@ -197,18 +177,13 @@ function AddonsSection() {
 
 export function SubscriptionPlans() {
   const [cycle, setCycle] = useState<Cycle>("monthly")
-
   return (
     <CycleContext.Provider value={{ cycle, setCycle }}>
       <CycleToggle />
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 items-stretch">
-        {PLANS.map((plan, i) => (
-          <PlanCard key={plan.name} plan={plan} index={i} />
-        ))}
+        {PLANS.map((plan, i) => <PlanCard key={plan.name} plan={plan} index={i} />)}
       </div>
-      <div className="mt-12">
-        <AddonsSection />
-      </div>
+      <div className="mt-12"><AddonsSection /></div>
       <p className="text-center text-sm text-slate-400 mt-8">
         All plans include a 14-day free trial. No credit card required to start.
       </p>
