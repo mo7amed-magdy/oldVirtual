@@ -1,14 +1,15 @@
-//components/settings/billing/sections/plans.tsx
+// components/settings/billing/sections/plans.tsx
 "use client"
 
 import { useState, useRef, useEffect, createContext, useContext } from "react"
-import { motion } from "framer-motion"
-import { Check } from "lucide-react"
+import { motion, AnimatePresence } from "framer-motion"
+import { Check, Info } from "lucide-react"
 import NumberFlow from "@number-flow/react"
 import confetti from "canvas-confetti"
 import { cn } from "@/lib/utils"
 import { CYCLE_OPTIONS } from "@/constants/settings/billing/plans"
 import { PLANS, ADDONS } from "@/constants/settings/billing/plans-data"
+import type { Addon } from "@/constants/settings/billing/plans-data"
 
 type Cycle = "monthly" | "quarterly" | "yearly"
 
@@ -16,6 +17,38 @@ const CycleContext = createContext<{ cycle: Cycle; setCycle: (c: Cycle) => void 
   cycle: "monthly",
   setCycle: () => {},
 })
+
+const ADDON_MAP = Object.fromEntries(ADDONS.map(a => [a.name, a])) as Record<string, Addon>
+
+function AddonTooltip({ text }: { text: string }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="relative flex items-center">
+      <button
+        onMouseEnter={() => setOpen(true)}
+        onMouseLeave={() => setOpen(false)}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        className="text-slate-400 hover:text-slate-600 transition-colors"
+      >
+        <Info className="w-4 h-4" />
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 6 }}
+            transition={{ duration: 0.15 }}
+            className="absolute bottom-full right-0 mb-2 w-64 bg-blue-500 text-white text-sm font-semibold rounded-xl p-4 shadow-lg z-50 whitespace-pre-line"
+          >
+            {text}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}
 
 function CycleToggle() {
   const { cycle, setCycle } = useContext(CycleContext)
@@ -98,11 +131,7 @@ function PlanCard({ plan, index }: { plan: (typeof PLANS)[number]; index: number
         </div>
       )}
 
-      <div className="mb-5">
-        <div className={cn("inline-flex p-2 rounded-xl mb-3", plan.badgeColor)}>{plan.icon}</div>
-        <h3 className="text-xl font-semibold text-slate-800">{plan.name}</h3>
-        <p className="text-sm text-slate-500 mt-1">{plan.description}</p>
-      </div>
+      <h3 className="text-xl font-semibold text-slate-800 mb-5">{plan.name}</h3>
 
       <div className="mb-5">
         <div className="flex items-baseline gap-1">
@@ -116,17 +145,34 @@ function PlanCard({ plan, index }: { plan: (typeof PLANS)[number]; index: number
         {plan.cta}
       </button>
 
-      <div className="space-y-2.5 flex-1">
+      <div className="flex-1 space-y-1">
+        <p className="text-sm font-semibold text-slate-700 mb-3">{plan.includesLabel}</p>
+
+        {plan.addons.length > 0 && (
+          <div className="bg-blue-50 rounded-xl p-3 mb-4">
+            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Included Add-ons</p>
+            <div className="space-y-2">
+              {plan.addons.map(name => {
+                const addon = ADDON_MAP[name]
+                if (!addon) return null
+                return (
+                  <div key={name} className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      {addon.smallIcon}
+                      <span className="text-sm font-semibold text-slate-700">{name}</span>
+                    </div>
+                    <AddonTooltip text={addon.tooltip} />
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
         {plan.highlight.map((item, i) => (
-          <div key={i} className="flex items-start gap-2.5">
+          <div key={i} className="flex items-start gap-2.5 py-0.5">
             <Check className="w-4 h-4 mt-0.5 shrink-0 text-emerald-500" />
             <span className="text-sm text-slate-700">{item}</span>
-          </div>
-        ))}
-        {plan.features?.map((item, i) => (
-          <div key={i} className="flex items-start gap-2.5">
-            <Check className="w-4 h-4 mt-0.5 shrink-0 text-slate-300" />
-            <span className="text-sm text-slate-500">{item}</span>
           </div>
         ))}
       </div>
