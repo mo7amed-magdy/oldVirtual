@@ -15,18 +15,16 @@ export interface Plan {
   cta: string
   borderColor: string
   isPopular: boolean
-  description?: string
-  badgeColor?: string
-  icon?: ReactNode
-  features?: string[]
 }
 
 export interface Addon {
   id: number
   name: string
   icon: ReactNode
+  smallIcon: ReactNode
   pricePerSeat: number
   features: string[]
+  tooltip: string
 }
 
 export const PLANS: Plan[] = [
@@ -120,7 +118,7 @@ const svg = (size: "sm" | "lg", children: ReactNode) =>
   h("svg", { viewBox: "0 0 32 32", className: size === "sm" ? "w-4 h-4 shrink-0" : "w-8 h-8", fill: "none" }, children)
 
 const insightsPaths = [
-  h("path", { key: "p", d: "M8 24l6-8 4 4 6-10", stroke: "#3b82f6", strokeWidth: "2.5", strokeLinecap: "round", strokeLinejoin: "round" }),
+  h("path",   { key: "p",  d: "M8 24l6-8 4 4 6-10", stroke: "#3b82f6", strokeWidth: "2.5", strokeLinecap: "round", strokeLinejoin: "round" }),
   h("circle", { key: "c1", cx: "8",  cy: "24", r: "2", fill: "#3b82f6" }),
   h("circle", { key: "c2", cx: "14", cy: "16", r: "2", fill: "#3b82f6" }),
   h("circle", { key: "c3", cx: "18", cy: "20", r: "2", fill: "#3b82f6" }),
@@ -134,9 +132,9 @@ const silentPaths = [
 ]
 
 const tasksPaths = [
-  h("path",   { key: "p", d: "M8 10h16M8 16h10M8 22h12", stroke: "#10b981", strokeWidth: "2.5", strokeLinecap: "round" }),
-  h("circle", { key: "c", cx: "24", cy: "22", r: "4", fill: "#10b981" }),
-  h("path",   { key: "c2", d: "M22 22l1.5 1.5L26 20", stroke: "white", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round" }),
+  h("path",   { key: "p",  d: "M8 10h16M8 16h10M8 22h12", stroke: "#10b981", strokeWidth: "2.5", strokeLinecap: "round" }),
+  h("circle", { key: "c",  cx: "24", cy: "22", r: "4", fill: "#10b981" }),
+  h("path",   { key: "p2", d: "M22 22l1.5 1.5L26 20", stroke: "white", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round" }),
 ]
 
 const locationsPaths = [
@@ -151,7 +149,7 @@ const screenshotPaths = [
 ]
 
 const retentionPaths = [
-  h("ellipse", { key: "e", cx: "16", cy: "10", rx: "10", ry: "4", stroke: "#3b82f6", strokeWidth: "2" }),
+  h("ellipse", { key: "e",  cx: "16", cy: "10", rx: "10", ry: "4", stroke: "#3b82f6", strokeWidth: "2" }),
   h("path",    { key: "p1", d: "M6 10v12c0 2.2 4.5 4 10 4s10-1.8 10-4V10", stroke: "#3b82f6", strokeWidth: "2" }),
   h("path",    { key: "p2", d: "M6 16c0 2.2 4.5 4 10 4s10-1.8 10-4", stroke: "#3b82f6", strokeWidth: "2" }),
 ]
@@ -161,7 +159,9 @@ export const ADDONS: Addon[] = [
     id: 1,
     name: "Insights",
     icon: svg("lg", insightsPaths),
+    smallIcon: svg("sm", insightsPaths),
     pricePerSeat: 2.5,
+    tooltip: "Level up your team's productivity by using the included Hubstaff Insights add-on. You can view and compare activity, create automated notifications about your team's behavior and work patterns, and even know if any unusual activity is going on during work hours.\n\nThe Team plan includes a 3-month trial for orgs new to Insights.",
     features: [
       "Unusual activity detection",
       "Unproductive apps & URLs",
@@ -175,7 +175,9 @@ export const ADDONS: Addon[] = [
     id: 2,
     name: "Silent app",
     icon: svg("lg", silentPaths),
+    smallIcon: svg("sm", silentPaths),
     pricePerSeat: 2.5,
+    tooltip: "Track time and activity in the background on company-owned devices. Auto start/stop time tracking policies.",
     features: [
       "Track time and activity in the background on company-owned devices",
       "Auto start/stop time tracking policies",
@@ -185,7 +187,9 @@ export const ADDONS: Addon[] = [
     id: 3,
     name: "Tasks",
     icon: svg("lg", tasksPaths),
+    smallIcon: svg("sm", tasksPaths),
     pricePerSeat: 2.5,
+    tooltip: "Finish big jobs faster, enhance team collaboration, and get things done more quickly with our included task management tool, Hubstaff Tasks. With Kanban boards, automated check-ins, and customizable templates, meeting deadlines and keeping work organized is easier than ever.",
     features: [
       "Kanban view",
       "Timeline view",
@@ -198,7 +202,9 @@ export const ADDONS: Addon[] = [
     id: 4,
     name: "More screenshots",
     icon: svg("lg", screenshotPaths),
+    smallIcon: svg("sm", screenshotPaths),
     pricePerSeat: 2.5,
+    tooltip: "Allow up to 10 screenshots every 10 minutes for team members, including all secondary monitors in use.",
     features: [
       "Allow up to 10 screenshots every 10 minutes for team members",
       "Includes all secondary monitors in use",
@@ -208,7 +214,9 @@ export const ADDONS: Addon[] = [
     id: 5,
     name: "Data retention",
     icon: svg("lg", retentionPaths),
+    smallIcon: svg("sm", retentionPaths),
     pricePerSeat: 1.67,
+    tooltip: "Extend your data retention to 6 years across time & activity data, calendar & limits, and finances.",
     features: [
       "Data retention extended to 6 years",
       "Time & activity data",
@@ -220,7 +228,9 @@ export const ADDONS: Addon[] = [
     id: 6,
     name: "Locations",
     icon: svg("lg", locationsPaths),
+    smallIcon: svg("sm", locationsPaths),
     pricePerSeat: 3.33,
+    tooltip: "Field-based teams everywhere will save time and money with our included Locations features. With GPS time and location tracking, work orders, and geofencing features, crews can spend more time at job sites and less time on paperwork.",
     features: [
       "Location tracking on mobile",
       "Job sites with geofences",
@@ -229,10 +239,3 @@ export const ADDONS: Addon[] = [
     ],
   },
 ]
-
-export const ADDON_SMALL_ICONS: Record<string, ReactNode> = {
-  Insights:     svg("sm", insightsPaths),
-  "Silent app": svg("sm", silentPaths),
-  Tasks:        svg("sm", tasksPaths),
-  Locations:    svg("sm", locationsPaths),
-}
