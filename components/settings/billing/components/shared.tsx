@@ -127,13 +127,40 @@ export function SimpleDropdown({ value, options, onChange, placeholder, searchab
 }
 
 export function Tip({ text }: { text: string }) {
+  const [pos, setPos] = useState<{ top: number; left?: number; right?: number } | null>(null)
+  const iconRef = useRef<HTMLDivElement>(null)
+
+  const show = () => {
+    if (!iconRef.current) return
+    const rect = iconRef.current.getBoundingClientRect()
+    const tipWidth = 208 // w-52
+    const spaceRight = window.innerWidth - rect.right
+    if (spaceRight >= tipWidth + 12) {
+      setPos({ top: rect.top + rect.height / 2, left: rect.right + 8 })
+    } else {
+      setPos({ top: rect.top + rect.height / 2, right: window.innerWidth - rect.left + 8 })
+    }
+  }
+
   return (
-    <div className="group relative inline-flex items-center">
+    <div ref={iconRef} className="inline-flex items-center" onMouseEnter={show} onMouseLeave={() => setPos(null)}>
       <Info className="w-3.5 h-3.5 text-slate-400 cursor-help" />
-      <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 w-52 bg-slate-800 text-white text-xs rounded-lg px-3 py-2 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-[60] leading-relaxed whitespace-normal">
-        {text}
-        <div className="absolute right-full top-1/2 -translate-y-1/2 border-4 border-transparent border-r-slate-800" />
-      </div>
+      {pos && createPortal(
+        <div
+          style={{
+            position: "fixed",
+            top: pos.top,
+            ...(pos.left !== undefined ? { left: pos.left } : { right: pos.right }),
+            transform: "translateY(-50%)",
+            zIndex: 9999,
+            width: "13rem",
+          }}
+          className="bg-slate-800 text-white text-xs rounded-lg px-3 py-2 shadow-lg leading-relaxed pointer-events-none"
+        >
+          {text}
+        </div>,
+        document.body
+      )}
     </div>
   )
 }
