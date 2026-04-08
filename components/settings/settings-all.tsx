@@ -9,6 +9,9 @@ interface SettingsCard {
   description: string
   link: string
   navigateTo: string | null
+  /** Optional icon container / icon color (default: purple theme) */
+  iconWrapClass?: string
+  iconClass?: string
 }
 
 const cards: SettingsCard[] = [
@@ -18,7 +21,7 @@ const cards: SettingsCard[] = [
   { icon: "calendar_today", title: "Schedules",             description: "Shift management, corporate holidays, time-off policies, and attendance tracking.",   link: "Manage schedules",    navigateTo: "settings-schedules"    },
   { icon: "payments",       title: "Billing",               description: "Review subscription plans, update payment methods, and download past invoices.",      link: "Manage billing",      navigateTo: "settings-billing"      },
   { icon: "hub",            title: "Integrations",          description: "Connect with third-party tools like Slack, Jira, Trello, and GitHub.",               link: "Manage integrations", navigateTo: "settings-integrations" },
-  { icon: "receipt_long",   title: "Invoicing",             description: "Auto-invoicing rules, tax rate configurations, net terms, and client portal settings.", link: "Manage invoicing",  navigateTo: "financials-invoices"   },
+  { icon: "description",    title: "Policies",              description: "Time off accrual schedules, paid and unpaid rules, and who is covered by each policy.", link: "Manage policies",   navigateTo: "settings-policies",     iconWrapClass: "bg-blue-50 group-hover:bg-blue-100/90", iconClass: "text-blue-600" },
 ]
 
 export function SettingsAllPage({ onNavigate }: { onNavigate: (id: string) => void }) {
@@ -61,7 +64,7 @@ export function SettingsAllPage({ onNavigate }: { onNavigate: (id: string) => vo
         </header>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {cards.map(({ icon, title, description, link, navigateTo }) => (
+          {cards.map(({ icon, title, description, link, navigateTo, iconWrapClass, iconClass }) => (
             <div
               key={title}
               onClick={() => navigateTo && onNavigate(navigateTo)}
@@ -71,8 +74,13 @@ export function SettingsAllPage({ onNavigate }: { onNavigate: (id: string) => vo
               )}
             >
               <div className="flex justify-between items-start mb-5">
-                <div className="w-11 h-11 bg-[#eaedff] rounded-xl flex items-center justify-center transition-colors group-hover:bg-[#6b38d4]/10">
-                  <span className="ms-icon text-[#6b38d4]">{icon}</span>
+                <div
+                  className={cn(
+                    "w-11 h-11 rounded-xl flex items-center justify-center transition-colors",
+                    iconWrapClass ?? "bg-[#eaedff] group-hover:bg-[#6b38d4]/10"
+                  )}
+                >
+                  <span className={cn("ms-icon", iconClass ?? "text-[#6b38d4]")}>{icon}</span>
                 </div>
                 <span className="ms-icon text-[#3d4a3d]/30 group-hover:text-[#006e2f] transition-colors">chevron_right</span>
               </div>

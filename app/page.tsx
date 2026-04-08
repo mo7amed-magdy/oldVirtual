@@ -14,6 +14,8 @@ import OrganizationSettingsPage from "@/components/settings/organization/section
 import MembersSettings from "@/components/settings/members/sections/members"
 import SchedulesSettings from "@/components/settings/general/sections/schedules"
 import { BillingPage } from "@/components/settings/billing/billing"
+import { IntegrationsSettingsPage } from "@/components/settings/integrations/integrations-page"
+import { PoliciesSettingsPage } from "@/components/settings/policy/policies-settings-page"
 import { SubscriptionPlans } from "@/components/settings/billing/sections/plans"
 import { TimesheetsViewEdit } from "@/components/timesheets/view-edit"
 import { TimesheetsApprovals } from "@/components/timesheets/approvals"
@@ -91,7 +93,8 @@ function renderContent(activeItem: string, setActiveItem: (id: string) => void) 
     case "settings-members":      return <MembersSettings onNavigate={setActiveItem} />
     case "settings-schedules":    return <SchedulesSettings onNavigate={setActiveItem} />
     case "settings-activity":     return <Placeholder title="Activity & Tracking" />
-    case "settings-integrations": return <Placeholder title="Integrations" />
+    case "settings-integrations": return <IntegrationsSettingsPage />
+    case "settings-policies":     return <PoliciesSettingsPage />
     case "settings-billing":      return <BillingPage onNavigate={setActiveItem} />
 
     // Sub-page: topbar shows  Settings › Billing › Subscription Plans

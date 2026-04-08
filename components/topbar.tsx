@@ -133,6 +133,13 @@ export function Topbar({ activeItem, onNavigate, isCollapsed = false, searchPlac
         <div className="flex items-center">
           <div ref={sectionRef} className="relative flex items-center gap-1.5">
 
+            {/* All settings landing: show a single "Settings" title (no "Settings › All settings") */}
+            {activeItem === "settings-all" ? (
+              <span className={cn("text-sm font-bold whitespace-nowrap rounded-lg px-2 py-1", t.pageBtn)}>
+                Settings
+              </span>
+            ) : (
+              <>
             {/* Segment 1: Section label (e.g. "Settings") */}
             <button
               onClick={() => { const p = currentSection?.pages[0]?.id ?? currentSection?.id; if (p) onNavigate(p) }}
@@ -224,6 +231,8 @@ export function Topbar({ activeItem, onNavigate, isCollapsed = false, searchPlac
                     </motion.div>
                   )}
                 </AnimatePresence>
+              </>
+            )}
               </>
             )}
           </div>

@@ -111,6 +111,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: "Schedules",           id: "settings-schedules"    },
       { label: "Activity & tracking", id: "settings-activity"     },
       { label: "Integrations",        id: "settings-integrations" },
+      { label: "Policies",            id: "settings-policies"     },
       { label: "Billing",             id: "settings-billing"      },
       // Sub-page: shown in breadcrumb as  Settings › Billing › Subscription Plans
       { label: "Subscription Plans",  id: "settings-billing-plans" },
