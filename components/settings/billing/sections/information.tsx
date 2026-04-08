@@ -12,11 +12,32 @@ import { Button } from "@/components/ui/button"
 
 const ADD_ONS = [
   {
-    name: "Insights", badge: "INSIGHTS", price: "$3", per: "/ seat / month", active: false, free: false,
+    name: "More screenshots", badge: "MORE SCREENSHOTS", price: "$3", per: "/ seat / month", active: false, free: false,
     colSpan: "lg:col-span-3",
+    headline: "Main features",
+    features: ["Allow up to 10 screenshots every 10 minutes for team members", "Includes all secondary monitors in use"],
+    cta: "Add add-on",
+  },
+  {
+    name: "Insights", badge: "INSIGHTS", price: "$3", per: "/ seat / month", active: false, free: false,
+    colSpan: "lg:col-span-5",
     headline: "Hubstaff's workforce analytics solution:",
     features: ["Unusual activity detection", "Unproductive apps & URLs", "Team leaderboard", "Smart notifications", "Focus & meeting time", "Core, non-core and unproductive work"],
     cta: "Add add-on",
+  },
+  {
+    name: "Locations", badge: "LOCATIONS", price: "$4", per: "/ seat / month", active: false, free: false,
+    colSpan: "lg:col-span-4",
+    headline: "Main features",
+    features: ["Location tracking on mobile", "Job sites with geofences", "Work orders", "Jobs"],
+    cta: "Add add-on",
+  },
+  {
+    name: "Tasks", badge: "TASKS", price: null, per: null, active: true, free: true,
+    colSpan: "lg:col-span-4",
+    headline: "Main features",
+    features: ["Kanban", "Timeline", "Comments", "Start/Due Dates", "Attachments"],
+    cta: "Remove add-on", ctaOutline: true,
   },
   {
     name: "Silent app", badge: "SILENT APP", price: "$3", per: "/ seat / month", active: false, free: false,
@@ -27,32 +48,11 @@ const ADD_ONS = [
     extra: "Learn more",
   },
   {
-    name: "Tasks", badge: "TASKS", price: null, per: null, active: true, free: true,
-    colSpan: "lg:col-span-5",
-    headline: "Main features",
-    features: ["Kanban", "Timeline", "Comments", "Start/Due Dates", "Attachments"],
-    cta: "Remove add-on", ctaOutline: true,
-  },
-  {
-    name: "More screenshots", badge: "MORE SCREENSHOTS", price: "$3", per: "/ seat / month", active: false, free: false,
-    colSpan: "lg:col-span-3",
-    headline: "Main features",
-    features: ["Allow up to 10 screenshots every 10 minutes for team members", "Includes all secondary monitors in use"],
-    cta: "Add add-on",
-  },
-  {
     name: "Data retention", badge: "DATA RETENTION", price: "$2", per: "/ seat / month", active: false, free: false,
-    colSpan: "lg:col-span-4",
+    colSpan: "lg:col-span-3",
     headline: "Main features",
     features: ["This add-on extends data retention within Hubstaff from 3 to 6 years."],
     extra: "View the list of included data",
-    cta: "Add add-on",
-  },
-  {
-    name: "Locations", badge: "LOCATIONS", price: "$4", per: "/ seat / month", active: false, free: false,
-    colSpan: "lg:col-span-4",
-    headline: "Main features",
-    features: ["Location tracking on mobile", "Job sites with geofences", "Work orders", "Jobs"],
     cta: "Add add-on",
   },
 ]
@@ -252,31 +252,24 @@ function PaymentModal({ onClose }: { onClose: () => void }) {
               onClick={() => setTab("card")}
               className={cn(
                 "flex items-center gap-2 border rounded-xl px-5 py-3.5 text-sm transition-colors",
-                tab === "card"
-                  ? "border-slate-800 text-slate-800 font-bold"
-                  : "border-slate-200 text-slate-400 font-normal hover:border-slate-300"
+                tab === "card" ? "border-slate-800 text-slate-800 font-bold" : "border-slate-200 text-slate-400 font-normal hover:border-slate-300"
               )}
             >
               <CreditCard className={cn("w-4 h-4", tab === "card" ? "text-slate-800" : "text-slate-400")} />
               Card
             </button>
-
             <button
               onClick={() => setTab("bank")}
               className={cn(
                 "flex items-center justify-between border rounded-xl px-5 py-3.5 text-sm transition-colors",
-                tab === "bank"
-                  ? "border-slate-800 text-slate-800 font-bold"
-                  : "border-slate-200 text-slate-400 font-normal hover:border-slate-300"
+                tab === "bank" ? "border-slate-800 text-slate-800 font-bold" : "border-slate-200 text-slate-400 font-normal hover:border-slate-300"
               )}
             >
               <span className="flex items-center gap-2">
                 <Building2 className={cn("w-4 h-4", tab === "bank" ? "text-slate-800" : "text-slate-400")} />
                 Bank
               </span>
-              {tab !== "bank" && (
-                <span className="text-xs bg-green-500 text-white px-1.5 py-0.5 rounded font-bold">$5 back</span>
-              )}
+              {tab !== "bank" && <span className="text-xs bg-green-500 text-white px-1.5 py-0.5 rounded font-bold">$5 back</span>}
             </button>
           </div>
 
@@ -294,7 +287,6 @@ function PaymentModal({ onClose }: { onClose: () => void }) {
                     </span>
                     <X className={cn("w-4 h-4 text-slate-400 transition-transform", linkOpen ? "rotate-0" : "rotate-45")} />
                   </button>
-
                   <AnimatePresence>
                     {linkOpen && (
                       <motion.div
@@ -373,12 +365,10 @@ function PaymentModal({ onClose }: { onClose: () => void }) {
                 <div className="bg-green-500 text-white text-sm rounded-xl px-5 py-3 flex items-center gap-2">
                   🏷️ <span>Get $5 when you pay for the first time with your bank. <button className="underline font-semibold">See terms</button></span>
                 </div>
-
                 <div className="relative">
                   <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                   <input placeholder="Search for your bank" className="w-full border border-slate-200 rounded-xl pl-10 pr-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" value={bankSearch} onChange={e => setBankSearch(e.target.value)} />
                 </div>
-
                 <div className="grid grid-cols-4 gap-3">
                   {filtered.map(bank => (
                     <button key={bank.name} onClick={() => setSelectedBank(bank)} className="flex flex-col items-center gap-2 p-3 rounded-xl border border-slate-100 hover:border-slate-300 hover:bg-slate-50 transition-all">
@@ -387,7 +377,6 @@ function PaymentModal({ onClose }: { onClose: () => void }) {
                     </button>
                   ))}
                 </div>
-
                 <div className="flex items-center gap-1 text-xs text-slate-400"><Lock className="w-3 h-3" /> Safe and secure.</div>
               </motion.div>
             )}
@@ -409,7 +398,11 @@ function PaymentModal({ onClose }: { onClose: () => void }) {
 
 function AddonCard({ addon, onToggle }: { addon: typeof ADD_ONS[number]; onToggle: () => void }) {
   return (
-    <div className={cn("relative overflow-hidden rounded-xl border transition-all", addon.active && !addon.free ? "border-blue-400 shadow-sm" : "border-slate-200", addon.colSpan)}>
+    <div className={cn(
+      "relative overflow-hidden rounded-xl border-2 transition-all",
+      addon.active && !addon.free ? "border-blue-400 shadow-sm" : "border-slate-300",
+      addon.colSpan
+    )}>
       <div className="flex items-center gap-3 p-4">
         <Badge variant={addon.active ? "default" : "secondary"} className={cn(addon.active && !addon.free ? "bg-blue-500 text-white" : "", addon.free ? "bg-purple-500 text-white" : "")}>
           {addon.badge}
@@ -472,18 +465,13 @@ export function BillingInformation({
 
         <div className="space-y-8">
           <div>
-            <h2 className="text-base font-bold text-slate-800 mb-3">Your plan</h2>
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Status</p>
-            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500 text-white mb-3">Active</span>
+            <div className="flex items-center gap-2.5 mb-3">
+              <h2 className="text-base font-bold text-slate-800">Your plan</h2>
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500 text-white">Active</span>
+            </div>
             <div className="flex items-center gap-2 mb-2">
               <button className="px-4 py-1.5 text-sm border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 transition-colors">Team — Monthly</button>
-              {/* ← wired to onChangePlan */}
-              <button
-                onClick={onChangePlan}
-                className="px-4 py-1.5 text-sm border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 transition-colors"
-              >
-                Change plan
-              </button>
+              <button onClick={onChangePlan} className="px-4 py-1.5 text-sm border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 transition-colors">Change plan</button>
             </div>
             <div className="text-sm text-slate-500 flex items-center gap-1.5">
               <Tip text="Number of paid, occupied, and open seats in your plan" />
@@ -501,9 +489,10 @@ export function BillingInformation({
 
         <div className="space-y-8">
           <div>
-            <h2 className="text-base font-bold text-slate-800 mb-2">Payment method</h2>
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Status</p>
-            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500 text-white mb-3">Active</span>
+            <div className="flex items-center gap-2.5 mb-2">
+              <h2 className="text-base font-bold text-slate-800">Payment method</h2>
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500 text-white">Active</span>
+            </div>
             <div className="flex items-center gap-2 flex-wrap">
               <button onClick={() => setShowDetailsModal(true)} className="px-4 py-1.5 text-sm border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 transition-colors">View payment details</button>
               <button onClick={() => setShowPaymentModal(true)} className="px-4 py-1.5 text-sm bg-blue-500 hover:bg-blue-600 text-white rounded-lg transition-colors">Change payment method</button>
