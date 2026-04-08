@@ -7,76 +7,7 @@ import { cn } from "@/lib/utils"
 import { Tip, ReferralModal } from "../components/shared"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-
-// ─── Constants ───────────────────────────────────────────────────────────────
-
-const ADD_ONS = [
-  {
-    name: "More screenshots", badge: "MORE SCREENSHOTS", price: "$3", per: "/ seat / month", active: false, free: false,
-    colSpan: "lg:col-span-3",
-    headline: "Main features",
-    features: ["Allow up to 10 screenshots every 10 minutes for team members", "Includes all secondary monitors in use"],
-    cta: "Add add-on",
-  },
-  {
-    name: "Insights", badge: "INSIGHTS", price: "$3", per: "/ seat / month", active: false, free: false,
-    colSpan: "lg:col-span-5",
-    headline: "Hubstaff's workforce analytics solution:",
-    features: ["Unusual activity detection", "Unproductive apps & URLs", "Team leaderboard", "Smart notifications", "Focus & meeting time", "Core, non-core and unproductive work"],
-    cta: "Add add-on",
-  },
-  {
-    name: "Locations", badge: "LOCATIONS", price: "$4", per: "/ seat / month", active: false, free: false,
-    colSpan: "lg:col-span-4",
-    headline: "Main features",
-    features: ["Location tracking on mobile", "Job sites with geofences", "Work orders", "Jobs"],
-    cta: "Add add-on",
-  },
-  {
-    name: "Tasks", badge: "TASKS", price: null, per: null, active: true, free: true,
-    colSpan: "lg:col-span-4",
-    headline: "Main features",
-    features: ["Kanban", "Timeline", "Comments", "Start/Due Dates", "Attachments"],
-    cta: "Remove add-on", ctaOutline: true,
-  },
-  {
-    name: "Silent app", badge: "SILENT APP", price: "$3", per: "/ seat / month", active: false, free: false,
-    colSpan: "lg:col-span-5",
-    headline: "Main features",
-    features: ["Track time and activity in the background on company-owned devices.", "Auto start/stop time tracking policies."],
-    cta: "Try it for free",
-    extra: "Learn more",
-  },
-  {
-    name: "Data retention", badge: "DATA RETENTION", price: "$2", per: "/ seat / month", active: false, free: false,
-    colSpan: "lg:col-span-3",
-    headline: "Main features",
-    features: ["This add-on extends data retention within Hubstaff from 3 to 6 years."],
-    extra: "View the list of included data",
-    cta: "Add add-on",
-  },
-]
-
-const BANKS = [
-  { name: "Chase",             color: "#117ACA", letter: "C" },
-  { name: "Mercury",           color: "#6B7280", letter: "M" },
-  { name: "USAA Bank",         color: "#003087", letter: "U" },
-  { name: "Bank of America",   color: "#E31837", letter: "B" },
-  { name: "Navy Federal Cre.", color: "#002868", letter: "N" },
-  { name: "E*TRADE",           color: "#6F2DA8", letter: "E" },
-  { name: "Netspend",          color: "#F97316", letter: "N" },
-  { name: "Wells Fargo",       color: "#CC0000", letter: "W" },
-  { name: "Capital One",       color: "#D22730", letter: "C" },
-  { name: "Santander Bank",    color: "#EA1A1A", letter: "S" },
-  { name: "US Bank",           color: "#CC0000", letter: "U" },
-  { name: "PNC Bank",          color: "#F58220", letter: "P" },
-]
-
-const SAVED_CARDS = [
-  { id: "1", type: "Card", last4: "9956", brand: "Visa",       expiry: "08/26", default: true  },
-  { id: "2", type: "Card", last4: "4242", brand: "Mastercard", expiry: "12/27", default: false },
-  { id: "3", type: "Card", last4: "1234", brand: "Amex",       expiry: "03/25", default: false },
-]
+import { ADD_ONS, BANKS, SAVED_CARDS, type AddOn } from "@/constants/settings/billing/info"
 
 // ─── Payment Details Modal ────────────────────────────────────────────────────
 
@@ -396,47 +327,111 @@ function PaymentModal({ onClose }: { onClose: () => void }) {
 
 // ─── Addon Card ───────────────────────────────────────────────────────────────
 
-function AddonCard({ addon, onToggle }: { addon: typeof ADD_ONS[number]; onToggle: () => void }) {
+function AddonCard({ addon, onToggle }: { addon: AddOn; onToggle: () => void }) {
+  const cols = addon.featuresColumns === 2 ? "grid-cols-2" : "grid-cols-1"
+
+  // Shared CTA button
+  const ctaButton = (
+    <Button
+      size="sm"
+      variant={addon.ctaOutline || (addon.active && !addon.free) ? "outline" : "default"}
+      className={cn(!addon.ctaOutline && !addon.active ? "bg-blue-500 hover:bg-blue-600 text-white" : "")}
+      onClick={onToggle}
+    >
+      {addon.active && !addon.free ? "Remove add-on" : addon.cta}
+    </Button>
+  )
+
+  // Shared price block
+  const priceBlock = (
+    <div>
+      {addon.price
+        ? <>
+            <span className="font-mono text-4xl font-semibold tracking-tight text-slate-800">{addon.price}</span>
+            <span className="text-slate-400 text-xs ml-1">{addon.per}</span>
+          </>
+        : <span className="font-mono text-2xl font-semibold tracking-tight text-purple-500">Free</span>
+      }
+      {addon.extra && <button className="mt-2 text-xs text-blue-500 hover:underline block">{addon.extra}</button>}
+    </div>
+  )
+
+  // Shared features list
+  const featuresList = (
+    <ul className={cn("grid gap-2", cols)}>
+      {addon.features.map(f => (
+        <li key={f} className="flex items-start gap-2 text-xs text-slate-500">
+          <CheckCircle2 className="w-3.5 h-3.5 text-blue-500 shrink-0 mt-0.5" /> {f}
+        </li>
+      ))}
+    </ul>
+  )
+
   return (
     <div className={cn(
       "relative overflow-hidden rounded-xl border-2 transition-all",
       addon.active && !addon.free ? "border-blue-400 shadow-sm" : "border-slate-300",
       addon.colSpan
     )}>
-      <div className="flex items-center gap-3 p-4">
-        <Badge variant={addon.active ? "default" : "secondary"} className={cn(addon.active && !addon.free ? "bg-blue-500 text-white" : "", addon.free ? "bg-purple-500 text-white" : "")}>
+
+      {/* ── Top bar: badge / active status / [price for Insights] / button ── */}
+      <div className="flex flex-wrap items-center gap-3 p-4">
+        <Badge
+          variant={addon.active ? "default" : "secondary"}
+          className={cn(
+            addon.active && !addon.free ? "bg-blue-500 text-white" : "",
+            addon.free ? "bg-purple-500 text-white" : ""
+          )}
+        >
           {addon.badge}
         </Badge>
-        {addon.free && <Badge variant="outline" className="text-purple-500 border-purple-200">FREE</Badge>}
+
+        {addon.free && (
+          <Badge variant="outline" className="text-purple-500 border-purple-200">FREE</Badge>
+        )}
+
         {addon.active && (
           <span className="flex items-center gap-1 text-xs text-emerald-500">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block" /> Active
           </span>
         )}
-        <div className="ml-auto">
-          <Button size="sm" variant={addon.ctaOutline || (addon.active && !addon.free) ? "outline" : "default"} className={cn(!addon.ctaOutline && !addon.active ? "bg-blue-500 hover:bg-blue-600 text-white" : "")} onClick={onToggle}>
-            {addon.active && !addon.free ? "Remove add-on" : addon.cta}
-          </Button>
-        </div>
+
+        {/* Insights: price sits between badge and button */}
+        {addon.priceInHeader && (
+          <div className="flex items-baseline gap-1">
+            <span className="font-mono text-xl font-semibold tracking-tight text-slate-800">{addon.price}</span>
+            <span className="text-slate-400 text-xs">{addon.per}</span>
+          </div>
+        )}
+
+        <div className="ml-auto">{ctaButton}</div>
       </div>
-      <div className="flex flex-col p-4 lg:flex-row">
-        <div className="pb-4 lg:w-[35%]">
-          {addon.price
-            ? <><span className="font-mono text-4xl font-semibold tracking-tight text-slate-800">{addon.price}</span><span className="text-slate-400 text-xs ml-1">{addon.per}</span></>
-            : <span className="font-mono text-2xl font-semibold tracking-tight text-purple-500">Free</span>
-          }
-          {addon.extra && <button className="mt-2 text-xs text-blue-500 hover:underline block">{addon.extra}</button>}
-        </div>
-        <div className="lg:w-[65%]">
-          <p className="text-xs font-bold text-slate-600 mb-2">{addon.headline}</p>
-          <ul className="grid gap-2">
-            {addon.features.map(f => (
-              <li key={f} className="flex items-start gap-2 text-xs text-slate-500">
-                <CheckCircle2 className="w-3.5 h-3.5 text-blue-500 shrink-0 mt-0.5" /> {f}
-              </li>
-            ))}
-          </ul>
-        </div>
+
+      {/* ── Body ── */}
+      <div className="px-4 pb-4">
+        {addon.priceInHeader ? (
+          /* INSIGHTS layout: headline then 2-col features, no price block in body */
+          <div>
+            <p className="text-xs font-bold text-slate-600 mb-2">{addon.headline}</p>
+            {featuresList}
+          </div>
+        ) : addon.headlineUnderPrice ? (
+          /* MORE SCREENSHOTS layout: price → headline → features stacked vertically */
+          <div className="space-y-3">
+            {priceBlock}
+            <p className="text-xs font-bold text-slate-600">{addon.headline}</p>
+            {featuresList}
+          </div>
+        ) : (
+          /* DEFAULT layout: side-by-side price | features */
+          <div className="flex flex-col lg:flex-row gap-4">
+            <div className="lg:w-[35%]">{priceBlock}</div>
+            <div className="lg:w-[65%]">
+              <p className="text-xs font-bold text-slate-600 mb-2">{addon.headline}</p>
+              {featuresList}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )
@@ -454,7 +449,7 @@ export function BillingInformation({
   const [showReferral, setShowReferral] = useState(false)
   const [showPaymentModal, setShowPaymentModal] = useState(false)
   const [showDetailsModal, setShowDetailsModal] = useState(false)
-  const [addOns, setAddOns] = useState(ADD_ONS)
+  const [addOns, setAddOns] = useState<AddOn[]>(ADD_ONS as unknown as AddOn[])
 
   const toggleAddon = (name: string) =>
     setAddOns(p => p.map(a => a.name === name ? { ...a, active: !a.active } : a))
