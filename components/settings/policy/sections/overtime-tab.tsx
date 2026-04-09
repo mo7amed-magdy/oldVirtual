@@ -1,32 +1,70 @@
 "use client"
 
+import { useState } from "react"
+import { motion, AnimatePresence } from "framer-motion"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/theme-context"
+import { OVERTIME_SIDEBAR, type OvertimeSidebarKey } from "@/constants/settings/policy"
+import { OvertimePoliciesPanel } from "../overtime/overtime-policies-panel"
+import { OvertimeNotificationsPanel } from "../overtime/overtime-notifications-panel"
 
 export function OvertimeTab() {
   const { isDark } = useTheme()
+  const [side, setSide] = useState<OvertimeSidebarKey>("policies")
 
   return (
-    <div className="w-full flex flex-col items-center justify-center py-20 gap-3 max-w-lg mx-auto text-center">
-      <div
+    <div className="flex flex-col lg:flex-row gap-0 min-h-[420px] w-full">
+      <aside
         className={cn(
-          "w-16 h-16 rounded-2xl flex items-center justify-center mb-1",
-          isDark ? "bg-white/5" : "bg-slate-100"
+          "lg:w-56 shrink-0 border-b lg:border-b-0 lg:border-r pb-2 lg:pb-0 lg:pr-2",
+          isDark ? "border-white/10" : "border-slate-200"
         )}
       >
-        <svg className={cn("w-8 h-8", isDark ? "text-white/30" : "text-slate-400")} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={1.5}
-            d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"
-          />
-        </svg>
+        <nav className="flex lg:flex-col gap-0 overflow-x-auto lg:overflow-visible">
+          {OVERTIME_SIDEBAR.map(item => {
+            const active = side === item.k
+            return (
+              <button
+                key={item.k}
+                type="button"
+                onClick={() => setSide(item.k)}
+                className={cn(
+                  "relative px-4 py-3 text-left text-sm font-semibold whitespace-nowrap transition-colors lg:rounded-l-lg border-b-2 lg:border-b-0 border-transparent",
+                  active && "border-blue-500 lg:border-transparent",
+                  active
+                    ? isDark
+                      ? "text-blue-400 bg-white/[0.04]"
+                      : "text-blue-600 bg-blue-50/80"
+                    : isDark
+                      ? "text-white/45 hover:text-white/70 hover:bg-white/[0.02]"
+                      : "text-slate-500 hover:text-slate-800 hover:bg-slate-50"
+                )}
+              >
+                {active && (
+                  <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 rounded-full lg:block hidden bg-blue-500" />
+                )}
+                <span className="lg:pl-2">{item.l}</span>
+              </button>
+            )
+          })}
+        </nav>
+      </aside>
+
+      <div className="flex-1 min-w-0 pt-4 lg:pt-0 lg:pl-8">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={side}
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.12 }}
+            className="w-full"
+          >
+            {side === "policies" && <OvertimePoliciesPanel />}
+            {side === "notifications" && <OvertimeNotificationsPanel />}
+          </motion.div>
+        </AnimatePresence>
       </div>
-      <h3 className={cn("text-lg font-bold", isDark ? "text-[#dce1fb]" : "text-slate-900")}>Overtime</h3>
-      <p className={cn("text-sm", isDark ? "text-[#bccbb9]" : "text-slate-500")}>
-        Set weekly thresholds, daily overtime, and rates. Overtime policy tools will appear here in a future update.
-      </p>
     </div>
   )
 }

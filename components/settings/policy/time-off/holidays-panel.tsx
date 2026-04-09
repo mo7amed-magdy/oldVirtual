@@ -1,12 +1,20 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { AnimatePresence, motion } from "framer-motion"
-import { X, Check, Info } from "lucide-react"
+import { format } from "date-fns"
+import { X, Check, Calendar as CalendarIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/theme-context"
-import { HOLIDAY_PRESET_OPTIONS } from "@/constants/settings/policy"
+import {
+  HOLIDAY_TEMPLATE_OPTIONS,
+  HOLIDAY_TEMPLATE_DEFAULT_NAMES,
+} from "@/constants/settings/policy"
 import { SimpleDropdown } from "@/constants/settings/policy/components/shared"
+import { Calendar } from "@/components/ui/calendar"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Switch } from "@/components/ui/switch"
+import { AssignMembersThroughStep } from "../components/assign-members-through"
 
 function HolidayStepper({ step }: { step: 1 | 2 }) {
   return (
@@ -25,7 +33,12 @@ function HolidayStepper({ step }: { step: 1 | 2 }) {
           >
             {step > 1 ? <Check className="w-4 h-4 stroke-[3]" /> : "1"}
           </div>
-          <span className={cn("text-[10px] font-bold uppercase tracking-wider", step >= 1 ? "text-blue-500" : "text-slate-400")}>
+          <span
+            className={cn(
+              "text-[10px] font-bold uppercase tracking-wider",
+              step === 1 ? "text-blue-500" : "text-slate-400"
+            )}
+          >
             Set up holiday
           </span>
         </div>
@@ -39,7 +52,12 @@ function HolidayStepper({ step }: { step: 1 | 2 }) {
           >
             2
           </div>
-          <span className={cn("text-[10px] font-bold uppercase tracking-wider", step === 2 ? "text-blue-500" : "text-slate-400")}>
+          <span
+            className={cn(
+              "text-[10px] font-bold uppercase tracking-wider",
+              step === 2 ? "text-blue-500" : "text-slate-400"
+            )}
+          >
             Assign members
           </span>
         </div>
@@ -50,8 +68,38 @@ function HolidayStepper({ step }: { step: 1 | 2 }) {
 
 function AddHolidayModal({ onClose }: { onClose: () => void }) {
   const [step, setStep] = useState<1 | 2>(1)
-  const [holiday, setHoliday] = useState("")
-  const [assignment, setAssignment] = useState("")
+  const [template, setTemplate] = useState("")
+  const [holidayName, setHolidayName] = useState("")
+  const [paidHours, setPaidHours] = useState("0")
+  const [holidayDate, setHolidayDate] = useState<Date | undefined>(undefined)
+  const [occursAnnually, setOccursAnnually] = useState(false)
+  const [dateOpen, setDateOpen] = useState(false)
+
+  useEffect(() => {
+    if (!template) {
+      setHolidayName("")
+      return
+    }
+    const preset = HOLIDAY_TEMPLATE_DEFAULT_NAMES[template]
+    if (preset !== undefined) {
+      setHolidayName(preset)
+    } else if (template === "Custom") {
+      setHolidayName("")
+      setHolidayDate(undefined)
+    } else {
+      setHolidayName(template)
+    }
+  }, [template])
+
+  const isCustom = template === "Custom"
+  const paidHoursNum = Number.parseFloat(paidHours)
+  const step1Valid =
+    Boolean(template.trim()) &&
+    Boolean(holidayName.trim()) &&
+    paidHours.trim() !== "" &&
+    !Number.isNaN(paidHoursNum) &&
+    paidHoursNum >= 0 &&
+    (!isCustom || holidayDate !== undefined)
 
   return (
     <motion.div
@@ -62,7 +110,10 @@ function AddHolidayModal({ onClose }: { onClose: () => void }) {
     >
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
       <motion.div
-        className="relative z-10 bg-white rounded-2xl shadow-2xl w-full max-w-lg flex flex-col"
+        className={cn(
+          "relative z-10 bg-white rounded-2xl shadow-2xl w-full flex flex-col min-h-0",
+          step === 2 ? "max-w-2xl" : "max-w-xl"
+        )}
         style={{ maxHeight: "90vh" }}
         initial={{ scale: 0.96, opacity: 0, y: 8 }}
         animate={{ scale: 1, opacity: 1, y: 0 }}
@@ -78,17 +129,111 @@ function AddHolidayModal({ onClose }: { onClose: () => void }) {
         <div className="px-8 pt-2 pb-2 shrink-0">
           <HolidayStepper step={step} />
         </div>
+
         {step === 1 ? (
           <>
-            <div className="px-8 pb-6 flex-1 overflow-y-auto">
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Holiday*</p>
-              <SimpleDropdown
-                value={holiday}
-                options={[...HOLIDAY_PRESET_OPTIONS]}
-                onChange={setHoliday}
-                placeholder="Select holiday"
-                searchable
-              />
+            <div className="px-8 pb-6 flex-1 overflow-y-auto space-y-4">
+              <div>
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Holiday*</p>
+                <SimpleDropdown
+                  value={template}
+                  options={[...HOLIDAY_TEMPLATE_OPTIONS]}
+                  onChange={setTemplate}
+                  placeholder="Select holiday"
+                  searchable
+                />
+              </div>
+
+              {template ? (
+                <>
+                  <p className="text-sm text-slate-600">Choose how you want to set up holidays</p>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="sm:col-span-2">
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Holiday name*</p>
+                      <input
+                        value={holidayName}
+                        onChange={e => setHolidayName(e.target.value)}
+                        placeholder={isCustom ? "Enter the holiday name" : "Holiday name"}
+                        className="w-full border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-blue-400"
+                      />
+                    </div>
+                    <div className="sm:col-span-1">
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Paid hours*</p>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        step={0.25}
+                        value={paidHours}
+                        onChange={e => setPaidHours(e.target.value)}
+                        placeholder="0"
+                        className="w-full border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-blue-400 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      />
+                    </div>
+                  </div>
+
+                  {isCustom && (
+                    <div className="flex flex-col sm:flex-row sm:items-end gap-4">
+                      <div className="flex-1">
+                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">
+                          Select date<span className="text-blue-500">*</span>
+                        </p>
+                        <Popover open={dateOpen} onOpenChange={setDateOpen}>
+                          <PopoverTrigger asChild>
+                            <button
+                              type="button"
+                              className={cn(
+                                "w-full flex items-center justify-between gap-2 border rounded-xl px-4 py-3 text-sm text-left transition-colors bg-white",
+                                dateOpen || holidayDate
+                                  ? "border-blue-400 ring-1 ring-blue-400"
+                                  : "border-slate-200 hover:border-slate-300"
+                              )}
+                            >
+                              <span className={holidayDate ? "text-slate-800" : "text-slate-400"}>
+                                {holidayDate ? format(holidayDate, "EEE, MMM d, yyyy") : "Select date"}
+                              </span>
+                              <CalendarIcon className="w-4 h-4 text-blue-500 shrink-0" />
+                            </button>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-auto p-0 overflow-hidden border-slate-200 shadow-xl" align="start">
+                            <Calendar
+                              mode="single"
+                              selected={holidayDate}
+                              onSelect={d => {
+                                setHolidayDate(d ?? undefined)
+                                if (d) setDateOpen(false)
+                              }}
+                              defaultMonth={holidayDate ?? new Date(2026, 3, 8)}
+                              className="p-0"
+                              classNames={{
+                                month_caption:
+                                  "flex items-center justify-center bg-blue-500 text-white text-sm font-semibold py-2.5 mb-0 rounded-none",
+                                nav: "absolute top-2 left-2 right-2 flex justify-between items-center z-10",
+                                button_previous:
+                                  "text-white hover:bg-white/15 size-8 rounded-md p-0 border-0 bg-transparent",
+                                button_next: "text-white hover:bg-white/15 size-8 rounded-md p-0 border-0 bg-transparent",
+                                weekday: "text-blue-600 text-[0.7rem] font-medium uppercase first:bg-slate-100 last:bg-slate-100 py-1",
+                              }}
+                            />
+                          </PopoverContent>
+                        </Popover>
+                      </div>
+                      <div className="flex items-center gap-3 pb-1 sm:pb-0">
+                        <Switch checked={occursAnnually} onCheckedChange={setOccursAnnually} className="data-[state=checked]:bg-blue-500" />
+                        <span className="text-sm text-slate-700">Occurs annually</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {!isCustom && (
+                    <div className="flex items-center gap-3">
+                      <Switch checked={occursAnnually} onCheckedChange={setOccursAnnually} className="data-[state=checked]:bg-blue-500" />
+                      <span className="text-sm text-slate-700">Occurs annually</span>
+                    </div>
+                  )}
+                </>
+              ) : null}
             </div>
             <div className="flex justify-between px-8 py-5 border-t border-slate-100">
               <button
@@ -101,7 +246,7 @@ function AddHolidayModal({ onClose }: { onClose: () => void }) {
               <button
                 type="button"
                 onClick={() => setStep(2)}
-                disabled={!holiday}
+                disabled={!step1Valid}
                 className="px-8 py-2.5 text-sm bg-blue-500 hover:bg-blue-600 disabled:opacity-40 text-white rounded-xl font-semibold"
               >
                 Next
@@ -109,49 +254,19 @@ function AddHolidayModal({ onClose }: { onClose: () => void }) {
             </div>
           </>
         ) : (
-          <>
-            <div className="px-8 pb-6 flex-1 overflow-y-auto space-y-4">
-              <p className="text-sm text-slate-600">Choose how you want to assign members to this holiday.</p>
-              <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 flex gap-3 text-sm text-slate-700">
-                <Info className="w-4 h-4 text-blue-500 shrink-0 mt-0.5" />
-                <p>
-                  Members assigned here will see the holiday on their calendar. You can refine assignments after saving.
-                </p>
-              </div>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Members</p>
-              <SimpleDropdown
-                value={assignment}
-                options={["All members", "By team", "By location"]}
-                onChange={setAssignment}
-                placeholder="Select assignment"
-              />
-            </div>
-            <div className="flex justify-between px-8 py-5 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-6 py-2.5 text-sm border border-slate-200 rounded-xl text-slate-700 hover:bg-slate-50"
-              >
-                Cancel
-              </button>
-              <div className="flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => setStep(1)}
-                  className="px-6 py-2.5 text-sm border border-slate-200 rounded-xl text-slate-700 hover:bg-slate-50"
-                >
-                  Back
-                </button>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="px-8 py-2.5 text-sm bg-blue-500 hover:bg-blue-600 text-white rounded-xl font-semibold"
-                >
-                  Save
-                </button>
-              </div>
-            </div>
-          </>
+          <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+            <AssignMembersThroughStep
+              introText="Choose how you want to assign members into holidays"
+              saveLabel="Save"
+              autoAddEntity="holiday"
+              methodVariant="rich"
+              methodPlaceholder="Select how to add members"
+              assignmentContext="holiday"
+              onBack={() => setStep(1)}
+              onSave={onClose}
+              onClose={onClose}
+            />
+          </div>
         )}
       </motion.div>
     </motion.div>

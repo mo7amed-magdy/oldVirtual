@@ -80,7 +80,8 @@ export function SimpleDropdown({ value, options, onChange, placeholder, searchab
             left: rect.left,
             minWidth: rect.width,
             width: "max-content",
-            zIndex: 9999,
+            maxWidth: "min(calc(100vw - 1rem), 24rem)",
+            zIndex: 100000,
           }}
           className="bg-white rounded-xl border border-slate-200 shadow-lg max-h-56 flex flex-col"
         >

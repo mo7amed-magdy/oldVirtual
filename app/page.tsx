@@ -16,6 +16,7 @@ import SchedulesSettings from "@/components/settings/general/sections/schedules"
 import { BillingPage } from "@/components/settings/billing/billing"
 import { IntegrationsSettingsPage } from "@/components/settings/integrations/integrations-page"
 import { PoliciesSettingsPage } from "@/components/settings/policy/policies-settings-page"
+import { EnterpriseSecuritySettingsPage } from "@/components/settings/enterprise-security/enterprise-security-page"
 import { SubscriptionPlans } from "@/components/settings/billing/sections/plans"
 import { TimesheetsViewEdit } from "@/components/timesheets/view-edit"
 import { TimesheetsApprovals } from "@/components/timesheets/approvals"
@@ -25,13 +26,17 @@ import { ActivityURLs } from "@/components/activity/urls"
 import { Projects } from "@/components/Projects/project-management"
 import { Tasks } from "@/components/Projects/task-management"
 import { Clients } from "@/components/Projects/client-management"
+import { TimeOffRequestsPage } from "@/components/Projects/time-off-requests-page"
 import { TimeAndActivityReport } from "@/components/reports/TimeAndActivity"
+import { ReportsAllPage } from "@/components/reports/reports-all-page"
 import { MembersPage } from "@/components/people/members"
 import { TeamsPage } from "@/components/people/teams"
 import { CreatePaymentsPage } from "@/components/financial/createpayments"
 import { PaymentRecordsPage } from "@/components/financial/payementsrecords"
 import { InvoicesPage } from "@/components/financial/invoices"
 import { ExpensesPage } from "@/components/financial/expenses"
+import { ManagePayrollPage } from "@/components/financial/manage-payroll"
+import { FinancialsOverviewPage } from "@/components/financial/financials-overview-page"
 
 function Placeholder({ title }: { title: string }) {
   const { isDark } = useTheme()
@@ -69,20 +74,24 @@ function renderContent(activeItem: string, setActiveItem: (id: string) => void) 
     case "pm-projects": return <Projects />
     case "pm-tasks":    return <Tasks />
     case "pm-clients":  return <Clients />
-    case "calendar-timeoff": return <Placeholder title="Time Off Requests" />
+    case "calendar-timeoff": return <TimeOffRequestsPage onNavigate={setActiveItem} />
 
     case "reports-time":     return <TimeAndActivityReport />
     case "reports-daily":    return <Placeholder title="Daily Totals (Weekly)" />
     case "reports-amounts":  return <Placeholder title="Amounts Owed" />
     case "reports-payments": return <Placeholder title="Payments Report" />
-    case "reports-all":      return <Placeholder title="All Reports" />
+    case "reports-all":      return <ReportsAllPage onNavigate={setActiveItem} />
     case "reports-custom":   return <Placeholder title="Customized Reports" />
+    case "reports-work-sessions": return <Placeholder title="Work sessions" />
+    case "reports-manual-edits": return <Placeholder title="Manual time edits" />
+    case "reports-audit":    return <Placeholder title="Audit log" />
+    case "reports-budgets":  return <Placeholder title="Budgets and limits" />
 
     case "people-members": return <MembersPage />
     case "people-teams":   return <TeamsPage />
 
-    case "financials-overview": return <Placeholder title="Financials Overview" />
-    case "financials-payroll":  return <Placeholder title="Manage Payroll" />
+    case "financials-overview": return <FinancialsOverviewPage onNavigate={setActiveItem} />
+    case "financials-payroll":  return <ManagePayrollPage onNavigate={setActiveItem} />
     case "financials-create":   return <CreatePaymentsPage />
     case "financials-records":  return <PaymentRecordsPage />
     case "financials-invoices": return <InvoicesPage />
@@ -95,6 +104,7 @@ function renderContent(activeItem: string, setActiveItem: (id: string) => void) 
     case "settings-activity":     return <Placeholder title="Activity & Tracking" />
     case "settings-integrations": return <IntegrationsSettingsPage />
     case "settings-policies":     return <PoliciesSettingsPage />
+    case "settings-enterprise-security": return <EnterpriseSecuritySettingsPage />
     case "settings-billing":      return <BillingPage onNavigate={setActiveItem} />
 
     // Sub-page: topbar shows  Settings › Billing › Subscription Plans

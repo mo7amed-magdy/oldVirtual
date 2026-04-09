@@ -1,28 +1,70 @@
 "use client"
 
+import { useState } from "react"
+import { motion, AnimatePresence } from "framer-motion"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/theme-context"
+import { WORK_BREAK_SIDEBAR, type WorkBreakSidebarKey } from "@/constants/settings/policy"
+import { WorkBreakPoliciesPanel } from "../work-breaks/work-break-policies-panel"
+import { WorkBreakNotificationsPanel } from "../work-breaks/work-break-notifications-panel"
 
 export function WorkBreaksTab() {
   const { isDark } = useTheme()
+  const [side, setSide] = useState<WorkBreakSidebarKey>("policies")
 
   return (
-    <div className="w-full flex flex-col items-center justify-center py-20 gap-3 max-w-lg mx-auto text-center">
-      <div
+    <div className="flex flex-col lg:flex-row gap-0 min-h-[420px] w-full">
+      <aside
         className={cn(
-          "w-16 h-16 rounded-2xl flex items-center justify-center mb-1",
-          isDark ? "bg-white/5" : "bg-slate-100"
+          "lg:w-56 shrink-0 border-b lg:border-b-0 lg:border-r pb-2 lg:pb-0 lg:pr-2",
+          isDark ? "border-white/10" : "border-slate-200"
         )}
       >
-        <svg className={cn("w-8 h-8", isDark ? "text-white/30" : "text-slate-400")} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-        </svg>
+        <nav className="flex lg:flex-col gap-0 overflow-x-auto lg:overflow-visible">
+          {WORK_BREAK_SIDEBAR.map(item => {
+            const active = side === item.k
+            return (
+              <button
+                key={item.k}
+                type="button"
+                onClick={() => setSide(item.k)}
+                className={cn(
+                  "relative px-4 py-3 text-left text-sm font-semibold whitespace-nowrap transition-colors lg:rounded-l-lg border-b-2 lg:border-b-0 border-transparent",
+                  active && "border-blue-500 lg:border-transparent",
+                  active
+                    ? isDark
+                      ? "text-blue-400 bg-white/[0.04]"
+                      : "text-blue-600 bg-blue-50/80"
+                    : isDark
+                      ? "text-white/45 hover:text-white/70 hover:bg-white/[0.02]"
+                      : "text-slate-500 hover:text-slate-800 hover:bg-slate-50"
+                )}
+              >
+                {active && (
+                  <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 rounded-full lg:block hidden bg-blue-500" />
+                )}
+                <span className="lg:pl-2">{item.l}</span>
+              </button>
+            )
+          })}
+        </nav>
+      </aside>
+
+      <div className="flex-1 min-w-0 pt-4 lg:pt-0 lg:pl-8">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={side}
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.12 }}
+            className="w-full"
+          >
+            {side === "policies" && <WorkBreakPoliciesPanel />}
+            {side === "notifications" && <WorkBreakNotificationsPanel />}
+          </motion.div>
+        </AnimatePresence>
       </div>
-      <h3 className={cn("text-lg font-bold", isDark ? "text-[#dce1fb]" : "text-slate-900")}>Work breaks</h3>
-      <p className={cn("text-sm", isDark ? "text-[#bccbb9]" : "text-slate-500")}>
-        Configure paid and unpaid break rules, minimum shift length, and compliance defaults. This section will be available
-        soon.
-      </p>
     </div>
   )
 }

@@ -50,14 +50,89 @@ export const SAMPLE_COUNTRY_OPTIONS = [
   "United States",
 ] as const
 
-export const HOLIDAY_PRESET_OPTIONS = [
+/** Holiday type dropdown (Add holiday modal) */
+export const HOLIDAY_TEMPLATE_OPTIONS = [
+  "Custom",
+  "Christian",
+  "Christmas Eve (Dec 24th)",
+  "Christmas Day (Dec 25th)",
   "New Year's Day",
   "Martin Luther King Jr. Day",
-  "Presidents' Day",
   "Memorial Day",
   "Independence Day",
   "Labor Day",
   "Thanksgiving Day",
-  "Christmas Day",
-  "Custom (enter manually)",
+] as const
+
+/** Default display name when a template is picked (empty = user fills in) */
+export const HOLIDAY_TEMPLATE_DEFAULT_NAMES: Record<string, string> = {
+  "Christmas Eve (Dec 24th)": "Christmas Eve",
+  "Christmas Day (Dec 25th)": "Christmas Day",
+  "New Year's Day": "New Year's Day",
+  Christian: "Christian holiday",
+}
+
+/** Step 2 assign method — rich list (title + description) */
+export const HOLIDAY_ASSIGN_METHOD_OPTIONS = [
+  {
+    value: "List of members",
+    title: "List of members",
+    description: "List of all members belonging to the organization",
+  },
+  {
+    value: "Home country and Employment type",
+    title: "Home country and Employment type",
+    description: "Group by location and/or employment type",
+  },
+  {
+    value: "Import CSV",
+    title: "Import CSV",
+    description: "Upload CSV file",
+  },
+] as const
+
+/** @deprecated Use HOLIDAY_TEMPLATE_OPTIONS */
+export const HOLIDAY_PRESET_OPTIONS = HOLIDAY_TEMPLATE_OPTIONS
+
+export const WORK_BREAK_SIDEBAR = [
+  { k: "policies" as const, l: "Work break policies" },
+  { k: "notifications" as const, l: "Work break notifications" },
+] as const
+
+export type WorkBreakSidebarKey = (typeof WORK_BREAK_SIDEBAR)[number]["k"]
+
+export const OVERTIME_SIDEBAR = [
+  { k: "policies" as const, l: "Overtime policies" },
+  { k: "notifications" as const, l: "Overtime notifications" },
+] as const
+
+export type OvertimeSidebarKey = (typeof OVERTIME_SIDEBAR)[number]["k"]
+
+export const WORK_BREAK_PAID_TYPES = ["Paid", "Unpaid"] as const
+
+export const WORK_BREAK_RESTRICTIONS = [
+  "No restrictions",
+  "Once per work session",
+  "Allow within every few hours",
+  "Allow after every few hours",
+] as const
+
+export const WORK_BREAK_NOTIFICATION_MEMBERS = [
+  { id: "1", name: "Bella Jeffery", hue: "bg-blue-500" },
+  { id: "2", name: "Joe Abraham", hue: "bg-blue-600" },
+  { id: "3", name: "Mahmoud Emad", hue: "bg-violet-500" },
+  { id: "4", name: "mazen salah", hue: "bg-blue-500" },
+] as const
+
+/** Create weekly overtime policy modal — weekly threshold (i) */
+export const OVERTIME_WEEKLY_THRESHOLD_TOOLTIP =
+  "Overtime will begin after working this many hours per week in organization's time zone"
+
+/** Create weekly overtime policy modal — Notifications (i) */
+export const OVERTIME_NOTIFICATIONS_SECTION_TOOLTIP =
+  "Individuals who do not wish to receive these can unsubscribe at the bottom of the email"
+
+export const OVERTIME_POLICY_MEMBER_OPTIONS = [
+  "All members",
+  ...WORK_BREAK_NOTIFICATION_MEMBERS.map(m => m.name),
 ] as const

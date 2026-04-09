@@ -91,7 +91,7 @@ export function SettingsAllPage({ onNavigate }: { onNavigate: (id: string) => vo
           ))}
 
           <div className="group bg-[#006e2f] rounded-2xl p-6 transition-all duration-300 hover:shadow-xl hover:-translate-y-1 flex flex-col justify-between overflow-hidden relative cursor-pointer"
-               onClick={() => onNavigate("settings-activity")}>
+               onClick={() => onNavigate("settings-enterprise-security")}>
             <div className="relative z-10">
               <div className="flex justify-between items-start mb-5">
                 <div className="w-11 h-11 bg-white/20 rounded-xl flex items-center justify-center">

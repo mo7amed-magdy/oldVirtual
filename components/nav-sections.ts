@@ -70,11 +70,11 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "Reports",
     icon: BarChart3,
     pages: [
+      { label: "All reports",           id: "reports-all"      },
       { label: "Time & activity",       id: "reports-time"     },
       { label: "Daily totals (Weekly)", id: "reports-daily"    },
       { label: "Amounts owed",          id: "reports-amounts"  },
       { label: "Payments",              id: "reports-payments" },
-      { label: "All reports",           id: "reports-all"      },
       { label: "Customized reports",    id: "reports-custom"   },
     ],
   },
@@ -112,6 +112,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: "Activity & tracking", id: "settings-activity"     },
       { label: "Integrations",        id: "settings-integrations" },
       { label: "Policies",            id: "settings-policies"     },
+      { label: "Enterprise Security", id: "settings-enterprise-security" },
       { label: "Billing",             id: "settings-billing"      },
       // Sub-page: shown in breadcrumb as  Settings › Billing › Subscription Plans
       { label: "Subscription Plans",  id: "settings-billing-plans" },
