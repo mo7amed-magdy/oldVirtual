@@ -58,10 +58,6 @@ export function SettingsAllPage({ onNavigate }: { onNavigate: (id: string) => vo
       `}</style>
 
       <div className="p-8 max-w-7xl mx-auto">
-        <header className="mb-10">
-          <h1 className="text-4xl font-extrabold tracking-tight text-[#131b2e] mb-2">Settings</h1>
-          <p className="text-[#3d4a3d] text-lg">Manage your workspace and account preferences.</p>
-        </header>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {cards.map(({ icon, title, description, link, navigateTo, iconWrapClass, iconClass }) => (
@@ -69,7 +65,7 @@ export function SettingsAllPage({ onNavigate }: { onNavigate: (id: string) => vo
               key={title}
               onClick={() => navigateTo && onNavigate(navigateTo)}
               className={cn(
-                "group bg-white rounded-2xl p-6 transition-all duration-300 hover:shadow-xl hover:-translate-y-1 border border-black/[0.04]",
+                "group bg-white rounded-2xl p-6 transition-all duration-300 hover:shadow-xl hover:-translate-y-1 border border-black/4",
                 navigateTo ? "cursor-pointer" : "cursor-default"
               )}
             >
@@ -115,11 +111,11 @@ export function SettingsAllPage({ onNavigate }: { onNavigate: (id: string) => vo
             <p className="text-[#3d4a3d] text-sm mt-0.5">All integration services are operational. Last sync: 2 mins ago.</p>
           </div>
           <div className="flex gap-3">
-            <div className="flex items-center gap-2 px-4 py-2 bg-white rounded-xl border border-black/[0.04]">
+            <div className="flex items-center gap-2 px-4 py-2 bg-white rounded-xl border border-black/4">
               <span className="w-2 h-2 rounded-full bg-[#006e2f] shadow-[0_0_8px_rgba(0,110,47,0.5)]" />
               <span className="text-xs font-bold text-[#131b2e]">Cloud Status</span>
             </div>
-            <div className="flex items-center gap-2 px-4 py-2 bg-white rounded-xl border border-black/[0.04]">
+            <div className="flex items-center gap-2 px-4 py-2 bg-white rounded-xl border border-black/4">
               <span className="w-2 h-2 rounded-full bg-[#4236e6] shadow-[0_0_8px_rgba(66,54,230,0.5)]" />
               <span className="text-xs font-bold text-[#131b2e]">v2.4.0 (Stable)</span>
             </div>

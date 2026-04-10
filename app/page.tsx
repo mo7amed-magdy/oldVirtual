@@ -28,6 +28,7 @@ import { Tasks } from "@/components/Projects/task-management"
 import { Clients } from "@/components/Projects/client-management"
 import { TimeOffRequestsPage } from "@/components/Projects/time-off-requests-page"
 import { TimeAndActivityReport } from "@/components/reports/TimeAndActivity"
+import { AmountsOwedReport } from "@/components/reports/AmountsOwed"
 import { ReportsAllPage } from "@/components/reports/reports-all-page"
 import { MembersPage } from "@/components/people/members"
 import { TeamsPage } from "@/components/people/teams"
@@ -78,7 +79,7 @@ function renderContent(activeItem: string, setActiveItem: (id: string) => void) 
 
     case "reports-time":     return <TimeAndActivityReport />
     case "reports-daily":    return <Placeholder title="Daily Totals (Weekly)" />
-    case "reports-amounts":  return <Placeholder title="Amounts Owed" />
+    case "reports-amounts":  return <AmountsOwedReport />
     case "reports-payments": return <Placeholder title="Payments Report" />
     case "reports-all":      return <ReportsAllPage onNavigate={setActiveItem} />
     case "reports-custom":   return <Placeholder title="Customized Reports" />

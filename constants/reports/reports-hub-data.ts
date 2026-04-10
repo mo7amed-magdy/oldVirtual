@@ -82,6 +82,11 @@ export const REPORTS_SECTIONS: { heading: string; cards: ReportHubCard[] }[] = [
     heading: "Payment",
     cards: [
       {
+        title: "Amounts owed",
+        description: "Track outstanding balances and what your organization owes members and contractors.",
+        navigateTo: "reports-amounts",
+      },
+      {
         title: "Payments",
         description: "See how much team members were paid over a given period.",
         navigateTo: "reports-payments",

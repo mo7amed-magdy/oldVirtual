@@ -67,18 +67,14 @@ export function ReportsAllPage({ onNavigate }: { onNavigate: (id: string) => voi
         isDark ? "text-[#dce1fb]" : "text-slate-900"
       )}
     >
-      <header className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
-        <div>
-          <h1 className={cn("text-3xl font-extrabold tracking-tight sm:text-4xl", isDark ? "text-[#dce1fb]" : "text-[#131b2e]")}>
-            Reports
-          </h1>
-          <p className={cn("mt-2 text-lg", isDark ? "text-[#bccbb9]" : "text-[#3d4a3d]")}>
-            Browse popular analytics, saved layouts, and organization-wide exports.
-          </p>
-        </div>
+      {/* Customized reports — title + search on first row */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <h2 className={cn("text-lg font-bold shrink-0", isDark ? "text-[#dce1fb]" : "text-slate-900")}>
+          Customized reports
+        </h2>
         <div
           className={cn(
-            "flex w-full max-w-md items-center gap-2 rounded-full border px-4 py-2.5 lg:w-80 shrink-0",
+            "flex w-full max-w-md items-center gap-2 rounded-full border px-4 py-2.5 sm:ml-auto sm:w-80 sm:max-w-none shrink-0",
             isDark ? "border-white/10 bg-[#191f31]" : "border-slate-200 bg-white"
           )}
         >
@@ -93,13 +89,9 @@ export function ReportsAllPage({ onNavigate }: { onNavigate: (id: string) => voi
             )}
           />
         </div>
-      </header>
+      </div>
 
-      {/* Customized reports */}
-      <section>
-        <h2 className={cn("mb-4 text-lg font-bold", isDark ? "text-[#dce1fb]" : "text-slate-900")}>
-          Customized reports
-        </h2>
+      <section className="mt-4">
         {custom.filter(item => filterText(item.title, item.tag)).length === 0 ? (
           <p className={cn("text-sm", isDark ? "text-white/40" : "text-slate-500")}>
             {custom.length === 0 ? "No saved customized reports yet." : "No matches for your search."}
@@ -170,8 +162,8 @@ export function ReportsAllPage({ onNavigate }: { onNavigate: (id: string) => voi
                 className={cn(
                   "flex flex-col rounded-2xl border p-6 text-left transition-all hover:-translate-y-0.5 hover:shadow-lg",
                   isDark
-                    ? "border-sky-500/20 bg-gradient-to-b from-sky-950/80 to-[#151b2d]"
-                    : "border-sky-100 bg-gradient-to-b from-sky-50 to-sky-100/80"
+                    ? "border-sky-500/20 bg-linear-to-b from-sky-950/80 to-[#151b2d]"
+                    : "border-sky-100 bg-linear-to-b from-sky-50 to-sky-100/80"
                 )}
               >
                 <div className="flex items-start justify-between gap-2">

@@ -112,33 +112,8 @@ export function FinancialsOverviewPage({ onNavigate }: { onNavigate: (id: string
   const k = FINANCIALS_OVERVIEW_KPIS
 
   return (
-    <div className={cn("mx-auto w-full max-w-6xl space-y-10 pb-10", isDark ? "text-[#dce1fb]" : "text-slate-900")}>
-      <header>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h1 className={cn("text-2xl font-bold tracking-tight", isDark ? "text-[#dce1fb]" : "text-slate-900")}>
-              Financials overview
-            </h1>
-            <p className={cn("mt-1 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-500")}>
-              High-level cash, payroll, invoices, and expenses across your workspace.
-            </p>
-          </div>
-          <div
-            className={cn(
-              "inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold",
-              isDark ? "bg-white/10 text-[#bccbb9]" : "bg-slate-100 text-slate-600"
-            )}
-          >
-            <Layers className="h-3.5 w-3.5" />
-            Demo snapshot · Mar 2026
-          </div>
-        </div>
-      </header>
-
-      <section>
-        <h2 className={cn("mb-4 text-sm font-bold uppercase tracking-wider", isDark ? "text-white/45" : "text-slate-500")}>
-          At a glance
-        </h2>
+    <div className={cn("mx-auto w-full max-w-6xl space-y-10 pb-10", isDark ? "text-[#dce1fb]" : "text-slate-900")}>  
+      <section>image.png
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           <KpiCard
             isDark={isDark}
