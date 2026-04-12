@@ -49,7 +49,7 @@ export const REPORTS_SECTIONS: { heading: string; cards: ReportHubCard[] }[] = [
       {
         title: "Apps & URLs",
         description: "See team members' apps used and URLs visited while working.",
-        navigateTo: "activity-apps",
+        navigateTo: "reports-apps-urls",
       },
       {
         title: "Manual time edits",
@@ -59,17 +59,17 @@ export const REPORTS_SECTIONS: { heading: string; cards: ReportHubCard[] }[] = [
       {
         title: "Timesheet approvals",
         description: "See team member's timesheets and their status.",
-        navigateTo: "timesheets-approvals",
+        navigateTo: "reports-timesheet-approvals",
       },
       {
         title: "Expenses",
         description: "See how much has been spent on expenses by member and project.",
-        navigateTo: "financials-expenses",
+        navigateTo: "reports-expenses",
       },
       {
         title: "Work breaks",
         description: "See how many work breaks team members are taking.",
-        navigateTo: "settings-policies",
+        navigateTo: "reports-work-breaks",
       },
       {
         title: "Audit log",
@@ -99,22 +99,22 @@ export const REPORTS_SECTIONS: { heading: string; cards: ReportHubCard[] }[] = [
       {
         title: "Weekly limits",
         description: "See team members' weekly limits usage.",
-        navigateTo: "reports-budgets",
+        navigateTo: "reports-weekly-limits",
       },
       {
         title: "Daily limits",
         description: "See team members' daily limits usage.",
-        navigateTo: "reports-budgets",
+        navigateTo: "reports-daily-limits",
       },
       {
         title: "Project budgets",
         description: "See how much of your projects' budgets have been spent.",
-        navigateTo: "reports-budgets",
+        navigateTo: "reports-project-budgets",
       },
       {
         title: "Client budgets",
         description: "See how much of your clients' budgets have been spent.",
-        navigateTo: "reports-budgets",
+        navigateTo: "reports-client-budgets",
       },
     ],
   },
@@ -124,12 +124,12 @@ export const REPORTS_SECTIONS: { heading: string; cards: ReportHubCard[] }[] = [
       {
         title: "Time off balances",
         description: "See your team's time off balances across the organization's time off policies.",
-        navigateTo: "settings-policies",
+        navigateTo: "reports-time-off-balances",
       },
       {
         title: "Time off transactions",
         description: "See your team's time off transactions across the organization's time off policies.",
-        navigateTo: "settings-policies",
+        navigateTo: "reports-time-off-transactions",
       },
     ],
   },
@@ -139,22 +139,22 @@ export const REPORTS_SECTIONS: { heading: string; cards: ReportHubCard[] }[] = [
       {
         title: "Client invoices",
         description: "See client invoice totals, paid, and due amounts.",
-        navigateTo: "financials-invoices",
+        navigateTo: "reports-client-invoices",
       },
       {
         title: "Team invoices",
         description: "See team member invoice totals, paid, and due amounts.",
-        navigateTo: "financials-invoices",
+        navigateTo: "reports-team-invoices",
       },
       {
         title: "Client invoices aging",
         description: "See outstanding and past due client invoices.",
-        navigateTo: "financials-invoices",
+        navigateTo: "reports-client-invoices-aging",
       },
       {
         title: "Team invoices aging",
         description: "See outstanding and past due team member invoices.",
-        navigateTo: "financials-invoices",
+        navigateTo: "reports-team-invoices-aging",
       },
     ],
   },
@@ -164,7 +164,7 @@ export const REPORTS_SECTIONS: { heading: string; cards: ReportHubCard[] }[] = [
       {
         title: "Shift attendance",
         description: "See team members' completed, late, abandoned, and missed shifts.",
-        navigateTo: "settings-schedules",
+        navigateTo: "reports-shift-attendance",
       },
     ],
   },

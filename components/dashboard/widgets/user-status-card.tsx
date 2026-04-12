@@ -14,6 +14,8 @@ interface UserStatusCardProps {
   project?: string
   time?: string
   avatarUrl?: string
+  /** When set, called instead of navigating to the member profile */
+  onSelect?: (id: string) => void
 }
 
 export function UserStatusCard({
@@ -23,6 +25,7 @@ export function UserStatusCard({
   lastActive,
   project,
   time,
+  onSelect,
 }: UserStatusCardProps) {
   const router = useRouter()
 
@@ -35,8 +38,14 @@ export function UserStatusCard({
   const statusDotColor = statusColor[status]
 
   const handleClick = () => {
+    if (onSelect) {
+      onSelect(id)
+      return
+    }
     router.push(`/people/members/${id}`)
   }
+
+  const showChevron = !onSelect
 
   const initials = name
     .split(" ")
@@ -78,15 +87,17 @@ export function UserStatusCard({
         </span>
       )}
 
-      <svg
-        className="w-4 h-4 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={2}
-      >
-        <polyline points="9 18 15 12 9 6" />
-      </svg>
+      {showChevron ? (
+        <svg
+          className="w-4 h-4 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2}
+        >
+          <polyline points="9 18 15 12 9 6" />
+        </svg>
+      ) : null}
     </motion.button>
   )
 }

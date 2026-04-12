@@ -63,7 +63,11 @@ const initialWidgets: WidgetState[] = [
   { category: "Large", id: "screenshots", label: "Screenshots", selected: true, isLarge: true, isFavorite: true },
 ]
 
-export function DashboardContainer() {
+export function DashboardContainer({
+  onNavigate,
+}: {
+  onNavigate?: (id: string) => void
+} = {}) {
   const [activeView, setActiveView] = useState<"me" | "all">("me")
   const [widgets, setWidgets] = useState<WidgetState[]>(initialWidgets)
   const [smallWidgetOrder, setSmallWidgetOrder] = useState<string[]>(
@@ -132,7 +136,8 @@ export function DashboardContainer() {
       case "online": return <WhosOnlineWidget view={activeView} />
       case "weekly_activity": return <WeeklyActivityWidget />
       case "recent_projects": return <RecentProjectsWidget />
-      case "screenshots": return <ScreenshotsWidget />
+      case "screenshots":
+        return <ScreenshotsWidget onNavigate={onNavigate} />
       default: return null
     }
   }

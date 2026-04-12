@@ -1,10 +1,11 @@
 "use client"
 
-import { useState, useMemo, useRef } from "react"
+import { useState, useMemo, useRef, useCallback, useEffect } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import {
   Calendar, ChevronLeft, ChevronRight, ChevronDown, X, Check,
 } from "lucide-react"
+import { useStandardReportLayout } from "@/components/reports/standard-report-layout"
 import { cn } from "@/lib/utils"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -590,10 +591,9 @@ const TABS:Array<{key:ExpenseTab;label:string}>=[
   {key:"all",       label:"ALL"       },
 ]
 
-export function ExpensesPage(){
+export function ExpensesReportContent(){
+  const { registerExportHandler } = useStandardReportLayout()
   const [tab,setTab]=useState<ExpenseTab>("uninvoiced")
-  const [dateLabel,setDateLabel]=useState("Sun, Mar 1, 2026 - Tue, Mar 31, 2026")
-  const [showDate,setShowDate]=useState(false)
   const [showModal,setShowModal]=useState(false)
   const [expenses,setExpenses]=useState<Expense[]>(MOCK_EXPENSES)
 
@@ -610,16 +610,44 @@ export function ExpensesPage(){
     all:       expenses.length,
   }),[expenses])
 
+  const handleExportCsv = useCallback(() => {
+    const esc = (s: string) => `"${String(s).replace(/"/g, '""')}"`
+    const headers = ["Member", "Date", "Description", "Amount", "Category", "Project", "Status"]
+    const lines = [headers.join(",")]
+    for (const e of filtered) {
+      lines.push(
+        [
+          esc(e.member),
+          esc(e.date),
+          esc(e.description),
+          esc(String(e.amount)),
+          esc(e.category),
+          esc(e.project),
+          esc(e.status),
+        ].join(",")
+      )
+    }
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement("a")
+    a.href = url
+    a.download = `expenses-${tab}-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  }, [filtered, tab])
+
+  useEffect(() => {
+    registerExportHandler(() => handleExportCsv())
+    return () => registerExportHandler(null)
+  }, [handleExportCsv, registerExportHandler])
+
   function addExpense(e:Omit<Expense,"id"|"status">){
     setExpenses(prev=>[...prev,{...e,id:`e${Date.now()}`,status:tab==="all"?"uninvoiced":tab}])
   }
 
   return(
-    <div className="min-h-screen bg-white">
-      <div className="max-w-[1300px] mx-auto px-8 py-8 space-y-5">
-
-        {/* Header */}
-        <h1 className="text-3xl font-light text-slate-800">Expenses</h1>
+    <>
+      <div className="max-w-[1300px] mx-auto space-y-5">
 
         {/* Tabs */}
         <div className="flex border-b border-slate-200 gap-6">
@@ -632,38 +660,17 @@ export function ExpensesPage(){
           ))}
         </div>
 
-        {/* Date + Total + Add */}
-        <div className="flex items-start justify-between">
-          <div className="flex items-center gap-6">
-            {/* Date picker */}
-            <div className="relative">
-              <div onClick={()=>setShowDate(v=>!v)}
-                className={cn("flex items-center justify-between gap-3 px-4 py-2.5 border rounded-lg cursor-pointer hover:border-blue-300 transition-colors bg-white w-80",
-                  showDate?"border-blue-400 ring-1 ring-blue-400":"border-slate-200")}>
-                <span className="text-sm text-slate-600 truncate">{dateLabel}</span>
-                <Calendar className="w-5 h-5 text-blue-500 shrink-0"/>
-              </div>
-              <AnimatePresence>
-                {showDate&&(
-                  <>
-                    <div className="fixed inset-0 z-20" onClick={()=>setShowDate(false)}/>
-                    <DualDateRangePicker onApply={l=>{setDateLabel(l);setShowDate(false)}} onCancel={()=>setShowDate(false)}/>
-                  </>
-                )}
-              </AnimatePresence>
-            </div>
-            {/* Total */}
-            <div>
-              <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">TOTAL</div>
-              <div className="text-2xl font-bold text-emerald-500 mt-0.5">
-                ${total.toLocaleString("en-US",{minimumFractionDigits:2})}
-              </div>
+        {/* Total + Add */}
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">TOTAL (TAB)</div>
+            <div className="text-2xl font-bold text-emerald-500 mt-0.5">
+              ${total.toLocaleString("en-US",{minimumFractionDigits:2})}
             </div>
           </div>
 
-          {/* Add expense */}
           <button onClick={()=>setShowModal(true)}
-            className="px-6 py-2.5 text-sm font-semibold text-white rounded-xl transition-colors"
+            className="px-6 py-2.5 text-sm font-semibold text-white rounded-xl transition-colors shrink-0"
             style={{background:"linear-gradient(90deg,#29b6f6,#1e88e5)"}}>
             Add expense
           </button>
@@ -720,10 +727,10 @@ export function ExpensesPage(){
         </div>
       </div>
 
-      {/* Add expense modal */}
       <AnimatePresence>
         {showModal&&<AddExpenseModal onClose={()=>setShowModal(false)} onSave={addExpense}/>}
       </AnimatePresence>
-    </div>
+    </>
   )
 }
+

@@ -24,7 +24,7 @@ import {
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
-interface Screenshot {
+export interface Screenshot {
   id: string
   member: string
   avatar: string
@@ -42,7 +42,7 @@ const FOCUS_THRESHOLD = 75
 const HIGH_ACTIVITY_THRESHOLD = 90
 const LOW_ACTIVITY_THRESHOLD = 50
 
-const screenshots: Screenshot[] = [
+export const activityScreenshotsData: Screenshot[] = [
   { id: "1", member: "Sarah Johnson", avatar: "SJ", project: "Frontend Architecture", timestamp: "Jan 15, 2024", time: "09:15 AM", activityLevel: 87, activeApp: "VS Code" },
   { id: "2", member: "Mike Chen", avatar: "MC", project: "API Development", timestamp: "Jan 15, 2024", time: "10:30 AM", activityLevel: 92, activeApp: "IntelliJ IDEA" },
   { id: "3", member: "Emily Davis", avatar: "ED", project: "UI/UX Design", timestamp: "Jan 15, 2024", time: "11:45 AM", activityLevel: 78, activeApp: "Figma" },
@@ -53,7 +53,7 @@ const screenshots: Screenshot[] = [
   { id: "8", member: "Emily Davis", avatar: "ED", project: "UI/UX Design", timestamp: "Jan 15, 2024", time: "05:45 PM", activityLevel: 88, activeApp: "Adobe XD" },
 ]
 
-const getActivityColor = (level: number) => {
+export const getScreenshotActivityColor = (level: number) => {
   if (level >= 80) return "bg-emerald-500"
   if (level >= 60) return "bg-amber-500"
   return "bg-red-500"
@@ -323,9 +323,11 @@ export function ActivityScreenshots() {
   const [selectedScreenshot, setSelectedScreenshot] = useState<Screenshot | null>(null)
   const [selectedMember, setSelectedMember] = useState("all")
 
-  const members = ["all", ...new Set(screenshots.map((s) => s.member))]
+  const members = ["all", ...new Set(activityScreenshotsData.map((s) => s.member))]
   const filteredScreenshots =
-    selectedMember === "all" ? screenshots : screenshots.filter((s) => s.member === selectedMember)
+    selectedMember === "all"
+      ? activityScreenshotsData
+      : activityScreenshotsData.filter((s) => s.member === selectedMember)
 
   return (
     <div className="p-6 space-y-6">
@@ -449,7 +451,7 @@ export function ActivityScreenshots() {
                   <Maximize2 className="w-8 h-8 text-white" />
                 </div>
                 <div className="absolute top-2 right-2">
-                  <span className={cn("inline-flex items-center px-2 py-1 rounded-full text-xs font-bold text-white", getActivityColor(screenshot.activityLevel))}>
+                  <span className={cn("inline-flex items-center px-2 py-1 rounded-full text-xs font-bold text-white", getScreenshotActivityColor(screenshot.activityLevel))}>
                     {screenshot.activityLevel}%
                   </span>
                 </div>
@@ -509,7 +511,7 @@ export function ActivityScreenshots() {
                   <td className="px-5 py-4">
                     <div className="flex items-center gap-2">
                       <div className="w-16 h-2 bg-slate-100 rounded-full overflow-hidden">
-                        <div className={cn("h-full rounded-full", getActivityColor(screenshot.activityLevel))} style={{ width: `${screenshot.activityLevel}%` }} />
+                        <div className={cn("h-full rounded-full", getScreenshotActivityColor(screenshot.activityLevel))} style={{ width: `${screenshot.activityLevel}%` }} />
                       </div>
                       <span className={cn("text-sm font-medium", getActivityTextColor(screenshot.activityLevel))}>{screenshot.activityLevel}%</span>
                     </div>

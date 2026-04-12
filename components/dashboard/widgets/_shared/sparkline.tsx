@@ -1,77 +1,105 @@
 "use client"
 
-import {
-  LineChart,
-  Line,
-  ResponsiveContainer,
-  Area,
-  AreaChart,
-} from "recharts"
+import { useMemo } from "react"
+import { Line, LineChart, ResponsiveContainer, XAxis, YAxis } from "recharts"
+
+/** Map raw values to 0–1 so the line uses the full chart height (hidden axes). */
+function toNormalizedChartData(values: number[]): { index: number; y: number }[] {
+  if (values.length === 0) return []
+  const min = Math.min(...values)
+  const max = Math.max(...values)
+  if (min === max) {
+    return values.map((_, index) => ({ index, y: 0.5 }))
+  }
+  return values.map((value, index) => ({
+    index,
+    y: (value - min) / (max - min),
+  }))
+}
 
 export function Sparkline({
   data,
   trend,
+  layout = "overlay",
 }: {
   data: number[]
   trend: "up" | "down"
+  /** overlay: absolute bottom-right on the card; inline: fills parent (e.g. h-14 w-24) */
+  layout?: "overlay" | "inline"
 }) {
-  const chartData = data.map((value, index) => ({ value, index }))
+  const chartData = useMemo(() => toNormalizedChartData(data), [data])
 
   const color = trend === "up" ? "#22C55E" : "#EF4444"
 
-  return (
-    <div className="absolute bottom-3 right-3 w-28 h-16 opacity-80">
+  const chart =
+    chartData.length === 0 ? null : (
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={chartData}>
-          <defs>
-            <linearGradient id="colorTrend" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor={color} stopOpacity={0.4} />
-              <stop offset="95%" stopColor={color} stopOpacity={0} />
-            </linearGradient>
-          </defs>
-
-          {/* 🔥 Area Fill */}
-          <Area
-            type="monotone"
-            dataKey="value"
-            stroke="none"
-            fill="url(#colorTrend)"
+        <LineChart
+          data={chartData}
+          margin={{ top: 2, right: 2, bottom: 2, left: 2 }}
+        >
+          <XAxis
+            dataKey="index"
+            type="number"
+            domain={["dataMin", "dataMax"]}
+            hide
+            padding={{ left: 0, right: 0 }}
           />
-
-          {/* 🔥 Main Line */}
+          <YAxis domain={[-0.06, 1.06]} hide />
           <Line
-            type="monotone"
-            dataKey="value"
+            type="linear"
+            dataKey="y"
             stroke={color}
             strokeWidth={2.5}
-            dot={false}
-            activeDot={{ r: 4 }}
-          />
-
-          {/* 🔥 Highlight Last Point */}
-          <Line
-            type="monotone"
-            dataKey="value"
-            stroke="transparent"
-            dot={(props: any) => {
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            isAnimationActive={false}
+            dot={(props: { cx?: number; cy?: number; index?: number }) => {
               const { cx, cy, index } = props
-              if (index === data.length - 1) {
-                return (
-                  <circle
-                    cx={cx}
-                    cy={cy}
-                    r={4}
-                    fill={color}
-                    stroke="white"
-                    strokeWidth={2}
-                  />
-                )
+              if (
+                cx == null ||
+                cy == null ||
+                index == null ||
+                index !== chartData.length - 1
+              ) {
+                return <g />
               }
-              return null
+              return (
+                <circle
+                  cx={cx}
+                  cy={cy}
+                  r={3.5}
+                  fill={color}
+                  stroke="white"
+                  strokeWidth={1.5}
+                />
+              )
             }}
           />
-        </AreaChart>
+        </LineChart>
       </ResponsiveContainer>
+    )
+
+  if (chartData.length === 0) {
+    return layout === "inline" ? (
+      <div className="h-full w-full" aria-hidden />
+    ) : (
+      <div
+        className="pointer-events-none absolute bottom-3 right-3 h-14 w-24"
+        aria-hidden
+      />
+    )
+  }
+
+  if (layout === "inline") {
+    return (
+      <div className="pointer-events-none relative h-full w-full">{chart}</div>
+    )
+  }
+
+  return (
+    <div className="pointer-events-none absolute bottom-3 right-3 h-14 w-24">
+      {chart}
     </div>
   )
 }

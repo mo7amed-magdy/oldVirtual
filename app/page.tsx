@@ -19,25 +19,33 @@ import { PoliciesSettingsPage } from "@/components/settings/policy/policies-sett
 import { EnterpriseSecuritySettingsPage } from "@/components/settings/enterprise-security/enterprise-security-page"
 import { SubscriptionPlans } from "@/components/settings/billing/sections/plans"
 import { TimesheetsViewEdit } from "@/components/timesheets/view-edit"
-import { TimesheetsApprovals } from "@/components/timesheets/approvals"
+import { TimesheetsApprovalsContent } from "@/components/timesheets/approvals"
 import { ActivityScreenshots } from "@/components/activity/screenshots"
-import { ActivityApps } from "@/components/activity/apps"
-import { ActivityURLs } from "@/components/activity/urls"
+import { ActivityAppsContent } from "@/components/activity/apps"
+import { ActivityURLsContent } from "@/components/activity/urls"
 import { Projects } from "@/components/Projects/project-management"
 import { Tasks } from "@/components/Projects/task-management"
 import { Clients } from "@/components/Projects/client-management"
 import { TimeOffRequestsPage } from "@/components/Projects/time-off-requests-page"
 import { TimeAndActivityReport } from "@/components/reports/TimeAndActivity"
 import { AmountsOwedReport } from "@/components/reports/AmountsOwed"
+import { DailyTotalsReport } from "@/components/reports/DailyTotals"
 import { ReportsAllPage } from "@/components/reports/reports-all-page"
+import { WorkSessionsReport } from "@/components/reports/WorkSessions"
 import { MembersPage } from "@/components/people/members"
 import { TeamsPage } from "@/components/people/teams"
 import { CreatePaymentsPage } from "@/components/financial/createpayments"
 import { PaymentRecordsPage } from "@/components/financial/payementsrecords"
 import { InvoicesPage } from "@/components/financial/invoices"
-import { ExpensesPage } from "@/components/financial/expenses"
+import { ExpensesReportContent } from "@/components/financial/expenses"
+import { ReportEmptyState, StandardReportLayout } from "@/components/reports/standard-report-layout"
+import { ManualTimeEditsReport } from "@/components/reports/manual-time-edits-report"
+import { WorkBreaksReport } from "@/components/reports/work-breaks-report"
+import { AuditLogReport } from "@/components/reports/AuditLog"
 import { ManagePayrollPage } from "@/components/financial/manage-payroll"
 import { FinancialsOverviewPage } from "@/components/financial/financials-overview-page"
+import { SHIFT_STYLE_HUB_REPORTS } from "@/constants/reports/hub-shift-style-reports"
+import { ProjectBudgetsReport } from "@/components/reports/project-budgets/project-budgets-report"
 
 function Placeholder({ title }: { title: string }) {
   const { isDark } = useTheme()
@@ -58,19 +66,88 @@ function Placeholder({ title }: { title: string }) {
 }
 
 function renderContent(activeItem: string, setActiveItem: (id: string) => void) {
+  if (activeItem === "reports-project-budgets") {
+    return <ProjectBudgetsReport onNavigate={setActiveItem} />
+  }
+
+  const shiftStyle = SHIFT_STYLE_HUB_REPORTS[activeItem]
+  if (shiftStyle) {
+    return (
+      <StandardReportLayout
+        title={shiftStyle.title}
+        onNavigate={setActiveItem}
+        exportFileBaseName={shiftStyle.exportFileBaseName}
+      >
+        <ReportEmptyState />
+      </StandardReportLayout>
+    )
+  }
+
   switch (activeItem) {
     case "command-center": return <CommandCenter onNavigate={setActiveItem} />
-    case "general":        return <DashboardContainer />
+    case "general":        return <DashboardContainer onNavigate={setActiveItem} />
     case "dashboard":      return <CommandCenter onNavigate={setActiveItem} />
     case "pm-overview":    return <ProjectManagementOverview />
-    case "favorites":      return <DashboardContainer />
+    case "favorites":      return <DashboardContainer onNavigate={setActiveItem} />
 
     case "timesheets-view":      return <TimesheetsViewEdit />
-    case "timesheets-approvals": return <TimesheetsApprovals />
+    case "timesheets-approvals":
+      return (
+        <StandardReportLayout
+          title="Timesheet approvals report"
+          titleTone="muted"
+          onNavigate={setActiveItem}
+          exportFileBaseName="timesheet-approvals"
+        >
+          <TimesheetsApprovalsContent />
+        </StandardReportLayout>
+      )
+    case "reports-timesheet-approvals":
+      return (
+        <StandardReportLayout
+          title="Timesheet approvals report"
+          titleTone="muted"
+          onNavigate={setActiveItem}
+          exportFileBaseName="timesheet-approvals"
+        >
+          <ReportEmptyState />
+        </StandardReportLayout>
+      )
 
     case "activity-screenshots": return <ActivityScreenshots />
-    case "activity-apps":        return <ActivityApps />
-    case "activity-urls":        return <ActivityURLs />
+    case "activity-apps":
+      return (
+        <StandardReportLayout
+          title="Apps & URLs report"
+          titleTone="muted"
+          onNavigate={setActiveItem}
+          exportFileBaseName="apps-urls"
+        >
+          <ActivityAppsContent />
+        </StandardReportLayout>
+      )
+    case "reports-apps-urls":
+      return (
+        <StandardReportLayout
+          title="Apps & URLs report"
+          titleTone="muted"
+          onNavigate={setActiveItem}
+          exportFileBaseName="apps-urls"
+        >
+          <ReportEmptyState />
+        </StandardReportLayout>
+      )
+    case "activity-urls":
+      return (
+        <StandardReportLayout
+          title="URLs report"
+          titleTone="muted"
+          onNavigate={setActiveItem}
+          exportFileBaseName="urls"
+        >
+          <ActivityURLsContent />
+        </StandardReportLayout>
+      )
 
     case "pm-projects": return <Projects />
     case "pm-tasks":    return <Tasks />
@@ -78,16 +155,14 @@ function renderContent(activeItem: string, setActiveItem: (id: string) => void) 
     case "calendar-timeoff": return <TimeOffRequestsPage onNavigate={setActiveItem} />
 
     case "reports-time":     return <TimeAndActivityReport />
-    case "reports-daily":    return <Placeholder title="Daily Totals (Weekly)" />
+    case "reports-daily":    return <DailyTotalsReport />
     case "reports-amounts":  return <AmountsOwedReport />
-    case "reports-payments": return <Placeholder title="Payments Report" />
     case "reports-all":      return <ReportsAllPage onNavigate={setActiveItem} />
     case "reports-custom":   return <Placeholder title="Customized Reports" />
-    case "reports-work-sessions": return <Placeholder title="Work sessions" />
-    case "reports-manual-edits": return <Placeholder title="Manual time edits" />
-    case "reports-audit":    return <Placeholder title="Audit log" />
-    case "reports-budgets":  return <Placeholder title="Budgets and limits" />
-
+    case "reports-work-sessions": return <WorkSessionsReport onNavigate={setActiveItem} />
+    case "reports-manual-edits": return <ManualTimeEditsReport onNavigate={setActiveItem} />
+    case "reports-work-breaks": return <WorkBreaksReport onNavigate={setActiveItem} />
+    case "reports-audit": return <AuditLogReport onNavigate={setActiveItem} />
     case "people-members": return <MembersPage />
     case "people-teams":   return <TeamsPage />
 
@@ -96,7 +171,28 @@ function renderContent(activeItem: string, setActiveItem: (id: string) => void) 
     case "financials-create":   return <CreatePaymentsPage />
     case "financials-records":  return <PaymentRecordsPage />
     case "financials-invoices": return <InvoicesPage />
-    case "financials-expenses": return <ExpensesPage />
+    case "financials-expenses":
+      return (
+        <StandardReportLayout
+          title="Expenses"
+          titleTone="muted"
+          onNavigate={setActiveItem}
+          exportFileBaseName="expenses"
+        >
+          <ExpensesReportContent />
+        </StandardReportLayout>
+      )
+    case "reports-expenses":
+      return (
+        <StandardReportLayout
+          title="Expenses"
+          titleTone="muted"
+          onNavigate={setActiveItem}
+          exportFileBaseName="expenses"
+        >
+          <ReportEmptyState />
+        </StandardReportLayout>
+      )
 
     case "settings-all":          return <SettingsAllPage onNavigate={setActiveItem} />
     case "settings-organization": return <OrganizationSettingsPage onNavigate={setActiveItem} />
@@ -111,7 +207,7 @@ function renderContent(activeItem: string, setActiveItem: (id: string) => void) 
     // Sub-page: topbar shows  Settings › Billing › Subscription Plans
     case "settings-billing-plans": return <SubscriptionPlans onNavigate={setActiveItem} />
 
-    default: return <DashboardContainer />
+    default: return <DashboardContainer onNavigate={setActiveItem} />
   }
 }
 

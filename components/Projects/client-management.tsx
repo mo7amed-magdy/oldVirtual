@@ -824,6 +824,52 @@ export function Clients() {
     setClients((prev) => prev.filter((c) => c.id !== id))
   }
 
+  async function handleExportClients() {
+    const XLSX = await import("xlsx")
+    const rows = filtered.map((client) => {
+      const budgetType = client.budget
+        ? client.budget.type === "fixed"
+          ? "Fixed fee"
+          : "Hourly"
+        : "—"
+      const budgetCost = client.budget
+        ? client.budget.type === "fixed"
+          ? `$${client.budget.cost.toLocaleString()}`
+          : `$${client.budget.cost}/h`
+        : "—"
+      const budgetResets = client.budget ? client.budget.resets : "—"
+      const projectsLabel =
+        client.projects.length > 0 ? client.projects.join(", ") : "No projects assigned"
+      const autoInvoicingLabel = client.invoicing.autoInvoicing
+        ? `On (${client.invoicing.autoFrequency})`
+        : "Off"
+      return {
+        Name: client.name,
+        Status: client.status,
+        "Budget Type": budgetType,
+        "Budget Cost": budgetCost,
+        "Budget Resets": budgetResets,
+        "Auto-invoicing": autoInvoicingLabel,
+        "Auto Amount Basis": client.invoicing.autoAmountBasis,
+        "Projects Count": client.projects.length,
+        Projects: projectsLabel,
+      }
+    })
+    const worksheet = XLSX.utils.json_to_sheet(rows)
+    XLSX.utils.sheet_add_aoa(
+      worksheet,
+      [
+        ["Tab", tab],
+        ["Search", search || "—"],
+        ["Exported At", new Date().toLocaleString()],
+      ],
+      { origin: "L1" }
+    )
+    const workbook = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Clients")
+    XLSX.writeFile(workbook, `clients-${tab}.xlsx`)
+  }
+
   return (
     <div className="p-6 space-y-5">
       {/* Header */}
@@ -862,8 +908,11 @@ export function Clients() {
           />
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <button className="flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors">
-            <Upload className="w-4 h-4" />Import clients
+          <button
+            onClick={handleExportClients}
+            className="flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors"
+          >
+            <Upload className="w-4 h-4" />Export clients
           </button>
           <button onClick={() => setShowModal(true)} className="flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-white bg-[#22C55E] rounded-lg hover:bg-[#16a34a] transition-colors">
             <Plus className="w-4 h-4" />Add client
@@ -912,7 +961,7 @@ export function Clients() {
                 >
                   <td className="px-5 py-4">
                     <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-slate-100 to-slate-200 flex items-center justify-center shrink-0">
+                      <div className="w-9 h-9 rounded-xl bg-linear-to-br from-slate-100 to-slate-200 flex items-center justify-center shrink-0">
                         <Building2 className="w-4 h-4 text-slate-400" />
                       </div>
                       <div>

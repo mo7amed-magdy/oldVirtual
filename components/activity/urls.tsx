@@ -1,22 +1,9 @@
 "use client"
 
-import { useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { motion } from "framer-motion"
-import {
-  Calendar,
-  ChevronLeft,
-  ChevronRight,
-  Download,
-  Search,
-  Globe,
-  ExternalLink,
-  Clock,
-  TrendingUp,
-  TrendingDown,
-  Eye,
-  EyeOff,
-  Shield,
-} from "lucide-react"
+import { Search, Globe, ExternalLink, Clock, TrendingUp, TrendingDown, Eye, EyeOff, Shield } from "lucide-react"
+import { useStandardReportLayout } from "@/components/reports/standard-report-layout"
 import { cn } from "@/lib/utils"
 
 interface URLUsage {
@@ -183,7 +170,8 @@ const getCategoryBadge = (category: string) => {
   return "bg-red-100 text-red-700"
 }
 
-export function ActivityURLs() {
+export function ActivityURLsContent() {
+  const { dateLabel, rangeStart, registerExportHandler } = useStandardReportLayout()
   const [selectedCategory, setSelectedCategory] = useState("all")
   const [showBlocked, setShowBlocked] = useState(false)
 
@@ -196,59 +184,71 @@ export function ActivityURLs() {
   const unproductiveTime = "2h 55m"
   const totalVisits = urlData.reduce((acc, url) => acc + url.visits, 0)
 
-  return (
-    <div className="p-6 space-y-6">
-      {/* Header */}
-      <motion.div
-        initial={{ opacity: 0, y: -20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
-      >
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800">URL Tracking</h1>
-          <p className="text-slate-500 mt-1">Monitor website usage and productivity</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => setShowBlocked(!showBlocked)}
-            className={cn(
-              "flex items-center gap-2 px-4 py-2 text-sm font-medium border rounded-lg transition-colors",
-              showBlocked
-                ? "bg-red-50 border-red-200 text-red-700"
-                : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
-            )}
-          >
-            <Shield className="w-4 h-4" />
-            Blocked Sites
-          </button>
-          <button className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors">
-            <Download className="w-4 h-4" />
-            Export
-          </button>
-        </div>
-      </motion.div>
+  const handleExport = useCallback(async () => {
+    const XLSX = await import("xlsx")
+    const urlRows = filteredURLs.map((url) => ({
+      Domain: url.domain,
+      URL: url.url,
+      Category: url.category,
+      "Total Time": url.totalTime,
+      Visits: url.visits,
+      "Avg Time": url.avgTime,
+      "Last Visit": url.lastVisit,
+    }))
+    const memberRows = memberURLUsage.map((member) => ({
+      Member: member.member,
+      Productivity: `${member.productivity}%`,
+      "Total Time": member.totalTime,
+      "Top Domain": member.topDomain,
+      "Productive Sites": member.productiveSites,
+      "Unproductive Sites": member.unproductiveSites,
+    }))
+    const workbook = XLSX.utils.book_new()
+    const urlsSheet = XLSX.utils.json_to_sheet(urlRows)
+    XLSX.utils.sheet_add_aoa(
+      urlsSheet,
+      [
+        ["Period", dateLabel],
+        ["Category Filter", selectedCategory],
+        ["Exported At", new Date().toLocaleString()],
+      ],
+      { origin: "I1" }
+    )
+    XLSX.utils.book_append_sheet(workbook, urlsSheet, "URLs")
+    const membersSheet = XLSX.utils.json_to_sheet(memberRows)
+    XLSX.utils.book_append_sheet(workbook, membersSheet, "Members")
+    XLSX.writeFile(workbook, `url-usage-${rangeStart.toISOString().slice(0, 10)}.xlsx`)
+  }, [dateLabel, filteredURLs, rangeStart, selectedCategory])
 
-      {/* Date Filter */}
+  useEffect(() => {
+    registerExportHandler(() => {
+      void handleExport()
+    })
+    return () => registerExportHandler(null)
+  }, [handleExport, registerExportHandler])
+
+  return (
+    <div className="space-y-6">
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.1 }}
-        className="flex flex-wrap items-center gap-4"
+        transition={{ delay: 0.05 }}
+        className="flex flex-wrap items-center gap-3"
       >
-        <div className="flex items-center gap-2">
-          <button className="p-2 hover:bg-slate-100 rounded-lg transition-colors">
-            <ChevronLeft className="w-5 h-5 text-slate-600" />
-          </button>
-          <button className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors">
-            <Calendar className="w-4 h-4 text-slate-600" />
-            <span className="text-sm font-medium text-slate-700">This Week</span>
-          </button>
-          <button className="p-2 hover:bg-slate-100 rounded-lg transition-colors">
-            <ChevronRight className="w-5 h-5 text-slate-600" />
-          </button>
-        </div>
-
-        <div className="relative flex-1 max-w-md">
+        <button
+          type="button"
+          onClick={() => setShowBlocked(!showBlocked)}
+          className={cn(
+            "flex items-center gap-2 px-4 py-2 text-sm font-medium border rounded-lg transition-colors",
+            showBlocked
+              ? "bg-red-50 border-red-200 text-red-700"
+              : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+          )}
+        >
+          <Shield className="w-4 h-4" />
+          Blocked Sites
+        </button>
+        <div className="relative min-w-0 max-w-md flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
             type="text"
@@ -441,7 +441,7 @@ export function ActivityURLs() {
                 className="p-4 hover:bg-slate-50 transition-colors"
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-slate-200 to-slate-300 flex items-center justify-center text-sm font-semibold text-slate-600">
+                  <div className="w-10 h-10 rounded-full bg-linear-to-br from-slate-200 to-slate-300 flex items-center justify-center text-sm font-semibold text-slate-600">
                     {member.avatar}
                   </div>
                   <div className="flex-1 min-w-0">

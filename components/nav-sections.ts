@@ -120,8 +120,50 @@ export const NAV_SECTIONS: NavSection[] = [
   },
 ]
 
+/** Hub-only report routes (not listed in the sidebar) — still under Reports in the top bar. */
+const REPORT_HUB_ONLY_PAGE_IDS = new Set<string>([
+  "reports-apps-urls",
+  "reports-timesheet-approvals",
+  "reports-expenses",
+  "reports-audit",
+  "reports-budgets",
+  "reports-weekly-limits",
+  "reports-daily-limits",
+  "reports-project-budgets",
+  "reports-client-budgets",
+  "reports-time-off-balances",
+  "reports-time-off-transactions",
+  "reports-client-invoices",
+  "reports-team-invoices",
+  "reports-client-invoices-aging",
+  "reports-team-invoices-aging",
+  "reports-shift-attendance",
+])
+
+const REPORT_HUB_PAGE_LABELS: Record<string, string> = {
+  "reports-apps-urls": "Apps & URLs report",
+  "reports-timesheet-approvals": "Timesheet approvals",
+  "reports-expenses": "Expenses",
+  "reports-audit": "Audit log",
+  "reports-budgets": "Budgets and limits",
+  "reports-weekly-limits": "Weekly limits",
+  "reports-daily-limits": "Daily limits",
+  "reports-project-budgets": "Project budgets",
+  "reports-client-budgets": "Client budgets",
+  "reports-time-off-balances": "Time off balances",
+  "reports-time-off-transactions": "Time off transactions",
+  "reports-client-invoices": "Client invoices",
+  "reports-team-invoices": "Team invoices",
+  "reports-client-invoices-aging": "Client invoices aging",
+  "reports-team-invoices-aging": "Team invoices aging",
+  "reports-shift-attendance": "Shift attendance",
+}
+
 /** Returns the section that owns a given page id */
 export function getSectionForPage(pageId: string): NavSection | undefined {
+  if (REPORT_HUB_ONLY_PAGE_IDS.has(pageId)) {
+    return NAV_SECTIONS.find((s) => s.id === "reports")
+  }
   return NAV_SECTIONS.find(s =>
     s.id === pageId || s.pages.some(p => p.id === pageId)
   )
@@ -129,6 +171,8 @@ export function getSectionForPage(pageId: string): NavSection | undefined {
 
 /** Returns the page label for a given page id */
 export function getPageLabel(pageId: string): string {
+  const hubLabel = REPORT_HUB_PAGE_LABELS[pageId]
+  if (hubLabel) return hubLabel
   for (const section of NAV_SECTIONS) {
     if (section.id === pageId) return section.label
     const page = section.pages.find(p => p.id === pageId)

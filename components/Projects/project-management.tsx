@@ -1,7 +1,7 @@
 //components/Projects/project-management.tsx
 "use client"
 
-import { useState, useMemo } from "react"
+import { useState, useMemo, type FormEvent } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import {
   Search,
@@ -35,7 +35,20 @@ interface Project {
   budget: { spent: number; total: number | null; currency: string } | null
 }
 
+interface AddProjectFormState {
+  name: string
+  teams: string
+  members: number
+  memberLimit: string
+  todoDone: number
+  todoTotal: number
+  hasBudget: boolean
+  budgetSpent: number
+  budgetTotal: string
+}
+
 const BATCH_ACTIONS = ["Archive selected", "Delete selected", "Export selected", "Set member limit"]
+const PROJECT_COLOR_POOL = ["#6366f1", "#22c55e", "#f59e0b", "#ec4899", "#14b8a6", "#8b5cf6", "#0ea5e9"]
 
 const projects: Project[] = [
   {
@@ -191,6 +204,18 @@ export function Projects() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [batchOpen, setBatchOpen] = useState(false)
   const [data, setData] = useState<Project[]>(projects)
+  const [isAddOpen, setIsAddOpen] = useState(false)
+  const [addForm, setAddForm] = useState<AddProjectFormState>({
+    name: "",
+    teams: "Engineering",
+    members: 1,
+    memberLimit: "",
+    todoDone: 0,
+    todoTotal: 1,
+    hasBudget: true,
+    budgetSpent: 0,
+    budgetTotal: "5000",
+  })
 
   const filtered = useMemo(() => {
     return data.filter(
@@ -225,6 +250,80 @@ export function Projects() {
   function deleteProject(id: string) {
     setData((prev) => prev.filter((p) => p.id !== id))
     setSelected((prev) => { const s = new Set(prev); s.delete(id); return s })
+  }
+
+  async function handleExportProjects() {
+    const XLSX = await import("xlsx")
+    const rows = filtered.map((p) => ({
+      Name: p.name,
+      Status: p.status,
+      Teams: p.teams.join(", "),
+      Members: p.members,
+      "Member Limit": p.memberLimit ?? "—",
+      "To-dos Done": p.todos.done,
+      "To-dos Total": p.todos.total,
+      "Budget Spent": p.budget ? `${p.budget.currency}${p.budget.spent}` : "—",
+      "Budget Total": p.budget?.total ? `${p.budget.currency}${p.budget.total}` : "—",
+    }))
+    const ws = XLSX.utils.json_to_sheet(rows)
+    XLSX.utils.sheet_add_aoa(
+      ws,
+      [
+        ["Tab", tab],
+        ["Search", search || "—"],
+        ["Exported At", new Date().toLocaleString()],
+      ],
+      { origin: "L1" }
+    )
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, ws, "Projects")
+    XLSX.writeFile(wb, `projects-${tab}.xlsx`)
+  }
+
+  function handleSubmitAddProject(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (!addForm.name.trim()) return
+    const teams = addForm.teams
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean)
+    const todoTotal = Math.max(addForm.todoTotal, 0)
+    const todoDone = Math.min(Math.max(addForm.todoDone, 0), todoTotal)
+    const color = PROJECT_COLOR_POOL[Math.floor(Math.random() * PROJECT_COLOR_POOL.length)]!
+    const next: Project = {
+      id: `${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
+      name: addForm.name.trim(),
+      color,
+      status: "active",
+      teams: teams.length > 0 ? teams : ["Engineering"],
+      members: Math.max(addForm.members, 1),
+      memberLimit:
+        addForm.memberLimit.trim() === "" ? null : Math.max(Number(addForm.memberLimit) || 1, 1),
+      todos: { done: todoDone, total: todoTotal },
+      budget: addForm.hasBudget
+        ? {
+            spent: Math.max(addForm.budgetSpent, 0),
+            total:
+              addForm.budgetTotal.trim() === ""
+                ? null
+                : Math.max(Number(addForm.budgetTotal) || 0, 0),
+            currency: "$",
+          }
+        : null,
+    }
+    setData((prev) => [next, ...prev])
+    setIsAddOpen(false)
+    setAddForm({
+      name: "",
+      teams: "Engineering",
+      members: 1,
+      memberLimit: "",
+      todoDone: 0,
+      todoTotal: 1,
+      hasBudget: true,
+      budgetSpent: 0,
+      budgetTotal: "5000",
+    })
   }
 
   const selectedInView = filtered.filter((p) => selected.has(p.id)).length
@@ -287,11 +386,17 @@ export function Projects() {
           />
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <button className="flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors">
+          <button
+            onClick={handleExportProjects}
+            className="flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors"
+          >
             <Upload className="w-4 h-4" />
-            Import projects
+            Export projects
           </button>
-          <button className="flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-white bg-[#22C55E] rounded-lg hover:bg-[#16a34a] transition-colors">
+          <button
+            onClick={() => setIsAddOpen(true)}
+            className="flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-white bg-[#22C55E] rounded-lg hover:bg-[#16a34a] transition-colors"
+          >
             <Plus className="w-4 h-4" />
             Add project
           </button>
@@ -499,6 +604,149 @@ export function Projects() {
           </div>
         )}
       </motion.div>
+
+      <AnimatePresence>
+        {isAddOpen ? (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-100 flex items-center justify-center bg-black/40 p-4"
+          >
+            <motion.div
+              initial={{ y: 14, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 14, opacity: 0 }}
+              className="w-full max-w-2xl rounded-xl border border-slate-100 bg-white shadow-xl"
+            >
+              <div className="flex items-center justify-between border-b border-slate-100 p-5">
+                <h3 className="text-lg font-semibold text-slate-800">Add project</h3>
+                <button
+                  onClick={() => setIsAddOpen(false)}
+                  className="rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100"
+                >
+                  Close
+                </button>
+              </div>
+              <form onSubmit={handleSubmitAddProject} className="p-5 space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <label className="space-y-1.5">
+                    <span className="text-xs font-medium text-slate-500">Project name</span>
+                    <input
+                      value={addForm.name}
+                      onChange={(e) => setAddForm((p) => ({ ...p, name: e.target.value }))}
+                      required
+                      className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#22C55E]/20 focus:border-[#22C55E]"
+                      placeholder="New project"
+                    />
+                  </label>
+                  <label className="space-y-1.5">
+                    <span className="text-xs font-medium text-slate-500">Teams (comma separated)</span>
+                    <input
+                      value={addForm.teams}
+                      onChange={(e) => setAddForm((p) => ({ ...p, teams: e.target.value }))}
+                      className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#22C55E]/20 focus:border-[#22C55E]"
+                      placeholder="Engineering, Design"
+                    />
+                  </label>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                  <label className="space-y-1.5">
+                    <span className="text-xs font-medium text-slate-500">Members</span>
+                    <input
+                      type="number"
+                      min={1}
+                      value={addForm.members}
+                      onChange={(e) => setAddForm((p) => ({ ...p, members: Number(e.target.value) }))}
+                      className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <label className="space-y-1.5">
+                    <span className="text-xs font-medium text-slate-500">Member limit</span>
+                    <input
+                      type="number"
+                      min={1}
+                      value={addForm.memberLimit}
+                      onChange={(e) => setAddForm((p) => ({ ...p, memberLimit: e.target.value }))}
+                      className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                      placeholder="No limit"
+                    />
+                  </label>
+                  <label className="space-y-1.5">
+                    <span className="text-xs font-medium text-slate-500">To-dos done</span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={addForm.todoDone}
+                      onChange={(e) => setAddForm((p) => ({ ...p, todoDone: Number(e.target.value) }))}
+                      className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <label className="space-y-1.5">
+                    <span className="text-xs font-medium text-slate-500">To-dos total</span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={addForm.todoTotal}
+                      onChange={(e) => setAddForm((p) => ({ ...p, todoTotal: Number(e.target.value) }))}
+                      className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                    />
+                  </label>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <label className="flex items-center gap-2 text-sm text-slate-600">
+                    <input
+                      type="checkbox"
+                      checked={addForm.hasBudget}
+                      onChange={(e) => setAddForm((p) => ({ ...p, hasBudget: e.target.checked }))}
+                      className="h-4 w-4 rounded border-slate-300 accent-[#22C55E]"
+                    />
+                    Has budget
+                  </label>
+                  <label className="space-y-1.5">
+                    <span className="text-xs font-medium text-slate-500">Budget spent ($)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      disabled={!addForm.hasBudget}
+                      value={addForm.budgetSpent}
+                      onChange={(e) => setAddForm((p) => ({ ...p, budgetSpent: Number(e.target.value) }))}
+                      className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm disabled:bg-slate-50"
+                    />
+                  </label>
+                  <label className="space-y-1.5">
+                    <span className="text-xs font-medium text-slate-500">Budget total ($)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      disabled={!addForm.hasBudget}
+                      value={addForm.budgetTotal}
+                      onChange={(e) => setAddForm((p) => ({ ...p, budgetTotal: e.target.value }))}
+                      className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm disabled:bg-slate-50"
+                      placeholder="Optional"
+                    />
+                  </label>
+                </div>
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setIsAddOpen(false)}
+                    className="rounded-lg px-4 py-2 text-sm text-slate-600 hover:bg-slate-100"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="rounded-lg bg-[#22C55E] px-4 py-2 text-sm font-medium text-white hover:bg-[#16a34a]"
+                  >
+                    Save project
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
     </div>
   )
 }

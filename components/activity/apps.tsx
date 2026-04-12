@@ -1,20 +1,9 @@
 "use client"
 
-import { useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { motion } from "framer-motion"
-import {
-  Calendar,
-  ChevronLeft,
-  ChevronRight,
-  Download,
-  Filter,
-  Search,
-  TrendingUp,
-  TrendingDown,
-  Clock,
-  Minus,
-  BarChart3,
-} from "lucide-react"
+import { Search, TrendingUp, TrendingDown, Clock, Minus } from "lucide-react"
+import { useStandardReportLayout } from "@/components/reports/standard-report-layout"
 import { cn } from "@/lib/utils"
 
 interface AppUsage {
@@ -171,7 +160,8 @@ const getCategoryBgColor = (category: string) => {
   return "bg-red-100 text-red-700"
 }
 
-export function ActivityApps() {
+export function ActivityAppsContent() {
+  const { dateLabel, rangeStart, registerExportHandler } = useStandardReportLayout()
   const [selectedCategory, setSelectedCategory] = useState("all")
 
   const filteredApps =
@@ -181,47 +171,57 @@ export function ActivityApps() {
   const neutralTime = "26h 30m"
   const unproductiveTime = "2h 15m"
 
-  return (
-    <div className="p-6 space-y-6">
-      {/* Header */}
-      <motion.div
-        initial={{ opacity: 0, y: -20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
-      >
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800">App Usage</h1>
-          <p className="text-slate-500 mt-1">Track application usage across your team</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <button className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors">
-            <Download className="w-4 h-4" />
-            Export
-          </button>
-        </div>
-      </motion.div>
+  const handleExport = useCallback(async () => {
+    const XLSX = await import("xlsx")
+    const appRows = filteredApps.map((app) => ({
+      App: app.name,
+      Category: app.category,
+      "Total Time": app.totalTime,
+      Percentage: `${app.percentage}%`,
+      Trend: app.trendValue,
+      Sessions: app.sessions,
+    }))
+    const memberRows = memberAppUsage.map((member) => ({
+      Member: member.member,
+      "Top App": member.topApp,
+      "Productive Time": member.productiveTime,
+      "Productive %": `${member.productivePercent}%`,
+      "Neutral Time": member.neutralTime,
+      "Unproductive Time": member.unproductiveTime,
+    }))
+    const workbook = XLSX.utils.book_new()
+    const appsSheet = XLSX.utils.json_to_sheet(appRows)
+    XLSX.utils.sheet_add_aoa(
+      appsSheet,
+      [
+        ["Period", dateLabel],
+        ["Category Filter", selectedCategory],
+        ["Exported At", new Date().toLocaleString()],
+      ],
+      { origin: "I1" }
+    )
+    XLSX.utils.book_append_sheet(workbook, appsSheet, "Apps")
+    const membersSheet = XLSX.utils.json_to_sheet(memberRows)
+    XLSX.utils.book_append_sheet(workbook, membersSheet, "Members")
+    XLSX.writeFile(workbook, `app-usage-${rangeStart.toISOString().slice(0, 10)}.xlsx`)
+  }, [dateLabel, filteredApps, rangeStart, selectedCategory])
 
-      {/* Date Filter */}
+  useEffect(() => {
+    registerExportHandler(() => {
+      void handleExport()
+    })
+    return () => registerExportHandler(null)
+  }, [handleExport, registerExportHandler])
+
+  return (
+    <div className="space-y-6">
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.1 }}
+        transition={{ delay: 0.05 }}
         className="flex flex-wrap items-center gap-4"
       >
-        <div className="flex items-center gap-2">
-          <button className="p-2 hover:bg-slate-100 rounded-lg transition-colors">
-            <ChevronLeft className="w-5 h-5 text-slate-600" />
-          </button>
-          <button className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors">
-            <Calendar className="w-4 h-4 text-slate-600" />
-            <span className="text-sm font-medium text-slate-700">This Week</span>
-          </button>
-          <button className="p-2 hover:bg-slate-100 rounded-lg transition-colors">
-            <ChevronRight className="w-5 h-5 text-slate-600" />
-          </button>
-        </div>
-
-        <div className="relative flex-1 max-w-md">
+        <div className="relative min-w-0 max-w-md flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
             type="text"
@@ -401,7 +401,7 @@ export function ActivityApps() {
                 className="p-4 hover:bg-slate-50 transition-colors"
               >
                 <div className="flex items-center gap-4">
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-slate-200 to-slate-300 flex items-center justify-center text-sm font-semibold text-slate-600">
+                  <div className="w-10 h-10 rounded-full bg-linear-to-br from-slate-200 to-slate-300 flex items-center justify-center text-sm font-semibold text-slate-600">
                     {member.avatar}
                   </div>
                   <div className="flex-1 min-w-0">
