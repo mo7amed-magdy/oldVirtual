@@ -4,7 +4,7 @@ import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/components/Dashboard-App/auth-context"
 
-type AuthView = "magic" | "password" | "forgot" | "signup"
+type AuthView = "magic" | "password" | "forgot" | "sso" | "signup"
 
 const TESTIMONIALS = [
   {
@@ -25,13 +25,13 @@ const TESTIMONIALS = [
 
 const G2_BADGES = ["High Performer", "Leader", "Best Results", "Most Implementable"]
 
-function Logo() {
+function Logo({ dark = false }: { dark?: boolean }) {
   return (
     <div className="flex items-center gap-2">
       <div className="w-8 h-8 rounded-lg flex items-center justify-center overflow-hidden">
         <img src="/stopwatch-black.png" alt="Virtual Tracker" className="w-6 h-6" />
       </div>
-      <span className="font-bold text-lg text-[#0f172a] tracking-tight">Virtual Tracker</span>
+      <span className={`font-bold text-lg tracking-tight ${dark ? "text-white" : "text-[#0f172a]"}`}>Virtual Tracker</span>
     </div>
   )
 }
@@ -71,21 +71,38 @@ function AuthLink({ onClick, children }: { onClick: () => void; children: React.
   )
 }
 
-// ── Sign in step 1: email only (magic link) ────────────────────────────────────
+function BackLink({ onClick, label = "Back to sign in" }: { onClick: () => void; label?: string }) {
+  return (
+    <div className="text-center">
+      <button onClick={onClick} className="flex items-center gap-2 text-sm text-slate-600 hover:text-slate-900 mx-auto">
+        <svg viewBox="0 0 16 16" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+          <path d="M10 3L5 8l5 5" />
+        </svg>
+        {label}
+      </button>
+    </div>
+  )
+}
+
+function EyeIcon({ open }: { open: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+      {open
+        ? <><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24" /><line x1="1" y1="1" x2="23" y2="23" /></>
+        : <><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></>
+      }
+    </svg>
+  )
+}
+
+// ── Magic link (work email only) ──────────────────────────────────────────────
 function MagicLinkView({ onSwitch }: { onSwitch: (v: AuthView) => void }) {
   const [email, setEmail] = useState("")
-
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-[#1a2035]">Sign in to Virtual Tracker</h1>
       <Field label="Work Email" required>
-        <input
-          type="email"
-          value={email}
-          onChange={e => setEmail(e.target.value)}
-          placeholder="Enter your work email"
-          className={inputCls}
-        />
+        <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Enter your work email" className={inputCls} />
       </Field>
       <BlueBtn>Log in</BlueBtn>
       <div className="text-center">
@@ -102,45 +119,23 @@ function MagicLinkView({ onSwitch }: { onSwitch: (v: AuthView) => void }) {
   )
 }
 
-// ── Sign in step 2: email + password ──────────────────────────────────────────
+// ── Email + password ──────────────────────────────────────────────────────────
 function PasswordView({ onSwitch }: { onSwitch: (v: AuthView) => void }) {
   const { login } = useAuth()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [showPw, setShowPw] = useState(false)
-
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-bold text-[#1a2035]">Sign in to Virtual Tracker</h1>
       <Field label="Work Email" required>
-        <input
-          type="email"
-          value={email}
-          onChange={e => setEmail(e.target.value)}
-          placeholder="Enter email"
-          className={inputCls}
-        />
+        <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Enter email" className={inputCls} />
       </Field>
       <Field label="Password" required>
         <div className="relative">
-          <input
-            type={showPw ? "text" : "password"}
-            value={password}
-            onChange={e => setPassword(e.target.value)}
-            placeholder="Enter password"
-            className={inputCls}
-          />
-          <button
-            type="button"
-            onClick={() => setShowPw(v => !v)}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-          >
-            <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-              {showPw
-                ? <><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24" /><line x1="1" y1="1" x2="23" y2="23" /></>
-                : <><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></>
-              }
-            </svg>
+          <input type={showPw ? "text" : "password"} value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter password" className={inputCls} />
+          <button type="button" onClick={() => setShowPw(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+            <EyeIcon open={showPw} />
           </button>
         </div>
       </Field>
@@ -149,7 +144,12 @@ function PasswordView({ onSwitch }: { onSwitch: (v: AuthView) => void }) {
       </div>
       <BlueBtn onClick={() => login()}>Sign in</BlueBtn>
       <div className="text-center">
-        <AuthLink onClick={() => {}}>Log in with SSO</AuthLink>
+        <AuthLink onClick={() => onSwitch("sso")}>Log in with SSO</AuthLink>
+      </div>
+      <div className="text-center">
+        <button onClick={() => onSwitch("magic")} className="text-sm text-slate-500 hover:text-slate-700">
+          Log in with work email
+        </button>
       </div>
       <div className="border-t border-slate-200" />
       <p className="text-center text-sm text-slate-500">
@@ -160,31 +160,38 @@ function PasswordView({ onSwitch }: { onSwitch: (v: AuthView) => void }) {
   )
 }
 
-// ── Forgot password ────────────────────────────────────────────────────────────
+// ── SSO ───────────────────────────────────────────────────────────────────────
+function SSOView({ onSwitch }: { onSwitch: (v: AuthView) => void }) {
+  const [domain, setDomain] = useState("")
+  return (
+    <div className="space-y-6">
+      <h1 className="text-2xl font-bold text-[#1a2035]">Log in with SSO</h1>
+      <p className="text-sm text-slate-500">Enter your work email or SSO domain and we'll redirect you to your identity provider.</p>
+      <Field label="Work Email or Domain" required>
+        <input type="text" value={domain} onChange={e => setDomain(e.target.value)} placeholder="you@company.com or company.com" className={inputCls} />
+      </Field>
+      <BlueBtn>Continue with SSO</BlueBtn>
+      <BackLink onClick={() => onSwitch("magic")} label="Back to work email" />
+      <div className="border-t border-slate-200" />
+      <p className="text-center text-sm text-slate-500">
+        Need an account?{" "}
+        <AuthLink onClick={() => onSwitch("signup")}>Get started</AuthLink>
+      </p>
+    </div>
+  )
+}
+
+// ── Forgot password ───────────────────────────────────────────────────────────
 function ForgotView({ onSwitch }: { onSwitch: (v: AuthView) => void }) {
   const [email, setEmail] = useState("")
-
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-[#1a2035]">Forgot your password?</h1>
       <Field label="Work Email" required>
-        <input
-          type="email"
-          value={email}
-          onChange={e => setEmail(e.target.value)}
-          placeholder="Enter email"
-          className={inputCls}
-        />
+        <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Enter email" className={inputCls} />
       </Field>
       <BlueBtn>Send instructions</BlueBtn>
-      <div className="text-center">
-        <button onClick={() => onSwitch("password")} className="flex items-center gap-2 text-sm text-slate-600 hover:text-slate-900 mx-auto">
-          <svg viewBox="0 0 16 16" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-            <path d="M10 3L5 8l5 5" />
-          </svg>
-          Back to sign in
-        </button>
-      </div>
+      <BackLink onClick={() => onSwitch("password")} />
       <div className="border-t border-slate-200" />
       <p className="text-center text-sm text-slate-500">
         Need an account?{" "}
@@ -194,84 +201,38 @@ function ForgotView({ onSwitch }: { onSwitch: (v: AuthView) => void }) {
   )
 }
 
-// ── Sign up ────────────────────────────────────────────────────────────────────
+// ── Sign up ───────────────────────────────────────────────────────────────────
 function SignupView({ onSwitch }: { onSwitch: (v: AuthView) => void }) {
   const [form, setForm] = useState({ firstName: "", lastName: "", email: "", password: "" })
   const [showPw, setShowPw] = useState(false)
   const [agreed, setAgreed] = useState(false)
-
-  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
-    setForm(f => ({ ...f, [k]: e.target.value }))
-
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm(f => ({ ...f, [k]: e.target.value }))
   return (
     <div className="space-y-5">
-      <div className="mb-2">
-        <Logo />
-      </div>
+      <div className="mb-2"><Logo /></div>
       <div>
         <h1 className="text-3xl font-extrabold text-[#1a2035] mb-1">Boost Productivity</h1>
-        <p className="text-slate-500 text-sm leading-relaxed">
-          Maximize productivity with real-time insights, automated timesheets, budget costing, and more.
-        </p>
+        <p className="text-slate-500 text-sm leading-relaxed">Maximize productivity with real-time insights, automated timesheets, budget costing, and more.</p>
       </div>
       <Field label="First name" required>
-        <input
-          type="text"
-          value={form.firstName}
-          onChange={set("firstName")}
-          placeholder="Enter your first name"
-          className={form.firstName ? inputFocusCls : inputCls}
-        />
+        <input type="text" value={form.firstName} onChange={set("firstName")} placeholder="Enter your first name" className={form.firstName ? inputFocusCls : inputCls} />
       </Field>
       <Field label="Last name" required>
-        <input
-          type="text"
-          value={form.lastName}
-          onChange={set("lastName")}
-          placeholder="Enter your last name"
-          className={inputCls}
-        />
+        <input type="text" value={form.lastName} onChange={set("lastName")} placeholder="Enter your last name" className={inputCls} />
       </Field>
       <Field label="Work email" required>
-        <input
-          type="email"
-          value={form.email}
-          onChange={set("email")}
-          placeholder="Enter your work email"
-          className={inputCls}
-        />
+        <input type="email" value={form.email} onChange={set("email")} placeholder="Enter your work email" className={inputCls} />
       </Field>
       <Field label="Password" required>
         <div className="relative">
-          <input
-            type={showPw ? "text" : "password"}
-            value={form.password}
-            onChange={set("password")}
-            placeholder="Enter 6 or more characters"
-            className={inputCls}
-          />
-          <button
-            type="button"
-            onClick={() => setShowPw(v => !v)}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-          >
-            <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-              {showPw
-                ? <><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24" /><line x1="1" y1="1" x2="23" y2="23" /></>
-                : <><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></>
-              }
-            </svg>
+          <input type={showPw ? "text" : "password"} value={form.password} onChange={set("password")} placeholder="Enter 6 or more characters" className={inputCls} />
+          <button type="button" onClick={() => setShowPw(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+            <EyeIcon open={showPw} />
           </button>
         </div>
       </Field>
       <div className="flex items-start gap-2.5">
-        <input
-          type="checkbox"
-          id="agree"
-          checked={agreed}
-          onChange={e => setAgreed(e.target.checked)}
-          className="mt-0.5 w-4 h-4 rounded border-slate-300 accent-[#7c3aed]"
-        />
+        <input type="checkbox" id="agree" checked={agreed} onChange={e => setAgreed(e.target.checked)} className="mt-0.5 w-4 h-4 rounded border-slate-300 accent-[#7c3aed]" />
         <label htmlFor="agree" className="text-xs text-slate-600 leading-relaxed">
           I agree to the{" "}
           <a href="#" className="text-[#2563eb] hover:underline">Terms</a>,{" "}
@@ -280,10 +241,7 @@ function SignupView({ onSwitch }: { onSwitch: (v: AuthView) => void }) {
           <span className="text-red-500 ml-0.5">*</span>
         </label>
       </div>
-      <button
-        className="w-full py-3.5 rounded-full font-semibold text-sm text-white transition-opacity hover:opacity-90"
-        style={{ background: "linear-gradient(90deg, #9333ea, #7c3aed)" }}
-      >
+      <button className="w-full py-3.5 rounded-full font-semibold text-sm text-white transition-opacity hover:opacity-90" style={{ background: "linear-gradient(90deg, #9333ea, #7c3aed)" }}>
         Create my account
       </button>
       <p className="text-center text-xs text-slate-400">No credit card required</p>
@@ -295,15 +253,13 @@ function SignupView({ onSwitch }: { onSwitch: (v: AuthView) => void }) {
   )
 }
 
-// ── Left panel: sign-in branding ───────────────────────────────────────────────
+// ── Sign-in branding panel ────────────────────────────────────────────────────
 function SignInPanel() {
   return (
     <div className="hidden lg:flex flex-col justify-between p-10 h-full text-white" style={{
       background: "linear-gradient(160deg, #3b5fe2 0%, #2563eb 50%, #1d4ed8 100%)"
     }}>
-      <div className="text-2xl font-black leading-tight">
-        Welcome to our<br />community
-      </div>
+      <div className="text-2xl font-black leading-tight">Welcome to our<br />community</div>
       <div className="space-y-4">
         <div className="w-12 h-px bg-white/40" />
         <div className="flex gap-1">
@@ -332,19 +288,15 @@ function SignInPanel() {
   )
 }
 
-// ── Left panel: sign-up branding ──────────────────────────────────────────────
+// ── Sign-up branding panel ────────────────────────────────────────────────────
 function SignUpPanel() {
   const [idx, setIdx] = useState(0)
   const t = TESTIMONIALS[idx]
-
   return (
     <div className="hidden lg:flex flex-col justify-end h-full relative overflow-hidden" style={{ background: "#2a3fd4" }}>
-      {/* Decorative blobs */}
-      <div className="absolute top-0 right-0 w-64 h-64 rounded-full opacity-40" style={{ background: "#f0c040", transform: "translate(30%, -30%)" }} />
-      <div className="absolute bottom-0 right-0 w-72 h-72 rounded-full" style={{ background: "#1a2744", transform: "translate(20%, 20%)" }} />
-
+      <div className="absolute top-0 left-0 w-64 h-64 rounded-full opacity-40" style={{ background: "#f0c040", transform: "translate(-30%, -30%)" }} />
+      <div className="absolute bottom-0 left-0 w-72 h-72 rounded-full" style={{ background: "#1a2744", transform: "translate(-20%, 20%)" }} />
       <div className="relative p-10 space-y-6">
-        {/* Testimonial card */}
         <div className="rounded-2xl p-6 space-y-4" style={{ background: "rgba(255,255,255,0.12)", backdropFilter: "blur(12px)" }}>
           <div className="text-4xl font-black text-white/30">"</div>
           <p className="text-white text-sm leading-relaxed">{t.quote}</p>
@@ -358,27 +310,15 @@ function SignUpPanel() {
               <div className="text-white/60 text-xs">{t.role}</div>
             </div>
             <div className="flex gap-2">
-              <button
-                onClick={() => setIdx(i => (i - 1 + TESTIMONIALS.length) % TESTIMONIALS.length)}
-                className="w-8 h-8 rounded-full border border-white/30 flex items-center justify-center hover:bg-white/10 transition-colors"
-              >
-                <svg viewBox="0 0 16 16" className="w-4 h-4 text-white" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-                  <path d="M10 3L5 8l5 5" />
-                </svg>
+              <button onClick={() => setIdx(i => (i - 1 + TESTIMONIALS.length) % TESTIMONIALS.length)} className="w-8 h-8 rounded-full border border-white/30 flex items-center justify-center hover:bg-white/10 transition-colors">
+                <svg viewBox="0 0 16 16" className="w-4 h-4 text-white" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M10 3L5 8l5 5" /></svg>
               </button>
-              <button
-                onClick={() => setIdx(i => (i + 1) % TESTIMONIALS.length)}
-                className="w-8 h-8 rounded-full border border-white/30 flex items-center justify-center hover:bg-white/10 transition-colors"
-              >
-                <svg viewBox="0 0 16 16" className="w-4 h-4 text-white" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-                  <path d="M6 3l5 5-5 5" />
-                </svg>
+              <button onClick={() => setIdx(i => (i + 1) % TESTIMONIALS.length)} className="w-8 h-8 rounded-full border border-white/30 flex items-center justify-center hover:bg-white/10 transition-colors">
+                <svg viewBox="0 0 16 16" className="w-4 h-4 text-white" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M6 3l5 5-5 5" /></svg>
               </button>
             </div>
           </div>
         </div>
-
-        {/* Awards */}
         <div className="text-center space-y-3">
           <div className="flex items-center gap-3 justify-center">
             <div className="h-px flex-1 bg-white/20" />
@@ -402,7 +342,7 @@ function SignUpPanel() {
   )
 }
 
-// ── Root auth layout ───────────────────────────────────────────────────────────
+// ── Root ──────────────────────────────────────────────────────────────────────
 export default function AuthPage() {
   const router = useRouter()
   const { isLoggedIn } = useAuth()
@@ -410,36 +350,43 @@ export default function AuthPage() {
   const isSignup = view === "signup"
 
   useEffect(() => {
-    if (isLoggedIn) {
-      router.push('/')
-    }
+    if (isLoggedIn) router.push('/')
   }, [isLoggedIn, router])
+
+  const FormPanel = (
+    <div className="flex-1 flex flex-col bg-white">
+      {!isSignup && (
+        <div className="flex justify-start p-6">
+          <Logo />
+        </div>
+      )}
+      <div className="flex-1 flex items-center justify-center px-8 py-12">
+        <div className="w-full max-w-md">
+          {view === "magic"    && <MagicLinkView onSwitch={setView} />}
+          {view === "password" && <PasswordView  onSwitch={setView} />}
+          {view === "forgot"   && <ForgotView    onSwitch={setView} />}
+          {view === "sso"      && <SSOView        onSwitch={setView} />}
+          {view === "signup"   && <SignupView     onSwitch={setView} />}
+        </div>
+      </div>
+    </div>
+  )
+
+  const BrandPanel = (
+    <div className="lg:w-[42%] flex-shrink-0">
+      {isSignup ? <SignUpPanel /> : <SignInPanel />}
+    </div>
+  )
 
   return (
     <div className="min-h-screen flex" style={{ fontFamily: "'DM Sans', 'Segoe UI', sans-serif" }}>
-      {/* Left panel */}
-      <div className="lg:w-[42%] flex-shrink-0">
-        {isSignup ? <SignUpPanel /> : <SignInPanel />}
-      </div>
-
-      {/* Right panel */}
-      <div className="flex-1 flex flex-col bg-white">
-        {/* Top-right logo (sign-in only) */}
-        {!isSignup && (
-          <div className="flex justify-end p-6">
-            <Logo />
-          </div>
-        )}
-
-        <div className="flex-1 flex items-center justify-center px-8 py-12">
-          <div className="w-full max-w-md">
-            {view === "magic"    && <MagicLinkView onSwitch={setView} />}
-            {view === "password" && <PasswordView  onSwitch={setView} />}
-            {view === "forgot"   && <ForgotView    onSwitch={setView} />}
-            {view === "signup"   && <SignupView     onSwitch={setView} />}
-          </div>
-        </div>
-      </div>
+      {isSignup ? (
+        // Signup: branding LEFT, form RIGHT
+        <>{BrandPanel}{FormPanel}</>
+      ) : (
+        // Sign-in: form LEFT, branding RIGHT
+        <>{FormPanel}{BrandPanel}</>
+      )}
     </div>
   )
 }

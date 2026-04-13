@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
 
-const PRODUCT_TABS = [
+const Platform_TABS = [
   {
     label: "Hour logging",
     heading: "Clock in, track everything",
@@ -168,16 +168,16 @@ function DashboardPreview() {
   )
 }
 
-function ProductDropdown() {
+function PlatformDropdown() {
   const [activeTab, setActiveTab] = useState(0)
-  const tab = PRODUCT_TABS[activeTab]
+  const tab = Platform_TABS[activeTab]
 
   return (
     <div className="absolute top-full left-0 right-0 bg-white/95 backdrop-blur-md shadow-xl z-50 flex justify-center" style={{ minHeight: 420 }}>
       <div className="flex w-full max-w-5xl">
         <div className="w-52 flex-shrink-0 border-r border-slate-100 py-4 px-3 flex flex-col justify-between">
           <div className="space-y-0.5">
-            {PRODUCT_TABS.map((t, i) => (
+            {Platform_TABS.map((t, i) => (
               <button
                 key={t.label}
                 onClick={() => setActiveTab(i)}
@@ -363,7 +363,7 @@ function ResourcesDropdown() {
   )
 }
 
-type OpenMenu = "product" | "solutions" | "resources" | null
+type OpenMenu = "Platform" | "solutions" | "resources" | null
 
 export default function NavigationBar() {
   const router = useRouter()
@@ -430,8 +430,8 @@ export default function NavigationBar() {
         </div>
 
         <div className="hidden md:flex items-center gap-1">
-          <button onClick={() => toggle("product")} className={navBtnClass("product")}>
-            Product <ChevronDown className={chevronClass("product")} />
+          <button onClick={() => toggle("Platform")} className={navBtnClass("Platform")}>
+            Platform <ChevronDown className={chevronClass("Platform")} />
           </button>
           <button onClick={() => toggle("solutions")} className={navBtnClass("solutions")}>
             Solutions <ChevronDown className={chevronClass("solutions")} />
@@ -475,7 +475,7 @@ export default function NavigationBar() {
         </button>
       </div>
 
-      {open === "product" && <ProductDropdown />}
+      {open === "Platform" && <PlatformDropdown />}
       {open === "solutions" && <SolutionsDropdown />}
       {open === "resources" && <ResourcesDropdown />}
     </nav>
