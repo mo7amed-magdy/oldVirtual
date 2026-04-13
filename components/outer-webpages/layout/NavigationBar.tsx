@@ -173,7 +173,7 @@ function PlatformDropdown() {
   const tab = Platform_TABS[activeTab]
 
   return (
-    <div className="absolute top-full left-0 right-0 bg-white/95 backdrop-blur-md shadow-xl z-50 flex justify-center" style={{ minHeight: 420 }}>
+    <div className="absolute top-full left-0 right-0 bg-white/95 backdrop-blur-md shadow-xl z-40 flex justify-center" style={{ minHeight: 420 }}>
       <div className="flex w-full max-w-5xl">
         <div className="w-52 flex-shrink-0 border-r border-slate-100 py-4 px-3 flex flex-col justify-between">
           <div className="space-y-0.5">
@@ -278,7 +278,7 @@ function PlatformDropdown() {
 
 function SolutionsDropdown() {
   return (
-    <div className="absolute top-full left-0 right-0 bg-white/95 backdrop-blur-md shadow-xl z-50 flex justify-center" style={{ minHeight: 380 }}>
+    <div className="absolute top-full left-0 right-0 bg-white/95 backdrop-blur-md shadow-xl z-40 flex justify-center" style={{ minHeight: 380 }}>
       <div className="flex w-full max-w-5xl py-6 px-4 gap-6">
         <div className="flex flex-1 gap-6">
           {SOLUTIONS_COLS.map(col => (
@@ -325,7 +325,7 @@ function SolutionsDropdown() {
 
 function ResourcesDropdown() {
   return (
-    <div className="absolute top-full left-0 right-0 bg-white/95 backdrop-blur-md shadow-xl z-50 flex justify-center" style={{ minHeight: 380 }}>
+    <div className="absolute top-full left-0 right-0 bg-white/95 backdrop-blur-md shadow-xl z-40 flex justify-center" style={{ minHeight: 380 }}>
       <div className="flex w-full max-w-5xl py-6 px-4 gap-6">
         <div className="flex flex-1 gap-6">
           {RESOURCES_COLS.map(col => (
@@ -410,6 +410,7 @@ export default function NavigationBar() {
       className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
         isTransparent ? "bg-transparent" : "bg-white/95 backdrop-blur-md"
       }`}
+      style={{ overflow: "visible" }}
     >
       <svg className="absolute w-0 h-0 pointer-events-none">
         <defs>
@@ -421,7 +422,8 @@ export default function NavigationBar() {
         </defs>
       </svg>
 
-      <div className="max-w-full px-16 h-16 flex items-center justify-between" style={{ overflow: "visible" }}>
+      {/* Nav bar row — z-60 so it always paints above the dropdown (z-40) */}
+      <div className="relative z-60 max-w-full px-16 h-16 flex items-center justify-between" style={{ overflow: "visible" }}>
         <div className="flex items-center gap-2">
           <div className="w-10 h-10 rounded-lg flex items-center justify-center overflow-hidden">
             <img src={isTransparent ? "/stopwatch-green.png" : "/stopwatch-black.png"} alt="Virtual Tracker" className="w-8 h-8" />
@@ -446,9 +448,10 @@ export default function NavigationBar() {
         </div>
 
         <div className="hidden md:flex items-center gap-16" style={{ overflow: "visible" }}>
+          {/* Try now — isolated from gooey filter so its box-shadow glow is never clipped */}
           <button
             className="relative inline-flex items-center gap-2 rounded-full font-semibold text-sm px-5 py-2.5 cursor-pointer bg-[#7c3aed] hover:bg-[#6d28d9] text-white transition-colors"
-            style={{ boxShadow: "0 0 28px 8px rgba(124,58,237,0.5), 0 0 10px 3px rgba(124,58,237,0.3)", overflow: "visible" }}
+            style={{ boxShadow: "0 0 28px 8px rgba(124,58,237,0.5), 0 0 10px 3px rgba(124,58,237,0.3)" }}
           >
             Try now
           </button>
@@ -475,6 +478,7 @@ export default function NavigationBar() {
         </button>
       </div>
 
+      {/* Dropdowns sit behind the nav row */}
       {open === "Platform" && <PlatformDropdown />}
       {open === "solutions" && <SolutionsDropdown />}
       {open === "resources" && <ResourcesDropdown />}
