@@ -444,7 +444,7 @@ function ActivitySummary() {
 
 export function ProjectManagementOverview() {
   return (
-    <div className="p-6 space-y-6 bg-[#faf8ff] min-h-full">
+    <div className="p-6 space-y-6 min-h-full">
       <div className="max-w-7xl mx-auto space-y-6">
 
         {/* Summary stats */}
