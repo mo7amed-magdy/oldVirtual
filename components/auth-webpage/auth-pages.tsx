@@ -8,14 +8,14 @@ type AuthView = "magic" | "password" | "forgot" | "signup"
 
 const TESTIMONIALS = [
   {
-    quote: "I can't always know what's a 45-minute task and what's a four-hour task. With tools like Hubstaff, you can tell.",
+    quote: "I can't always know what's a 45-minute task and what's a four-hour task. With tools like Virtual Tracker, you can tell.",
     industry: "Marketing Agency",
     employees: "100",
     author: "Solomon Thimothy",
     role: "OneIMS President and Founder",
   },
   {
-    quote: "Hubstaff allows us to focus on what really matters. We now know more about our business and spend less time managing it, helping us be a better company.",
+    quote: "Virtual Tracker allows us to focus on what really matters. We now know more about our business and spend less time managing it, helping us be a better company.",
     industry: "Software Development",
     employees: "50",
     author: "John Parker",
@@ -28,12 +28,10 @@ const G2_BADGES = ["High Performer", "Leader", "Best Results", "Most Implementab
 function Logo() {
   return (
     <div className="flex items-center gap-2">
-      <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#2563eb] to-[#38bdf8] flex items-center justify-center">
-        <svg viewBox="0 0 20 20" className="w-5 h-5 text-white" fill="currentColor">
-          <path d="M10 2a8 8 0 100 16A8 8 0 0010 2zm0 3a1 1 0 011 1v4l2.5 2.5a1 1 0 11-1.4 1.4l-3-3A1 1 0 019 10V6a1 1 0 011-1z" />
-        </svg>
+      <div className="w-8 h-8 rounded-lg flex items-center justify-center overflow-hidden">
+        <img src="/stopwatch-black.png" alt="Virtual Tracker" className="w-6 h-6" />
       </div>
-      <span className="font-bold text-lg text-[#0f172a] tracking-tight">Hubstaff</span>
+      <span className="font-bold text-lg text-[#0f172a] tracking-tight">Virtual Tracker</span>
     </div>
   )
 }
@@ -79,7 +77,7 @@ function MagicLinkView({ onSwitch }: { onSwitch: (v: AuthView) => void }) {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-[#1a2035]">Sign in to Hubstaff</h1>
+      <h1 className="text-2xl font-bold text-[#1a2035]">Sign in to Virtual Tracker</h1>
       <Field label="Work Email" required>
         <input
           type="email"
@@ -113,7 +111,7 @@ function PasswordView({ onSwitch }: { onSwitch: (v: AuthView) => void }) {
 
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-bold text-[#1a2035]">Sign in to Hubstaff</h1>
+      <h1 className="text-2xl font-bold text-[#1a2035]">Sign in to Virtual Tracker</h1>
       <Field label="Work Email" required>
         <input
           type="email"
@@ -190,7 +188,7 @@ function ForgotView({ onSwitch }: { onSwitch: (v: AuthView) => void }) {
       <div className="border-t border-slate-200" />
       <p className="text-center text-sm text-slate-500">
         Need an account?{" "}
-        <AuthLink onClick={() => onSwitch("signup")}>Join Hubstaff for free</AuthLink>
+        <AuthLink onClick={() => onSwitch("signup")}>Join Virtual Tracker for free</AuthLink>
       </p>
     </div>
   )
@@ -316,7 +314,7 @@ function SignInPanel() {
           ))}
         </div>
         <p className="text-white/85 text-sm leading-relaxed max-w-xs">
-          Hubstaff allows us to focus on what really matters. We now know more about our business and spend less time managing it, helping us be a better company.
+          Virtual Tracker allows us to focus on what really matters. We now know more about our business and spend less time managing it, helping us be a better company.
         </p>
         <div className="flex items-center gap-3 pt-1">
           <div className="w-10 h-10 rounded-full bg-white/20 border-2 border-white/30 flex items-center justify-center">
