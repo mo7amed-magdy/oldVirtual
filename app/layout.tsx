@@ -2,7 +2,8 @@
 import type { Metadata } from 'next'
 import { Inter } from 'next/font/google'
 import './globals.css'
-import { ThemeProvider } from '@/components/theme-context'
+import { ThemeProvider } from '@/components/Dashboard-App/theme-context'
+import { AuthProvider } from '@/components/Dashboard-App/auth-context'
 
 export const metadata: Metadata = {
   title: 'Virtual Tracker - Time Tracking & Productivity',
@@ -35,7 +36,9 @@ export default function RootLayout({
     <html lang="en">
       <body className="font-sans antialiased" style={{ fontFamily: 'Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' }}>
         <ThemeProvider>
-          {children}
+          <AuthProvider>
+            {children}
+          </AuthProvider>
         </ThemeProvider>
       </body>
     </html>
