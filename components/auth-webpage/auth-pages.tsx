@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import React, { useState, useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/components/Dashboard-App/auth-context"
 
@@ -342,6 +342,49 @@ function SignUpPanel() {
   )
 }
 
+// ── Animated view wrapper ─────────────────────────────────────────────────────
+function AnimatedView({ viewKey, children }: { viewKey: string; children: React.ReactNode }) {
+  const [displayed, setDisplayed] = React.useState(children)
+  const [animKey, setAnimKey] = React.useState(viewKey)
+  const [phase, setPhase] = React.useState<"in" | "out">("in")
+  const pendingRef = useRef<{ key: string; children: React.ReactNode } | null>(null)
+
+  useEffect(() => {
+    if (viewKey === animKey) return
+    pendingRef.current = { key: viewKey, children }
+    setPhase("out")
+    const t = setTimeout(() => {
+      if (pendingRef.current) {
+        setDisplayed(pendingRef.current.children)
+        setAnimKey(pendingRef.current.key)
+        pendingRef.current = null
+      }
+      setPhase("in")
+    }, 180)
+    return () => clearTimeout(t)
+  }, [viewKey])
+
+  return (
+    <>
+      <style>{`
+        @keyframes vt-fade-in {
+          from { opacity: 0; transform: translateY(10px); }
+          to   { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes vt-fade-out {
+          from { opacity: 1; transform: translateY(0); }
+          to   { opacity: 0; transform: translateY(-10px); }
+        }
+        .vt-fade-in  { animation: vt-fade-in  0.22s cubic-bezier(0.4,0,0.2,1) both; }
+        .vt-fade-out { animation: vt-fade-out 0.18s cubic-bezier(0.4,0,0.2,1) both; }
+      `}</style>
+      <div className={phase === "out" ? "vt-fade-out" : "vt-fade-in"}>
+        {displayed}
+      </div>
+    </>
+  )
+}
+
 // ── Root ──────────────────────────────────────────────────────────────────────
 export default function AuthPage() {
   const router = useRouter()
@@ -353,6 +396,16 @@ export default function AuthPage() {
     if (isLoggedIn) router.push('/')
   }, [isLoggedIn, router])
 
+  const viewContent = (
+    <>
+      {view === "magic"    && <MagicLinkView onSwitch={setView} />}
+      {view === "password" && <PasswordView  onSwitch={setView} />}
+      {view === "forgot"   && <ForgotView    onSwitch={setView} />}
+      {view === "sso"      && <SSOView        onSwitch={setView} />}
+      {view === "signup"   && <SignupView     onSwitch={setView} />}
+    </>
+  )
+
   const FormPanel = (
     <div className="flex-1 flex flex-col bg-white">
       {!isSignup && (
@@ -362,11 +415,7 @@ export default function AuthPage() {
       )}
       <div className="flex-1 flex items-center justify-center px-8 py-12">
         <div className="w-full max-w-md">
-          {view === "magic"    && <MagicLinkView onSwitch={setView} />}
-          {view === "password" && <PasswordView  onSwitch={setView} />}
-          {view === "forgot"   && <ForgotView    onSwitch={setView} />}
-          {view === "sso"      && <SSOView        onSwitch={setView} />}
-          {view === "signup"   && <SignupView     onSwitch={setView} />}
+          <AnimatedView viewKey={view}>{viewContent}</AnimatedView>
         </div>
       </div>
     </div>
@@ -381,10 +430,8 @@ export default function AuthPage() {
   return (
     <div className="min-h-screen flex" style={{ fontFamily: "'DM Sans', 'Segoe UI', sans-serif" }}>
       {isSignup ? (
-        // Signup: branding LEFT, form RIGHT
         <>{BrandPanel}{FormPanel}</>
       ) : (
-        // Sign-in: form LEFT, branding RIGHT
         <>{FormPanel}{BrandPanel}</>
       )}
     </div>
