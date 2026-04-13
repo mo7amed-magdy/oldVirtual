@@ -12,7 +12,7 @@ const FEATURES = [
   {
     tag: "REPORTING & OPERATIONAL VISIBILITY",
     title: "Automate team operations",
-    body: "Hubstaff automatically tracks billable hours to reduce manual work around timesheets, payroll, and invoicing.",
+    body: "Virtual Tracker automatically tracks billable hours to reduce manual work around timesheets, payroll, and invoicing.",
     points: ["Advanced reporting", "Easy-to-use dashboards", "20+ customizable reports"],
     cta: "View time reports",
     stat: "63%", statLabel: "Activity rate",
@@ -28,7 +28,7 @@ const FEATURES = [
   {
     tag: "SMART TIME APPROVALS",
     title: "Time tracking that simplifies payroll",
-    body: "Stop relying on manual timesheets. Hubstaff converts tracked time into intuitive online timesheets that streamline approvals and accelerate payroll.",
+    body: "Stop relying on manual timesheets. Virtual Tracker converts tracked time into intuitive online timesheets that streamline approvals and accelerate payroll.",
     points: ["Automatic timesheets", "Versatile payroll", "Multi-provider payments"],
     cta: "Intuitive timesheets",
     stat: "228:23", statLabel: "Hours logged",

@@ -3,7 +3,7 @@
 const FOOTER_COLS = [
   {
     title: "Product & platform",
-    links: ["Time tracking software", "Productivity monitoring", "Workforce analytics", "Global payments", "See all features", "Solutions by industry", "See all integrations", "How Hubstaff works", "What Hubstaff tracks"],
+    links: ["Time tracking software", "Productivity monitoring", "Workforce analytics", "Global payments", "See all features", "Solutions by industry", "See all integrations", "How Virtual Tracker works", "What Virtual Tracker tracks"],
   },
   {
     title: "Company",
@@ -11,8 +11,8 @@ const FOOTER_COLS = [
     badges: [{ label: "Hiring", index: 7 }],
   },
   {
-    title: "Get Hubstaff",
-    links: ["Download Hubstaff", "Mac time tracker", "Linux time tracker", "Windows time tracker", "Chrome time tracking", "Android time tracker", "iOS time tracker", "Firefox time tracking"],
+    title: "Get Virtual Tracker",
+    links: ["Download Virtual Tracker", "Mac time tracker", "Linux time tracker", "Windows time tracker", "Chrome time tracking", "Android time tracker", "iOS time tracker", "Firefox time tracking"],
   },
   {
     title: "Connect with us",
@@ -23,12 +23,12 @@ const FOOTER_COLS = [
 
 const FOOTER_BOTTOM_COLS = [
   {
-    title: "Compare Hubstaff with",
+    title: "Compare Virtual Tracker with",
     links: ["Toggl", "Clockify", "Insightful", "Apploye", "ActivTrak", "Time Doctor", "Desktime", "See all comparisons"],
   },
   {
     title: "Resources",
-    links: ["Resource hub", "Time tracking resources", "Hubstaff ROI calculator", "Hubstaff buy-in guide", "FAQ", "Customer stories", "Blog"],
+    links: ["Resource hub", "Time tracking resources", "Virtual Tracker ROI calculator", "Virtual Tracker buy-in guide", "FAQ", "Customer stories", "Blog"],
   },
 ]
 

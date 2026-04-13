@@ -15,7 +15,7 @@ const TESTIMONIALS = [
     company: "Alpha Efficiency",
     bg: "#ffffff",
     light: false,
-    quote: "My people need to document their work so that I can have visibility into what they did during the day. Using Hubstaff reduces the meeting time I needed and gives me clarity into what was done and what wasn't.",
+    quote: "My people need to document their work so that I can have visibility into what they did during the day. Using Virtual Tracker reduces the meeting time I needed and gives me clarity into what was done and what wasn't.",
     author: "Brian Dordevic",
     role: "Director of Strategic Planning",
   },
