@@ -8,6 +8,8 @@ import {
   Upload,
   Plus,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Users,
   User,
   CheckSquare,
@@ -20,6 +22,9 @@ import {
   Copy,
   FolderOpen,
   FolderArchive,
+  Info,
+  X,
+  Calendar,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -36,19 +41,45 @@ interface Project {
 }
 
 interface AddProjectFormState {
-  name: string
+  projectNames: string
+  billable: boolean
+  disableActivity: boolean
+  allowProjectTracking: boolean
+  disableIdleTime: boolean
+  client: string
   teams: string
+  managers: string
+  users: string
+  viewers: string
   members: number
   memberLimit: string
-  todoDone: number
-  todoTotal: number
   hasBudget: boolean
+  budgetType: string
+  budgetBasedOn: string
+  budgetResets: string
+  budgetNotifyAt: string
+  budgetWhoToNotify: string
+  budgetStopTimersAt: string
+  budgetStartDate: string
+  budgetIncludeNonBillable: boolean
+  budgetNotifyMembers: boolean
+  memberLimitNotifyAt: string
+  memberLimitNotifyMembers: boolean
+  memberLimitMembers: string
+  memberLimitType: string
+  memberLimitBasedOn: string
+  memberLimitResets: string
+  memberLimitStartDate: string
+  includeNonBillableTime: boolean
   budgetSpent: number
   budgetTotal: string
 }
 
 const BATCH_ACTIONS = ["Archive selected", "Delete selected", "Export selected", "Set member limit"]
 const PROJECT_COLOR_POOL = ["#6366f1", "#22c55e", "#f59e0b", "#ec4899", "#14b8a6", "#8b5cf6", "#0ea5e9"]
+const ADD_PROJECT_TABS = ["general", "members", "budget", "teams"] as const
+type AddProjectTab = (typeof ADD_PROJECT_TABS)[number]
+type BudgetLimitsTab = "project-budget" | "member-limits"
 
 const projects: Project[] = [
   {
@@ -150,6 +181,114 @@ function TeamBadge({ name }: { name: string }) {
   )
 }
 
+function ModalLabel({
+  children,
+  required,
+  withInfo,
+}: {
+  children: string
+  required?: boolean
+  withInfo?: boolean
+}) {
+  return (
+    <span className="mb-1.5 inline-flex items-center gap-1 text-[12px] font-semibold uppercase tracking-wide text-slate-500">
+      {children}{required ? "*" : ""}
+      {withInfo ? <Info className="h-3.5 w-3.5 text-slate-400" /> : null}
+    </span>
+  )
+}
+
+function ModalTextInput({
+  value,
+  onChange,
+  placeholder,
+  className,
+}: {
+  value: string
+  onChange: (value: string) => void
+  placeholder?: string
+  className?: string
+}) {
+  return (
+    <input
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      placeholder={placeholder}
+      className={cn(
+        "w-full rounded-md border border-slate-300 bg-white px-4 py-2.5 text-base text-slate-800 placeholder:text-slate-400 focus:border-[#2CA3EA] focus:outline-none",
+        className
+      )}
+    />
+  )
+}
+
+function ModalSelect({
+  value,
+  onChange,
+  options,
+  placeholder,
+  className,
+}: {
+  value: string
+  onChange: (value: string) => void
+  options: string[]
+  placeholder?: string
+  className?: string
+}) {
+  return (
+    <div className="relative">
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={cn(
+          "w-full appearance-none rounded-md border border-slate-300 bg-white px-4 py-2.5 pr-10 text-base text-slate-800 focus:border-[#2CA3EA] focus:outline-none",
+          value ? "" : "text-slate-400",
+          className
+        )}
+      >
+        <option value="">{placeholder ?? "Select an option"}</option>
+        {options.map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+      </select>
+      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+    </div>
+  )
+}
+
+function ToggleSwitch({
+  checked,
+  onChange,
+  disabled,
+}: {
+  checked: boolean
+  onChange: (next: boolean) => void
+  disabled?: boolean
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={cn(
+        "relative inline-flex h-5 w-8 items-center rounded-full transition-colors",
+        checked ? "bg-[#39A4E8]" : "bg-slate-300",
+        disabled && "cursor-not-allowed opacity-60"
+      )}
+      aria-pressed={checked}
+    >
+      <span
+        className={cn(
+          "inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform",
+          checked ? "translate-x-4" : "translate-x-0.5"
+        )}
+      />
+    </button>
+  )
+}
+
 function RowMenu({ project, onArchive, onDelete }: { project: Project; onArchive: () => void; onDelete: () => void }) {
   const [open, setOpen] = useState(false)
   const items = [
@@ -205,14 +344,41 @@ export function Projects() {
   const [batchOpen, setBatchOpen] = useState(false)
   const [data, setData] = useState<Project[]>(projects)
   const [isAddOpen, setIsAddOpen] = useState(false)
+  const [addProjectTab, setAddProjectTab] = useState<AddProjectTab>("general")
+  const [budgetLimitsTab, setBudgetLimitsTab] = useState<BudgetLimitsTab>("project-budget")
+  const [budgetDatePickerOpen, setBudgetDatePickerOpen] = useState(false)
+  const [memberLimitDatePickerOpen, setMemberLimitDatePickerOpen] = useState(false)
   const [addForm, setAddForm] = useState<AddProjectFormState>({
-    name: "",
+    projectNames: "",
+    billable: true,
+    disableActivity: false,
+    allowProjectTracking: true,
+    disableIdleTime: false,
+    client: "",
     teams: "Engineering",
+    managers: "",
+    users: "",
+    viewers: "",
     members: 1,
     memberLimit: "",
-    todoDone: 0,
-    todoTotal: 1,
     hasBudget: true,
+    budgetType: "",
+    budgetBasedOn: "",
+    budgetResets: "Never",
+    budgetNotifyAt: "",
+    budgetWhoToNotify: "",
+    budgetStopTimersAt: "",
+    budgetStartDate: "",
+    budgetIncludeNonBillable: true,
+    budgetNotifyMembers: false,
+    memberLimitNotifyAt: "80",
+    memberLimitNotifyMembers: true,
+    memberLimitMembers: "",
+    memberLimitType: "",
+    memberLimitBasedOn: "",
+    memberLimitResets: "Never",
+    memberLimitStartDate: "",
+    includeNonBillableTime: true,
     budgetSpent: 0,
     budgetTotal: "5000",
   })
@@ -303,24 +469,26 @@ export function Projects() {
 
   function handleSubmitAddProject(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (!addForm.name.trim()) return
+    const firstProjectName = addForm.projectNames
+      .split("\n")
+      .map((name) => name.trim())
+      .find(Boolean)
+    if (!firstProjectName) return
     const teams = addForm.teams
       .split(",")
       .map((t) => t.trim())
       .filter(Boolean)
-    const todoTotal = Math.max(addForm.todoTotal, 0)
-    const todoDone = Math.min(Math.max(addForm.todoDone, 0), todoTotal)
     const color = PROJECT_COLOR_POOL[Math.floor(Math.random() * PROJECT_COLOR_POOL.length)]!
     const next: Project = {
       id: `${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
-      name: addForm.name.trim(),
+      name: firstProjectName,
       color,
       status: "active",
       teams: teams.length > 0 ? teams : ["Engineering"],
       members: Math.max(addForm.members, 1),
       memberLimit:
         addForm.memberLimit.trim() === "" ? null : Math.max(Number(addForm.memberLimit) || 1, 1),
-      todos: { done: todoDone, total: todoTotal },
+      todos: { done: 0, total: 0 },
       budget: addForm.hasBudget
         ? {
             spent: Math.max(addForm.budgetSpent, 0),
@@ -334,14 +502,41 @@ export function Projects() {
     }
     setData((prev) => [next, ...prev])
     setIsAddOpen(false)
+    setAddProjectTab("general")
+    setBudgetLimitsTab("project-budget")
+    setBudgetDatePickerOpen(false)
+    setMemberLimitDatePickerOpen(false)
     setAddForm({
-      name: "",
+      projectNames: "",
+      billable: true,
+      disableActivity: false,
+      allowProjectTracking: true,
+      disableIdleTime: false,
+      client: "",
       teams: "Engineering",
+      managers: "",
+      users: "",
+      viewers: "",
       members: 1,
       memberLimit: "",
-      todoDone: 0,
-      todoTotal: 1,
       hasBudget: true,
+      budgetType: "",
+      budgetBasedOn: "",
+      budgetResets: "Never",
+      budgetNotifyAt: "",
+      budgetWhoToNotify: "",
+      budgetStopTimersAt: "",
+      budgetStartDate: "",
+      budgetIncludeNonBillable: true,
+      budgetNotifyMembers: false,
+      memberLimitNotifyAt: "80",
+      memberLimitNotifyMembers: true,
+      memberLimitMembers: "",
+      memberLimitType: "",
+      memberLimitBasedOn: "",
+      memberLimitResets: "Never",
+      memberLimitStartDate: "",
+      includeNonBillableTime: true,
       budgetSpent: 0,
       budgetTotal: "5000",
     })
@@ -638,129 +833,315 @@ export function Projects() {
               initial={{ y: 14, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 14, opacity: 0 }}
-              className="w-full max-w-2xl rounded-xl border border-slate-100 bg-white shadow-xl"
+              className="w-full max-w-2xl rounded-xl border border-slate-200 bg-white shadow-xl"
             >
-              <div className="flex items-center justify-between border-b border-slate-100 p-5">
-                <h3 className="text-lg font-semibold text-slate-800">Add project</h3>
-                <button
-                  onClick={() => setIsAddOpen(false)}
-                  className="rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100"
-                >
-                  Close
-                </button>
-              </div>
-              <form onSubmit={handleSubmitAddProject} className="p-5 space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <label className="space-y-1.5">
-                    <span className="text-xs font-medium text-slate-500">Project name</span>
-                    <input
-                      value={addForm.name}
-                      onChange={(e) => setAddForm((p) => ({ ...p, name: e.target.value }))}
-                      required
-                      className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#22C55E]/20 focus:border-[#22C55E]"
-                      placeholder="New project"
-                    />
-                  </label>
-                  <label className="space-y-1.5">
-                    <span className="text-xs font-medium text-slate-500">Teams (comma separated)</span>
-                    <input
-                      value={addForm.teams}
-                      onChange={(e) => setAddForm((p) => ({ ...p, teams: e.target.value }))}
-                      className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#22C55E]/20 focus:border-[#22C55E]"
-                      placeholder="Engineering, Design"
-                    />
-                  </label>
+              <form onSubmit={handleSubmitAddProject}>
+                <div className="flex items-center justify-between px-7 pb-3 pt-6">
+                  <h3 className="text-2xl font-semibold leading-none text-slate-800">New project</h3>
+                  <button type="button" onClick={() => setIsAddOpen(false)} className="text-slate-300 hover:text-slate-500">
+                    <X className="h-6 w-6" />
+                  </button>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                  <label className="space-y-1.5">
-                    <span className="text-xs font-medium text-slate-500">Members</span>
-                    <input
-                      type="number"
-                      min={1}
-                      value={addForm.members}
-                      onChange={(e) => setAddForm((p) => ({ ...p, members: Number(e.target.value) }))}
-                      className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-                    />
-                  </label>
-                  <label className="space-y-1.5">
-                    <span className="text-xs font-medium text-slate-500">Member limit</span>
-                    <input
-                      type="number"
-                      min={1}
-                      value={addForm.memberLimit}
-                      onChange={(e) => setAddForm((p) => ({ ...p, memberLimit: e.target.value }))}
-                      className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-                      placeholder="No limit"
-                    />
-                  </label>
-                  <label className="space-y-1.5">
-                    <span className="text-xs font-medium text-slate-500">To-dos done</span>
-                    <input
-                      type="number"
-                      min={0}
-                      value={addForm.todoDone}
-                      onChange={(e) => setAddForm((p) => ({ ...p, todoDone: Number(e.target.value) }))}
-                      className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-                    />
-                  </label>
-                  <label className="space-y-1.5">
-                    <span className="text-xs font-medium text-slate-500">To-dos total</span>
-                    <input
-                      type="number"
-                      min={0}
-                      value={addForm.todoTotal}
-                      onChange={(e) => setAddForm((p) => ({ ...p, todoTotal: Number(e.target.value) }))}
-                      className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-                    />
-                  </label>
+
+                <div className="border-b border-slate-200 px-7">
+                  <div className="flex items-center gap-6 text-sm font-medium text-slate-500">
+                    {ADD_PROJECT_TABS.map((item) => {
+                      const label =
+                        item === "general"
+                          ? "GENERAL"
+                          : item === "members"
+                            ? "MEMBERS"
+                            : item === "budget"
+                              ? "BUDGET & LIMITS"
+                              : "TEAMS"
+                      return (
+                        <button
+                          key={item}
+                          type="button"
+                          onClick={() => setAddProjectTab(item)}
+                          className={cn(
+                            "border-b-2 pb-3 pt-1 transition-colors",
+                            addProjectTab === item
+                              ? "border-[#2CA3EA] text-[#2CA3EA]"
+                              : "border-transparent text-slate-500 hover:text-slate-700"
+                          )}
+                        >
+                          {label}
+                        </button>
+                      )
+                    })}
+                  </div>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <label className="flex items-center gap-2 text-sm text-slate-600">
-                    <input
-                      type="checkbox"
-                      checked={addForm.hasBudget}
-                      onChange={(e) => setAddForm((p) => ({ ...p, hasBudget: e.target.checked }))}
-                      className="h-4 w-4 rounded border-slate-300 accent-[#22C55E]"
-                    />
-                    Has budget
-                  </label>
-                  <label className="space-y-1.5">
-                    <span className="text-xs font-medium text-slate-500">Budget spent ($)</span>
-                    <input
-                      type="number"
-                      min={0}
-                      disabled={!addForm.hasBudget}
-                      value={addForm.budgetSpent}
-                      onChange={(e) => setAddForm((p) => ({ ...p, budgetSpent: Number(e.target.value) }))}
-                      className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm disabled:bg-slate-50"
-                    />
-                  </label>
-                  <label className="space-y-1.5">
-                    <span className="text-xs font-medium text-slate-500">Budget total ($)</span>
-                    <input
-                      type="number"
-                      min={0}
-                      disabled={!addForm.hasBudget}
-                      value={addForm.budgetTotal}
-                      onChange={(e) => setAddForm((p) => ({ ...p, budgetTotal: e.target.value }))}
-                      className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm disabled:bg-slate-50"
-                      placeholder="Optional"
-                    />
-                  </label>
+
+                <div className="max-h-[58vh] overflow-y-auto px-7 py-6">
+                  {addProjectTab === "general" ? (
+                    <div className="space-y-5">
+                      <label className="block">
+                        <ModalLabel required withInfo>Project names</ModalLabel>
+                        <textarea
+                          required
+                          value={addForm.projectNames}
+                          onChange={(e) => setAddForm((p) => ({ ...p, projectNames: e.target.value }))}
+                          rows={3}
+                          placeholder="Add project names separated by new lines"
+                          className="w-full resize-none rounded-md border border-slate-300 px-4 py-3 text-base text-slate-800 placeholder:text-slate-400 focus:border-[#2CA3EA] focus:outline-none"
+                        />
+                        <p className="mt-1 text-xs text-slate-500">Create multiple projects by adding project names on separate lines.</p>
+                      </label>
+
+                      <div className="space-y-4">
+                        <div className="flex items-center gap-3 text-base text-slate-700">
+                          <ToggleSwitch checked={addForm.billable} onChange={(next) => setAddForm((p) => ({ ...p, billable: next }))} />
+                          <span>Billable</span>
+                        </div>
+                        <div className="flex items-center gap-3 text-base text-slate-700">
+                          <ToggleSwitch checked={addForm.disableActivity} onChange={(next) => setAddForm((p) => ({ ...p, disableActivity: next }))} />
+                          <span className="inline-flex items-center gap-1">Disable activity <Info className="h-4 w-4 text-slate-400" /></span>
+                        </div>
+                        <div className="flex items-center gap-3 text-base text-slate-700">
+                          <ToggleSwitch checked={addForm.allowProjectTracking} onChange={(next) => setAddForm((p) => ({ ...p, allowProjectTracking: next }))} />
+                          <span className="inline-flex items-center gap-1">Allow project tracking <Info className="h-4 w-4 text-slate-400" /></span>
+                        </div>
+                        <div className="flex items-center gap-3 text-base text-slate-700">
+                          <ToggleSwitch checked={addForm.disableIdleTime} onChange={(next) => setAddForm((p) => ({ ...p, disableIdleTime: next }))} />
+                          <span className="inline-flex items-center gap-1">Disable idle time <Info className="h-4 w-4 text-slate-400" /></span>
+                        </div>
+                      </div>
+
+                      <label className="block">
+                        <ModalLabel>Client</ModalLabel>
+                        <ModalTextInput value={addForm.client} onChange={(value) => setAddForm((p) => ({ ...p, client: value }))} placeholder="Select a client" />
+                      </label>
+                    </div>
+                  ) : null}
+
+                  {addProjectTab === "members" ? (
+                    <div className="space-y-5">
+                      <div className="rounded border border-[#2CA3EA] bg-[#F5FBFF] px-4 py-3 text-base text-slate-700">
+                        Moving Project viewers to Users or Managers will move them from a free seat to a paid seat.
+                        <span className="ml-1 text-[#2CA3EA]">Learn more</span>
+                      </div>
+                      <label className="block">
+                        <ModalLabel>Managers</ModalLabel>
+                        <p className="mb-1 text-base text-slate-500">Oversees and manages the project</p>
+                        <ModalTextInput value={addForm.managers} onChange={(value) => setAddForm((p) => ({ ...p, managers: value }))} placeholder="Select members" />
+                      </label>
+                      <label className="block">
+                        <ModalLabel withInfo>Users</ModalLabel>
+                        <p className="mb-1 text-base text-slate-500">Works on the project, will not see other users (most common)</p>
+                        <ModalTextInput value={addForm.users} onChange={(value) => setAddForm((p) => ({ ...p, users: value }))} placeholder="Select members" />
+                      </label>
+                      <label className="block">
+                        <ModalLabel>Viewers</ModalLabel>
+                        <p className="mb-1 text-base text-slate-500">Can view team reports for this project</p>
+                        <ModalTextInput value={addForm.viewers} onChange={(value) => setAddForm((p) => ({ ...p, viewers: value }))} placeholder="Select members" />
+                      </label>
+                    </div>
+                  ) : null}
+
+                  {addProjectTab === "budget" ? (
+                    <div className="space-y-5">
+                      <div className="inline-flex rounded-full bg-slate-100 p-1 text-lg">
+                        <button
+                          type="button"
+                          onClick={() => setBudgetLimitsTab("project-budget")}
+                          className={cn("rounded-full px-5 py-2", budgetLimitsTab === "project-budget" ? "bg-white shadow text-slate-800" : "text-slate-600")}
+                        >
+                          Project budget
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setBudgetLimitsTab("member-limits")}
+                          className={cn("rounded-full px-5 py-2", budgetLimitsTab === "member-limits" ? "bg-white shadow text-slate-800" : "text-slate-600")}
+                        >
+                          Member limits
+                        </button>
+                      </div>
+
+                      {budgetLimitsTab === "project-budget" ? (
+                        <div className="space-y-4">
+                          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                            <label className="block">
+                              <ModalLabel required>Type</ModalLabel>
+                              <ModalSelect
+                                value={addForm.budgetType}
+                                onChange={(value) => setAddForm((p) => ({ ...p, budgetType: value }))}
+                                placeholder="Select a type"
+                                options={["Total cost", "Hours limit", "Amount limit"]}
+                              />
+                            </label>
+                            <label className="block">
+                              <ModalLabel required>Based on</ModalLabel>
+                              <ModalSelect
+                                value={addForm.budgetBasedOn}
+                                onChange={(value) => setAddForm((p) => ({ ...p, budgetBasedOn: value }))}
+                                placeholder="Select a rate"
+                                options={["Bill rate", "Pay rate"]}
+                              />
+                            </label>
+                            <label className="block">
+                              <ModalLabel required>Cost</ModalLabel>
+                              <div className="flex overflow-hidden rounded-md border border-slate-300">
+                                <span className="flex items-center border-r border-slate-300 px-4 text-base">$</span>
+                                <input type="number" min={0} value={addForm.budgetTotal} onChange={(e) => setAddForm((p) => ({ ...p, budgetTotal: e.target.value }))} className="w-full px-4 py-2.5 text-base focus:outline-none" />
+                              </div>
+                            </label>
+                          </div>
+
+                          <div className="flex items-center gap-3 text-base text-slate-700">
+                            <ToggleSwitch checked={addForm.budgetNotifyMembers} onChange={(next) => setAddForm((p) => ({ ...p, budgetNotifyMembers: next }))} />
+                            <span className="inline-flex items-center gap-1">Notify project members <Info className="h-4 w-4 text-slate-400" /></span>
+                          </div>
+
+                          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                            <label className="block">
+                              <ModalLabel>Notify at</ModalLabel>
+                              <div className="flex overflow-hidden rounded-md border border-slate-300">
+                                <input value={addForm.budgetNotifyAt} onChange={(e) => setAddForm((p) => ({ ...p, budgetNotifyAt: e.target.value }))} className="w-full px-4 py-2.5 text-base focus:outline-none" />
+                                <span className="border-l border-slate-300 px-4 py-2.5 text-base text-slate-700">% of budget</span>
+                              </div>
+                            </label>
+                            <label className="block">
+                              <ModalLabel>Who to notify</ModalLabel>
+                              <ModalSelect
+                                value={addForm.budgetWhoToNotify}
+                                onChange={(value) => setAddForm((p) => ({ ...p, budgetWhoToNotify: value }))}
+                                placeholder="Select a type"
+                                options={["Org management", "All members"]}
+                              />
+                            </label>
+                          </div>
+
+                          <div className="flex items-center gap-3 text-base text-slate-700">
+                            <ToggleSwitch checked={addForm.hasBudget} onChange={(next) => setAddForm((p) => ({ ...p, hasBudget: next }))} />
+                            <span className="inline-flex items-center gap-1">Stop timers when budget is reached</span>
+                          </div>
+
+                          <label className="block max-w-md">
+                            <ModalLabel withInfo>Stop timers at</ModalLabel>
+                            <div className="flex overflow-hidden rounded-md border border-slate-300">
+                              <input value={addForm.budgetStopTimersAt} onChange={(e) => setAddForm((p) => ({ ...p, budgetStopTimersAt: e.target.value }))} className="w-full px-4 py-2.5 text-base focus:outline-none" />
+                              <span className="border-l border-slate-300 px-4 py-2.5 text-base text-slate-700">% of budget</span>
+                            </div>
+                          </label>
+
+                          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                            <label className="block">
+                              <ModalLabel required>Resets</ModalLabel>
+                              <ModalSelect
+                                value={addForm.budgetResets}
+                                onChange={(value) => setAddForm((p) => ({ ...p, budgetResets: value }))}
+                                options={["Never", "Weekly", "Monthly"]}
+                              />
+                            </label>
+                            <div className="relative">
+                              <ModalLabel withInfo>Start date</ModalLabel>
+                              <button type="button" onClick={() => setBudgetDatePickerOpen((v) => !v)} className="flex w-full items-center justify-between rounded-md border border-slate-300 px-4 py-2.5 text-base text-slate-700">
+                                <span>{addForm.budgetStartDate || ""}</span>
+                                <Calendar className="h-4 w-4 text-[#2CA3EA]" />
+                              </button>
+                              {budgetDatePickerOpen ? (
+                                <div className="absolute right-0 top-[72px] z-20 w-[320px] rounded-md border border-slate-300 bg-white shadow-lg">
+                                  <div className="flex items-center justify-between bg-[#2CA3EA] px-4 py-3 text-white">
+                                    <ChevronLeft className="h-5 w-5" />
+                                    <span className="text-lg font-semibold">Apr 2026</span>
+                                    <ChevronRight className="h-5 w-5" />
+                                  </div>
+                                  <div className="grid grid-cols-7 gap-y-3 px-4 py-4 text-center text-sm text-slate-500">
+                                    {["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((d) => <span key={d}>{d}</span>)}
+                                    {Array.from({ length: 35 }).map((_, i) => (
+                                      <button key={i} type="button" onClick={() => { setAddForm((p) => ({ ...p, budgetStartDate: "2026-04-16" })); setBudgetDatePickerOpen(false) }} className={cn("mx-auto h-8 w-8 rounded-md text-slate-700 hover:bg-slate-100", i === 17 && "bg-[#2CA3EA] text-white hover:bg-[#2CA3EA]")}>
+                                        {i < 2 ? "" : i - 1}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              ) : null}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-3 text-base text-slate-700">
+                            <ToggleSwitch checked={addForm.budgetIncludeNonBillable} onChange={(next) => setAddForm((p) => ({ ...p, budgetIncludeNonBillable: next }))} />
+                            <span>Include non-billable time</span>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="space-y-4">
+                          <p className="text-base text-slate-700">Member limits aim to stop time tracking at the set amount. While uncommon, technical factors such as network connectivity may occasionally cause a slight overrun.</p>
+                          <div className="flex items-center gap-4">
+                            <label className="block flex-1">
+                              <ModalLabel>Notify at</ModalLabel>
+                              <div className="flex overflow-hidden rounded-md border border-slate-300">
+                                <input value={addForm.memberLimitNotifyAt} onChange={(e) => setAddForm((p) => ({ ...p, memberLimitNotifyAt: e.target.value }))} className="w-full px-4 py-2.5 text-base focus:outline-none" />
+                                <span className="border-l border-slate-300 px-4 py-2.5 text-base">% of limit</span>
+                              </div>
+                            </label>
+                            <div className="mt-6 flex items-center gap-2 text-base text-slate-700">
+                              <ToggleSwitch checked={addForm.memberLimitNotifyMembers} onChange={(next) => setAddForm((p) => ({ ...p, memberLimitNotifyMembers: next }))} />
+                              <span>Notify project members</span>
+                            </div>
+                          </div>
+                          <div className="rounded-xl border border-slate-300 p-4">
+                            <label className="block">
+                              <ModalLabel>Members</ModalLabel>
+                              <ModalTextInput value={addForm.memberLimitMembers} onChange={(value) => setAddForm((p) => ({ ...p, memberLimitMembers: value }))} placeholder="Select members" />
+                            </label>
+                            <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
+                              <label className="block">
+                                <ModalLabel required>Type</ModalLabel>
+                                <ModalSelect value={addForm.memberLimitType} onChange={(value) => setAddForm((p) => ({ ...p, memberLimitType: value }))} placeholder="Select a type" options={["Total cost", "Hours limit", "Amount limit"]} />
+                              </label>
+                              <label className="block">
+                                <ModalLabel required>Based on</ModalLabel>
+                                <ModalSelect value={addForm.memberLimitBasedOn} onChange={(value) => setAddForm((p) => ({ ...p, memberLimitBasedOn: value }))} placeholder="Select a rate" options={["Bill rate", "Pay rate"]} />
+                              </label>
+                              <label className="block">
+                                <ModalLabel required>Cost</ModalLabel>
+                                <div className="flex overflow-hidden rounded-md border border-slate-300"><span className="flex items-center border-r border-slate-300 px-4 text-base">$</span><input type="number" min={0} value={addForm.budgetSpent} onChange={(e) => setAddForm((p) => ({ ...p, budgetSpent: Number(e.target.value) }))} className="w-full px-4 py-2.5 text-base focus:outline-none" /></div>
+                              </label>
+                            </div>
+                            <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+                              <label className="block">
+                                <ModalLabel required>Resets</ModalLabel>
+                                <ModalSelect value={addForm.memberLimitResets} onChange={(value) => setAddForm((p) => ({ ...p, memberLimitResets: value }))} options={["Never", "Weekly", "Monthly"]} />
+                              </label>
+                              <div className="relative">
+                                <ModalLabel withInfo>Start date</ModalLabel>
+                                <button type="button" onClick={() => setMemberLimitDatePickerOpen((v) => !v)} className="flex w-full items-center justify-between rounded-md border border-slate-300 px-4 py-2.5 text-base text-slate-700">
+                                  <span>{addForm.memberLimitStartDate || ""}</span>
+                                  <Calendar className="h-4 w-4 text-[#2CA3EA]" />
+                                </button>
+                                {memberLimitDatePickerOpen ? <div className="absolute right-0 top-[72px] z-20 w-[320px] rounded-md border border-slate-300 bg-white p-4 text-center text-sm text-slate-500 shadow-lg">Calendar preview</div> : null}
+                              </div>
+                            </div>
+                          </div>
+                          <button type="button" className="text-base text-[#2CA3EA]">+ Add member limit</button>
+                        </div>
+                      )}
+                    </div>
+                  ) : null}
+
+                  {addProjectTab === "teams" ? (
+                    <label className="block">
+                      <ModalLabel>Teams</ModalLabel>
+                      <ModalTextInput value={addForm.teams} onChange={(value) => setAddForm((p) => ({ ...p, teams: value }))} placeholder="Select teams" />
+                    </label>
+                  ) : null}
                 </div>
-                <div className="flex justify-end gap-2 pt-1">
+
+                <div className="flex justify-end gap-3 border-t border-slate-200 px-7 py-4">
                   <button
                     type="button"
                     onClick={() => setIsAddOpen(false)}
-                    className="rounded-lg px-4 py-2 text-sm text-slate-600 hover:bg-slate-100"
+                    className="rounded-lg border border-slate-300 px-6 py-2 text-base font-medium text-slate-700 hover:bg-slate-50"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="rounded-lg bg-[#22C55E] px-4 py-2 text-sm font-medium text-white hover:bg-[#16a34a]"
+                    className="rounded-lg bg-[#2CA3EA] px-7 py-2 text-base font-semibold text-white hover:bg-[#1f8fd3]"
                   >
-                    Save project
+                    Save
                   </button>
                 </div>
               </form>

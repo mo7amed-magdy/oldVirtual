@@ -1,13 +1,15 @@
 "use client"
 
-import { useState, useMemo } from "react"
+import { useEffect, useState, useMemo } from "react"
 import { motion, AnimatePresence } from "framer-motion"
+import { addDoc, collection, deleteDoc, doc, onSnapshot, serverTimestamp } from "firebase/firestore"
 import {
   Search, Download, Upload, Plus, Filter, ChevronDown, ChevronUp,
   X, Check, Settings, Users, Mail, Info, Send, MoreHorizontal,
   Pencil, Trash2, AlertCircle, ExternalLink, Table2, UserPlus,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { db } from "@/lib/firebase/client"
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -51,16 +53,24 @@ interface OnboardingMember {
   trackedTime: boolean
 }
 
-// ─── Data ────────────────────────────────────────────────────────────────────
+type InviteFormRow = { email: string; payRate: string }
+type AccountFormRow = { name: string; email: string; password: string; payRate: string }
 
-const MEMBERS: Member[] = [
-  { id: "m1", name: "Sarah Johnson", email: "sarah@acme.com", avatar: "SJ", avatarColor: "#6366f1", status: "active", role: "Admin", projects: 4, payment: "$85/hr", limits: "40 hr/week", trackingStatus: "tracking", dateAdded: "Jan 5, 2024", teams: ["Engineering", "Design"], weeklyLimit: "40 hr" },
-  { id: "m2", name: "Mike Chen", email: "mike@acme.com", avatar: "MC", avatarColor: "#22c55e", status: "active", role: "Manager", projects: 3, payment: "$70/hr", limits: "45 hr/week", trackingStatus: "tracking", dateAdded: "Jan 8, 2024", teams: ["Backend"], weeklyLimit: "45 hr" },
-  { id: "m3", name: "Emily Davis", email: "emily@acme.com", avatar: "ED", avatarColor: "#f59e0b", status: "active", role: "User", projects: 2, payment: "$60/hr", limits: "No limit", trackingStatus: "idle", dateAdded: "Feb 1, 2024", teams: ["Design"], weeklyLimit: "No limit" },
-  { id: "m4", name: "Alex Thompson", email: "alex@acme.com", avatar: "AT", avatarColor: "#ec4899", status: "active", role: "User", projects: 3, payment: "$55/hr", limits: "No limit", trackingStatus: "offline", dateAdded: "Feb 14, 2024", teams: ["Backend", "DevOps"], weeklyLimit: "No limit" },
-  { id: "m5", name: "Lisa Wang", email: "lisa@acme.com", avatar: "LW", avatarColor: "#14b8a6", status: "active", role: "User", projects: 2, payment: "$65/hr", limits: "35 hr/week", trackingStatus: "tracking", dateAdded: "Mar 3, 2024", teams: ["Mobile"], weeklyLimit: "35 hr" },
-  { id: "m6", name: "Jordan Lee", email: "jordan@acme.com", avatar: "JL", avatarColor: "#8b5cf6", status: "inactive", role: "Viewer", projects: 1, payment: "No rate set", limits: "No limit", trackingStatus: "offline", dateAdded: "Mar 20, 2024", teams: [], weeklyLimit: "No limit" },
-]
+type AddMembersSubmission =
+  | {
+      mode: "invites"
+      rows: InviteFormRow[]
+      role: MemberRole
+      projects: string[]
+    }
+  | {
+      mode: "accounts"
+      rows: AccountFormRow[]
+      role: MemberRole
+      projects: string[]
+    }
+
+// ─── Data ────────────────────────────────────────────────────────────────────
 
 const INVITES: Invite[] = [
   { id: "i1", email: "newdev@startup.io", role: "User", teams: "None", projects: 2, payment: "No rate set", weeklyLimit: "No weekly limit", status: "Pending" },
@@ -78,6 +88,37 @@ const ONBOARDING: OnboardingMember[] = [
 
 const PROJECTS_LIST = ["Frontend Architecture", "API Development", "UI/UX Design System", "Mobile App", "Backend Services", "Data Pipeline"]
 const ROLES: MemberRole[] = ["Admin", "Manager", "User", "Viewer"]
+
+function formatFirestoreDate(value: unknown): string {
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    "toDate" in value &&
+    typeof (value as { toDate: () => Date }).toDate === "function"
+  ) {
+    return (value as { toDate: () => Date }).toDate().toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    })
+  }
+  return new Date().toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  })
+}
+
+function buildInitials(name: string): string {
+  const initials = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("")
+
+  return initials || "NA"
+}
 
 // ─── Shared helpers ───────────────────────────────────────────────────────────
 
@@ -144,8 +185,15 @@ function SimpleSelect({ value, onChange, options }: { value: string; onChange: (
 
 // ─── Add Members Modal ────────────────────────────────────────────────────────
 
-function AddMembersModal({ onClose, onAdd }: { onClose: () => void; onAdd: (email: string) => void }) {
+function AddMembersModal({
+  onClose,
+  onAdd,
+}: {
+  onClose: () => void
+  onAdd: (payload: AddMembersSubmission) => Promise<void>
+}) {
   const [mode, setMode] = useState<"invites" | "accounts">("invites")
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   // Send invites state
   const [inviteRows, setInviteRows] = useState([{ email: "", payRate: "" }])
@@ -168,9 +216,53 @@ function AddMembersModal({ onClose, onAdd }: { onClose: () => void; onAdd: (emai
     setAccountRows(prev => prev.map((e, idx) => idx === i ? { ...e, [field]: val } : e))
   }
 
-  function handleSend() {
-    const first = mode === "invites" ? inviteRows[0].email.trim() : accountRows[0].email.trim()
-    if (first) { onAdd(first); onClose() }
+  async function handleSend() {
+    if (isSubmitting) return
+
+    if (mode === "invites") {
+      const rows = inviteRows
+        .map((row) => ({ email: row.email.trim(), payRate: row.payRate.trim() }))
+        .filter((row) => row.email.length > 0)
+      if (rows.length === 0) return
+
+      setIsSubmitting(true)
+      try {
+        await onAdd({
+          mode: "invites",
+          rows,
+          role,
+          projects: selectedProjects,
+        })
+        onClose()
+      } finally {
+        setIsSubmitting(false)
+      }
+      return
+    }
+
+    const rows = accountRows
+      .map((row) => ({
+        name: row.name.trim(),
+        email: row.email.trim(),
+        password: row.password,
+        payRate: row.payRate.trim(),
+      }))
+      .filter((row) => row.email.length > 0 && row.name.length > 0)
+
+    if (rows.length === 0) return
+
+    setIsSubmitting(true)
+    try {
+      await onAdd({
+        mode: "accounts",
+        rows,
+        role: accountRole,
+        projects: accountProjects,
+      })
+      onClose()
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   function ProjectSelector({ selected, setSelected }: { selected: string[]; setSelected: (v: string[]) => void }) {
@@ -395,10 +487,12 @@ function AddMembersModal({ onClose, onAdd }: { onClose: () => void; onAdd: (emai
             : <div />
           }
           <div className="flex items-center gap-2.5">
-            <button type="button" onClick={onClose} className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200 rounded-lg transition-colors">Cancel</button>
-            <button type="button" onClick={handleSend}
-              className="px-6 py-2 bg-blue-500 text-white text-sm font-semibold rounded-lg hover:bg-blue-600 transition-colors">
-              {mode === "invites" ? "Send" : "Create accounts"}
+            <button type="button" onClick={onClose} disabled={isSubmitting} className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200 rounded-lg transition-colors disabled:opacity-60">
+              Cancel
+            </button>
+            <button type="button" onClick={handleSend} disabled={isSubmitting}
+              className="px-6 py-2 bg-blue-500 text-white text-sm font-semibold rounded-lg hover:bg-blue-600 transition-colors disabled:cursor-not-allowed disabled:opacity-60">
+              {isSubmitting ? "Saving..." : mode === "invites" ? "Send" : "Create accounts"}
             </button>
           </div>
         </div>
@@ -646,10 +740,19 @@ function BatchActionsDropdown({ disabled }: { disabled: boolean }) {
 
 // ─── Members Tab ──────────────────────────────────────────────────────────────
 
-function MembersTab({ onShowFilters, onShowAdd }: { onShowFilters: () => void; onShowAdd: () => void }) {
+function MembersTab({
+  onShowFilters,
+  onShowAdd,
+  members,
+  onRemoveMember,
+}: {
+  onShowFilters: () => void
+  onShowAdd: () => void
+  members: Member[]
+  onRemoveMember: (id: string) => void
+}) {
   const [search, setSearch] = useState("")
   const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [members, setMembers] = useState<Member[]>(MEMBERS)
   const [showColPicker, setShowColPicker] = useState(false)
   const [enabledCols, setEnabledCols] = useState<Set<string>>(
     new Set(["status","role","projects","payment","limits","tracking_status","date_added"])
@@ -763,7 +866,7 @@ function MembersTab({ onShowFilters, onShowAdd }: { onShowFilters: () => void; o
                   {enabledCols.has("tracking_status") && <td className="px-4 py-3.5"><StatusDot status={member.trackingStatus} /></td>}
                   {enabledCols.has("date_added") && <td className="px-4 py-3.5 text-sm text-slate-600 whitespace-nowrap">{member.dateAdded}</td>}
                   <td className="px-4 py-3.5">
-                    <MemberRowMenu onRemove={() => setMembers(prev => prev.filter(m => m.id !== member.id))} />
+                    <MemberRowMenu onRemove={() => onRemoveMember(member.id)} />
                   </td>
                 </motion.tr>
               ))}
@@ -865,18 +968,114 @@ export function MembersPage() {
   const [showFilters, setShowFilters] = useState(false)
   const [showOnboarding, setShowOnboarding] = useState(false)
   const [invites, setInvites] = useState<Invite[]>(INVITES)
-  const [members, setMembers] = useState<Member[]>(MEMBERS)
+  const [members, setMembers] = useState<Member[]>([])
 
-  function handleAddMember(email: string) {
-    const newInvite: Invite = {
-      id: `i${Date.now()}`, email, role: "User", teams: "None",
-      projects: 0, payment: "No rate set", weeklyLimit: "No weekly limit", status: "Pending",
+  useEffect(() => {
+    const unsubscribe = onSnapshot(collection(db, "members"), (snapshot) => {
+      const nextMembers = snapshot.docs.map((memberDoc) => {
+        const data = memberDoc.data() as {
+          name?: string
+          email?: string
+          role?: MemberRole
+          projects?: string[]
+          payRate?: number | null
+          status?: MemberStatus
+          trackingStatus?: TrackingStatus
+          teams?: string[]
+          weeklyLimit?: string
+          createdAt?: unknown
+        }
+
+        const name = data.name?.trim() || "Unnamed member"
+        const payRate = typeof data.payRate === "number" ? data.payRate : null
+        const weeklyLimit = data.weeklyLimit?.trim() || "No limit"
+
+        return {
+          id: memberDoc.id,
+          name,
+          email: data.email?.trim() || "",
+          avatar: buildInitials(name),
+          avatarColor: "#3b82f6",
+          status: data.status ?? "active",
+          role: data.role ?? "User",
+          projects: Array.isArray(data.projects) ? data.projects.length : 0,
+          payment: payRate !== null ? `$${payRate}/hr` : "No rate set",
+          limits: weeklyLimit,
+          trackingStatus: data.trackingStatus ?? "offline",
+          dateAdded: formatFirestoreDate(data.createdAt),
+          teams: Array.isArray(data.teams) ? data.teams : [],
+          weeklyLimit,
+        } satisfies Member
+      })
+
+      setMembers(nextMembers)
+    })
+
+    return () => unsubscribe()
+  }, [])
+
+  async function handleAddMember(payload: AddMembersSubmission): Promise<void> {
+    if (payload.mode === "invites") {
+      const docs = await Promise.all(
+        payload.rows.map(async (row) => {
+          const docRef = await addDoc(collection(db, "memberInvites"), {
+            email: row.email,
+            payRate: row.payRate === "" ? null : Number(row.payRate),
+            role: payload.role,
+            projects: payload.projects,
+            status: "Pending",
+            teams: [],
+            createdAt: serverTimestamp(),
+            source: "members-modal",
+          })
+
+          const invite: Invite = {
+            id: docRef.id,
+            email: row.email,
+            role: payload.role,
+            teams: "None",
+            projects: payload.projects.length,
+            payment: row.payRate ? `$${row.payRate}/hr` : "No rate set",
+            weeklyLimit: "No weekly limit",
+            status: "Pending",
+          }
+
+          return invite
+        })
+      )
+
+      setInvites((prev) => [...docs, ...prev])
+      return
     }
-    setInvites(prev => [...prev, newInvite])
+
+    const docs = await Promise.all(
+      payload.rows.map(async (row) => {
+        const docRef = await addDoc(collection(db, "members"), {
+          name: row.name,
+          email: row.email,
+          temporaryPassword: row.password,
+          payRate: row.payRate === "" ? null : Number(row.payRate),
+          role: payload.role,
+          projects: payload.projects,
+          status: "active",
+          trackingStatus: "offline",
+          teams: [],
+          weeklyLimit: "No limit",
+          createdAt: serverTimestamp(),
+          source: "members-modal",
+        })
+
+        return docRef.id
+      })
+    )
   }
 
   const memberCount = members.length
   const inviteCount = invites.length
+
+  async function handleRemoveMember(id: string): Promise<void> {
+    await deleteDoc(doc(db, "members", id))
+  }
 
   return (
     <div className="min-h-screen bg-slate-50/40">
@@ -934,7 +1133,14 @@ export function MembersPage() {
 
         {/* Tab content */}
         {activeTab === "members" ? (
-          <MembersTab onShowFilters={() => setShowFilters(true)} onShowAdd={() => setShowAdd(true)} />
+          <MembersTab
+            onShowFilters={() => setShowFilters(true)}
+            onShowAdd={() => setShowAdd(true)}
+            members={members}
+            onRemoveMember={(id) => {
+              void handleRemoveMember(id)
+            }}
+          />
         ) : (
           <InvitesTab onShowAdd={() => setShowAdd(true)} onShowOnboarding={() => setShowOnboarding(true)} invites={invites} onRemoveInvite={id => setInvites(prev => prev.filter(i => i.id !== id))} />
         )}
