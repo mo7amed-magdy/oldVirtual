@@ -2,52 +2,50 @@
 "use client"
 
 import { useState } from "react"
-import { useTheme } from "@/components/Dashboard-App/theme-context"
-import { useAuth } from "@/components/Dashboard-App/auth-context"
+import { useTheme } from "@/components/Desktop-APP/theme-context"
+import { useAuth } from "@/components/Desktop-APP/auth-context"
 import { cn } from "@/lib/utils"
-import HomePage from "@/components/outer-webpages/home"
-import { Sidebar } from "@/components/Dashboard-App/sidebar"
-import { Topbar } from "@/components/Dashboard-App/topbar"
-import { DashboardContainer } from "@/components/Dashboard-App/dashboard/dashboard-container/index"
-import { CommandCenter } from "@/components/Dashboard-App/dashboard/command-center/index"
-import { ProjectManagementOverview } from "@/components/Dashboard-App/Projects/Overview"
-import { SettingsAllPage } from "@/components/Dashboard-App/settings/settings-all"
-import OrganizationSettingsPage from "@/components/Dashboard-App/settings/organization/sections/main"
-import MembersSettings from "@/components/Dashboard-App/settings/members/sections/members"
-import SchedulesSettings from "@/components/Dashboard-App/settings/general/sections/schedules"
-import { BillingPage } from "@/components/Dashboard-App/settings/billing/billing"
-import { IntegrationsSettingsPage } from "@/components/Dashboard-App/settings/integrations/integrations-page"
-import { PoliciesSettingsPage } from "@/components/Dashboard-App/settings/policy/policies-settings-page"
-import { EnterpriseSecuritySettingsPage } from "@/components/Dashboard-App/settings/enterprise-security/enterprise-security-page"
-import { SubscriptionPlans } from "@/components/Dashboard-App/settings/billing/sections/plans"
-import { TimesheetsViewEdit } from "@/components/Dashboard-App/timesheets/view-edit"
-import { TimesheetsApprovalsContent } from "@/components/Dashboard-App/timesheets/approvals"
-import { ActivityScreenshots } from "@/components/Dashboard-App/activity/screenshots"
-import { ActivityAppsContent } from "@/components/Dashboard-App/activity/apps"
-import { ActivityURLsContent } from "@/components/Dashboard-App/activity/urls"
-import { Projects } from "@/components/Dashboard-App/Projects/project-management"
-import { Tasks } from "@/components/Dashboard-App/Projects/task-management"
-import { Clients } from "@/components/Dashboard-App/Projects/client-management"
-import { TimeOffRequestsPage } from "@/components/Dashboard-App/Projects/time-off-requests-page"
-import { TimeAndActivityReport } from "@/components/Dashboard-App/reports/TimeAndActivity"
-import { AmountsOwedReport } from "@/components/Dashboard-App/reports/AmountsOwed"
-import { DailyTotalsReport } from "@/components/Dashboard-App/reports/DailyTotals"
-import { ReportsAllPage } from "@/components/Dashboard-App/reports/reports-all-page"
-import { WorkSessionsReport } from "@/components/Dashboard-App/reports/WorkSessions"
-import { MembersPage } from "@/components/Dashboard-App/people/members"
-import { TeamsPage } from "@/components/Dashboard-App/people/teams"
-import { CreatePaymentsPage } from "@/components/Dashboard-App/financial/createpayments"
-import { PaymentRecordsPage } from "@/components/Dashboard-App/financial/payementsrecords"
-import { InvoicesPage } from "@/components/Dashboard-App/financial/invoices"
-import { ExpensesReportContent } from "@/components/Dashboard-App/financial/expenses"
-import { ReportEmptyState, StandardReportLayout } from "@/components/Dashboard-App/reports/standard-report-layout"
-import { ManualTimeEditsReport } from "@/components/Dashboard-App/reports/manual-time-edits-report"
-import { WorkBreaksReport } from "@/components/Dashboard-App/reports/work-breaks-report"
-import { AuditLogReport } from "@/components/Dashboard-App/reports/AuditLog"
-import { ManagePayrollPage } from "@/components/Dashboard-App/financial/manage-payroll"
-import { FinancialsOverviewPage } from "@/components/Dashboard-App/financial/financials-overview-page"
+import { Sidebar } from "@/components/Desktop-APP/sidebar"
+import { Topbar } from "@/components/Desktop-APP/topbar"
+import { DashboardContainer } from "@/components/Desktop-APP/dashboard/dashboard-container/index"
+import { CommandCenter } from "@/components/Desktop-APP/dashboard/command-center/index"
+import { ProjectManagementOverview } from "@/components/Desktop-APP/Projects/Overview"
+import { SettingsAllPage } from "@/components/Desktop-APP/settings/settings-all"
+import OrganizationSettingsPage from "@/components/Desktop-APP/settings/organization/sections/main"
+import MembersSettings from "@/components/Desktop-APP/settings/members/sections/members"
+import SchedulesSettings from "@/components/Desktop-APP/settings/general/sections/schedules"
+import { BillingPage } from "@/components/Desktop-APP/settings/billing/billing"
+import { IntegrationsSettingsPage } from "@/components/Desktop-APP/settings/integrations/integrations-page"
+import { PoliciesSettingsPage } from "@/components/Desktop-APP/settings/policy/policies-settings-page"
+import { EnterpriseSecuritySettingsPage } from "@/components/Desktop-APP/settings/enterprise-security/enterprise-security-page"
+import { SubscriptionPlans } from "@/components/Desktop-APP/settings/billing/sections/plans"
+import { TimesheetsViewEdit } from "@/components/Desktop-APP/timesheets/view-edit"
+import { ActivityScreenshots } from "@/components/Desktop-APP/activity/screenshots"
+import { ActivityAppsContent } from "@/components/Desktop-APP/activity/apps"
+import { ActivityURLsContent } from "@/components/Desktop-APP/activity/urls"
+import { Projects } from "@/components/Desktop-APP/Projects/project-management"
+import { Tasks } from "@/components/Desktop-APP/Projects/task-management"
+import { Clients } from "@/components/Desktop-APP/Projects/client-management"
+import { TimeOffRequestsPage } from "@/components/Desktop-APP/Projects/time-off-requests-page"
+import { TimeAndActivityReport } from "@/components/Desktop-APP/reports/TimeAndActivity"
+import { AmountsOwedReport } from "@/components/Desktop-APP/reports/AmountsOwed"
+import { DailyTotalsReport } from "@/components/Desktop-APP/reports/DailyTotals"
+import { ReportsAllPage } from "@/components/Desktop-APP/reports/reports-all-page"
+import { WorkSessionsReport } from "@/components/Desktop-APP/reports/WorkSessions"
+import { MembersPage } from "@/components/Desktop-APP/people/members"
+import { TeamsPage } from "@/components/Desktop-APP/people/teams"
+import { CreatePaymentsPage } from "@/components/Desktop-APP/financial/createpayments"
+import { PaymentRecordsPage } from "@/components/Desktop-APP/financial/payementsrecords"
+import { InvoicesPage } from "@/components/Desktop-APP/financial/invoices"
+import { ExpensesReportContent } from "@/components/Desktop-APP/financial/expenses"
+import { ReportEmptyState, StandardReportLayout } from "@/components/Desktop-APP/reports/standard-report-layout"
+import { ManualTimeEditsReport } from "@/components/Desktop-APP/reports/manual-time-edits-report"
+import { WorkBreaksReport } from "@/components/Desktop-APP/reports/work-breaks-report"
+import { AuditLogReport } from "@/components/Desktop-APP/reports/AuditLog"
+import { ManagePayrollPage } from "@/components/Desktop-APP/financial/manage-payroll"
+import { FinancialsOverviewPage } from "@/components/Desktop-APP/financial/financials-overview-page"
 import { SHIFT_STYLE_HUB_REPORTS } from "@/constants/reports/hub-shift-style-reports"
-import { ProjectBudgetsReport } from "@/components/Dashboard-App/reports/project-budgets/project-budgets-report"
+import { ProjectBudgetsReport } from "@/components/Desktop-APP/reports/project-budgets/project-budgets-report"
 
 function Placeholder({ title }: { title: string }) {
   const { isDark } = useTheme()
@@ -93,17 +91,6 @@ function renderContent(activeItem: string, setActiveItem: (id: string) => void) 
     case "favorites":      return <DashboardContainer onNavigate={setActiveItem} />
 
     case "timesheets-view":      return <TimesheetsViewEdit />
-    case "timesheets-approvals":
-      return (
-        <StandardReportLayout
-          title="Timesheet approvals report"
-          titleTone="muted"
-          onNavigate={setActiveItem}
-          exportFileBaseName="timesheet-approvals"
-        >
-          <TimesheetsApprovalsContent />
-        </StandardReportLayout>
-      )
     case "reports-timesheet-approvals":
       return (
         <StandardReportLayout
@@ -214,12 +201,6 @@ function renderContent(activeItem: string, setActiveItem: (id: string) => void) 
 }
 
 export default function Home() {
-  const { isLoggedIn } = useAuth()
-
-  if (!isLoggedIn) {
-    return <HomePage />
-  }
-
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
   const [activeItem, setActiveItem] = useState("command-center")
   const { isDark } = useTheme()
