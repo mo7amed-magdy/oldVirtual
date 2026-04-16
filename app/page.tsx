@@ -1,9 +1,11 @@
 //app/page.tsx
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
+import { useRouter } from "next/navigation"
 import { useTheme } from "@/components/Desktop-APP/theme-context"
 import { useAuth } from "@/components/Desktop-APP/auth-context"
+import DesktopAuthPage from "@/components/Desktop-APP/auth-page"
 import { cn } from "@/lib/utils"
 import { Sidebar } from "@/components/Desktop-APP/sidebar"
 import { Topbar } from "@/components/Desktop-APP/topbar"
@@ -203,7 +205,26 @@ function renderContent(activeItem: string, setActiveItem: (id: string) => void) 
 export default function Home() {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
   const [activeItem, setActiveItem] = useState("command-center")
+  const [isLoading, setIsLoading] = useState(true)
   const { isDark } = useTheme()
+  const { isLoggedIn } = useAuth()
+  const router = useRouter()
+
+  useEffect(() => {
+    if (!isLoggedIn) {
+      setIsLoading(true)
+    } else {
+      setIsLoading(false)
+    }
+  }, [isLoggedIn])
+
+  if (isLoading && !isLoggedIn) {
+    return <DesktopAuthPage />
+  }
+
+  if (!isLoggedIn) {
+    return <DesktopAuthPage />
+  }
 
   return (
     <div className={cn(
