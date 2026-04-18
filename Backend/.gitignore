@@ -1,0 +1,6 @@
+node_modules/
+.env
+.env.local
+*.log
+# Local Firebase Admin key (download from Firebase Console → Service accounts)
+firebase-admin.local.json

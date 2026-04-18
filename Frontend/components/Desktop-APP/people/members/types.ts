@@ -1,0 +1,88 @@
+export type MemberStatus = "active" | "inactive" | "paused"
+export type MemberRole = "Admin" | "Manager" | "Employee" | "Viewer" | "User"
+export type TrackingStatus = "tracking" | "idle" | "offline"
+export type InviteStatus = "Pending" | "Expired"
+
+export interface Member {
+  id: string
+  /** Stable UUID for this member (FK for related rows). Assigned on create or first save. */
+  memberUid?: string
+  name: string
+  email: string
+  /** Last IP observed for this member (client-reported via save). */
+  lastIp?: string
+  avatar: string
+  avatarColor: string
+  status: MemberStatus
+  role: MemberRole
+  projects: number
+  payment: string
+  limits: string
+  trackingStatus: TrackingStatus
+  dateAdded: string
+  teams: string[]
+  weeklyLimit: string
+}
+
+export interface Invite {
+  id: string
+  email: string
+  role: MemberRole
+  teams: string
+  projects: number
+  payment: string
+  weeklyLimit: string
+  status: InviteStatus
+}
+
+export interface OnboardingMember {
+  email: string
+  createdAccount: boolean
+  downloadedApp: boolean
+  trackedTime: boolean
+}
+
+export type InviteFormRow = { email: string; payRate: string }
+/** Sent to API (member display name). */
+export type AccountFormRow = { name: string; email: string; payRate: string }
+/** Local fields for create-account modal. */
+export type AccountFormFields = { firstName: string; lastName: string; email: string; payRate: string }
+
+export type AddMembersSubmission =
+  | {
+      mode: "invites"
+      rows: InviteFormRow[]
+      role: MemberRole
+      projects: string[]
+    }
+  | {
+      mode: "accounts"
+      rows: AccountFormRow[]
+      role: MemberRole
+      projects: string[]
+      sendWelcomeEmail: boolean
+    }
+
+export type MemberPatchBody = {
+  name?: string
+  email?: string
+  payRate?: number
+  weeklyLimit?: string
+  role?: MemberRole
+  status?: MemberStatus
+  trackingStatus?: TrackingStatus
+  lastIp?: string
+}
+
+export type MemberManageTab = "info" | "employment" | "roles" | "payBill" | "workLimits" | "settings"
+
+export type MemberEntryAction =
+  | "edit-info"
+  | "edit-role"
+  | "edit-payment"
+  | "edit-limits"
+  | "disable-tracking"
+  | "reset-password"
+  | "remove-member"
+
+export type InvitePatchBody = { email?: string; payRate?: number; weeklyLimit?: string; role?: MemberRole }
