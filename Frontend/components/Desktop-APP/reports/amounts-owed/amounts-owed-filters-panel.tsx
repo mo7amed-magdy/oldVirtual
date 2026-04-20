@@ -55,8 +55,8 @@ export function AmountsOwedFiltersPanel({
       transition={{ type: "spring", stiffness: 400, damping: 34 }}
       onWheel={(e) => e.stopPropagation()}
       className={cn(
-        "z-110 flex max-h-[min(36rem,calc(100vh-4rem))] w-[min(400px,calc(100%-1.5rem))] min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm",
-        className ?? "fixed right-3 top-3"
+        "z-110 flex h-[500px] w-[400px] min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm",
+        className ?? "fixed right-16 top-1/2 -translate-y-1/2"
       )}
     >
       <div className="flex shrink-0 items-end justify-between gap-2 border-b border-slate-200 px-2 pt-3">

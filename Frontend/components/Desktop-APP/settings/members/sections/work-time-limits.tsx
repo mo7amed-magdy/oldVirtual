@@ -4,6 +4,7 @@ import { useState } from "react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/Desktop-APP/theme-context"
 import { MEMBERS, PAGE_SIZE, SectionLabel, Toggle, MemberAvatar, NumberInput, UnitBadge, Paginator } from "../components/primitives"
+import { Toggle as PeopleMembersToggle } from "@/components/Desktop-APP/people/members/primitives"
 import { DAYS, DEFAULT_ACTIVE_DAYS, DEFAULT_EXPECTED_HRS } from "@/constants/settings/members/work-time-limits"
 
 export default function WorkTimeLimits() {
@@ -66,10 +67,15 @@ export default function WorkTimeLimits() {
               </button>
             ))}
           </div>
-          <label className="flex items-center gap-3 cursor-pointer mt-2">
-            <Toggle checked={disableSpecific} onChange={() => setDisableSpecific(p => !p)} />
-            <span className={cn("text-sm", isDark ? "text-white/70" : "text-slate-700")}>Disable time tracking on specific days</span>
-          </label>
+          {/* Disable time tracking card under Weekly Work Days */}
+          <div className={cn("flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 mt-3",
+            isDark ? "border-white/10 bg-white/5" : "border-slate-100 bg-slate-50/60")}>
+            <div className="min-w-0">
+              <span className={cn("text-sm font-semibold", isDark ? "text-white" : "text-slate-800")}>Disable time tracking on specific days</span>
+              <p className={cn("mt-0.5 text-xs", isDark ? "text-white/50" : "text-slate-500")}>When on, choose days below where tracking is blocked.</p>
+            </div>
+            <PeopleMembersToggle checked={disableSpecific} onChange={() => setDisableSpecific(p => !p)} />
+          </div>
         </div>
 
         <div className="space-y-5">
@@ -90,17 +96,51 @@ export default function WorkTimeLimits() {
           <div>
             <SectionLabel label="Weekly Limit" isDark={isDark} />
             <p className={cn("text-sm mb-2", isDark ? "text-white/40" : "text-slate-500")}>Set the hours members are allowed to work weekly</p>
-            <div className="flex items-center gap-2">
-              <NumberInput value={weeklyLimit} onChange={setWeeklyLimit} isDark={isDark} />
-              <UnitBadge label="hrs/wk" isDark={isDark} />
+            <div className={cn("flex min-w-0 rounded-lg border focus-within:ring-1 focus-within:ring-blue-400/20 focus-within:border-blue-400 overflow-hidden",
+              isDark ? "border-white/10 bg-[#1a2235]" : "border-slate-200 bg-white")}>
+              <input
+                type="number"
+                min="0"
+                value={weeklyLimit}
+                onChange={(e) => {
+                  const v = e.target.value
+                  if (v === "" || v === "0" || (Number(v) >= 0 && !isNaN(Number(v)))) setWeeklyLimit(v)
+                }}
+                placeholder=""
+                className={cn("min-w-0 flex-1 border-0 bg-transparent px-3 py-1.5 text-sm rounded-l-lg focus:outline-none focus:ring-0",
+                  isDark ? "text-white placeholder:text-white/20" : "text-slate-700 placeholder:text-slate-300",
+                  "[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                )}
+              />
+              <span className={cn("flex shrink-0 select-none items-center border-l px-3 text-sm font-medium rounded-r-lg",
+                isDark ? "border-white/10 bg-white/5 text-white/50" : "border-slate-200 bg-slate-50 text-slate-500")}>
+                hrs/wk
+              </span>
             </div>
           </div>
           <div>
             <SectionLabel label="Daily Limit" isDark={isDark} />
             <p className={cn("text-sm mb-2", isDark ? "text-white/40" : "text-slate-500")}>Set the hours members are allowed to work daily</p>
-            <div className="flex items-center gap-2">
-              <NumberInput value={dailyLimit} onChange={setDailyLimit} isDark={isDark} />
-              <UnitBadge label="hrs/day" isDark={isDark} />
+            <div className={cn("flex min-w-0 rounded-lg border focus-within:ring-1 focus-within:ring-blue-400/20 focus-within:border-blue-400 overflow-hidden",
+              isDark ? "border-white/10 bg-[#1a2235]" : "border-slate-200 bg-white")}>
+              <input
+                type="number"
+                min="0"
+                value={dailyLimit}
+                onChange={(e) => {
+                  const v = e.target.value
+                  if (v === "" || v === "0" || (Number(v) >= 0 && !isNaN(Number(v)))) setDailyLimit(v)
+                }}
+                placeholder=""
+                className={cn("min-w-0 flex-1 border-0 bg-transparent px-3 py-1.5 text-sm rounded-l-lg focus:outline-none focus:ring-0",
+                  isDark ? "text-white placeholder:text-white/20" : "text-slate-700 placeholder:text-slate-300",
+                  "[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                )}
+              />
+              <span className={cn("flex shrink-0 select-none items-center border-l px-3 text-sm font-medium rounded-r-lg",
+                isDark ? "border-white/10 bg-white/5 text-white/50" : "border-slate-200 bg-slate-50 text-slate-500")}>
+                hrs/day
+              </span>
             </div>
           </div>
         </div>

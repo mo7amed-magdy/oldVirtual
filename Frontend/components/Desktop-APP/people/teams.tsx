@@ -239,8 +239,8 @@ function AddTeamModal({ onClose, onSave }: { onClose: () => void; onSave: (team:
         animate={{ scale: 1, y: 0, opacity: 1 }}
         exit={{ scale: 0.96, y: 12, opacity: 0 }}
         transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-        className="bg-white rounded-2xl w-full max-w-[520px] shadow-2xl flex flex-col overflow-hidden"
-        style={{ height: 480 }}
+        className="bg-white rounded-2xl w-full max-w-[600px] shadow-2xl flex flex-col overflow-hidden"
+        style={{ height: 520 }}
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
@@ -314,31 +314,35 @@ function AddTeamModal({ onClose, onSave }: { onClose: () => void; onSave: (team:
                     onChange={setSelectedProjects}
                   />
                 </div>
-                <div className="flex justify-end">
-                  <label className="flex items-center gap-2.5 cursor-pointer select-none">
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={scheduleReport}
-                      onClick={() => setScheduleReport(v => !v)}
-                      className={cn("relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors duration-200", scheduleReport ? "bg-blue-500" : "bg-slate-200")}
-                    >
-                      {scheduleReport && (
-                        <span className="absolute left-1 top-1/2 -translate-y-1/2">
-                          <Check className="w-3 h-3 text-white" />
-                        </span>
-                      )}
-                      <span className={cn("inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform duration-200", scheduleReport ? "translate-x-5" : "translate-x-0")} />
-                    </button>
-                    <span className="text-sm text-slate-700 font-medium">Schedule weekly report</span>
-                    <Tooltip text="Automatically schedule a weekly time and activity report for this team to be sent to you and the team leads.">
-                      <Info className="w-4 h-4 text-slate-400 cursor-default" />
-                    </Tooltip>
-                  </label>
-                </div>
               </motion.div>
             )}
           </AnimatePresence>
+        </div>
+
+        {/* Schedule report section outside form */}
+        <div className="px-7 pb-4">
+          <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50/60 px-4 py-3">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-semibold text-slate-800">Schedule weekly report</span>
+              <Tooltip text="Automatically schedule a weekly time and activity report for this team to be sent to you and the team leads.">
+                <Info className="w-4 h-4 text-slate-400 cursor-default" />
+              </Tooltip>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={scheduleReport}
+              onClick={() => setScheduleReport(v => !v)}
+              className={cn("relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors duration-200", scheduleReport ? "bg-blue-500" : "bg-slate-200")}
+            >
+              {scheduleReport && (
+                <span className="absolute left-1 top-1/2 -translate-y-1/2">
+                  <Check className="w-3 h-3 text-white" />
+                </span>
+              )}
+              <span className={cn("inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform duration-200", scheduleReport ? "translate-x-5" : "translate-x-0")} />
+            </button>
+          </div>
         </div>
 
         {/* Footer */}
@@ -434,70 +438,59 @@ export function TeamsPage() {
 
   return (
     <div className="min-h-screen bg-slate-50/40">
-      <div className="max-w-[1200px] mx-auto px-6 py-6 space-y-6">
+      <div className="w-full px-4 py-6 space-y-6">
 
         {/* Benefits banner */}
         <AnimatePresence>
           {showBanner && (
             <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, height: 0, marginBottom: 0 }} transition={{ duration: 0.2 }}
-              className="relative bg-purple-50 border border-purple-200 rounded-2xl px-7 py-6 overflow-hidden">
-              {/* Decorative illustration area */}
-              <div className="absolute right-8 top-1/2 -translate-y-1/2 flex items-center gap-3 opacity-80 pointer-events-none select-none">
-                {/* Simple SVG illustration of person + team icon */}
-                <svg width="90" height="90" viewBox="0 0 90 90" fill="none">
-                  <ellipse cx="45" cy="70" rx="30" ry="10" fill="#e9d5ff" opacity="0.5"/>
-                  <rect x="28" y="35" width="34" height="36" rx="8" fill="#c4b5fd"/>
-                  <circle cx="45" cy="28" r="14" fill="#7c3aed" opacity="0.7"/>
-                  <circle cx="45" cy="26" r="10" fill="#ddd6fe"/>
-                  <rect x="36" y="38" width="18" height="3" rx="1.5" fill="#7c3aed" opacity="0.4"/>
-                  <rect x="36" y="44" width="14" height="3" rx="1.5" fill="#7c3aed" opacity="0.4"/>
-                </svg>
-                <div className="w-16 h-16 rounded-full bg-blue-400/60 flex items-center justify-center">
-                  <Users className="w-8 h-8 text-white" />
-                </div>
-              </div>
-
+              className="relative bg-purple-50 border border-purple-200 rounded-2xl px-6 py-5 overflow-hidden">
               <button onClick={() => setShowBanner(false)} className="absolute top-4 right-4 p-1.5 hover:bg-purple-100 rounded-lg transition-colors">
                 <X className="w-4 h-4 text-purple-400" />
               </button>
 
-              <div className="max-w-[680px]">
-                <h3 className="text-lg font-bold text-slate-800 mb-2">Benefits of teams</h3>
-                <p className="text-sm text-slate-600 leading-relaxed mb-4">
-                  Having teams makes it quick and easy to add new people to several projects automatically. It also allows you to assign a team lead with extra permissions for the people on their team. Delegate tasks like creating shifts, setting up projects, approving timesheets, and more.
-                </p>
-
-                {/* Feature bullets */}
-                <div className="flex flex-wrap gap-x-8 gap-y-2 mb-5">
-                  {[
-                    "Assign members to projects automatically",
-                    "Manage team lead permissions",
-                    "Measure team productivity",
-                  ].map(f => (
-                    <div key={f} className="flex items-start gap-2">
-                      <div className="w-2 h-2 rounded-full bg-purple-500 mt-1.5 shrink-0" />
-                      <span className="text-sm font-semibold text-slate-700 max-w-[160px] leading-snug">{f}</span>
-                    </div>
-                  ))}
+              <div className="flex items-start gap-4">
+                <div className="w-12 h-12 rounded-xl bg-purple-100 flex items-center justify-center shrink-0">
+                  <Users className="w-6 h-6 text-purple-600" />
                 </div>
+                <div className="flex-1">
+                  <h3 className="text-base font-bold text-slate-800 mb-1">Benefits of teams</h3>
+                  <p className="text-sm text-slate-600 leading-relaxed mb-3">
+                    Having teams makes it quick and easy to add new people to several projects automatically. It also allows you to assign a team lead with extra permissions for the people on their team.
+                  </p>
 
-                {/* Actions */}
-                <div className="flex items-center gap-3">
-                  <button onClick={() => setShowModal(true)} className="px-5 py-2 bg-purple-600 text-white text-sm font-bold rounded-lg hover:bg-purple-700 transition-colors">
-                    Create team
-                  </button>
-                  <button className="px-5 py-2 text-sm font-bold text-purple-600 border border-purple-400 rounded-lg hover:bg-purple-50 transition-colors">
-                    Learn more
-                  </button>
-                  <label className="flex items-center gap-2 cursor-pointer select-none ml-2">
-                    <div
-                      onClick={() => setDontShow(v => !v)}
-                      className={cn("w-4 h-4 rounded border-2 flex items-center justify-center transition-colors cursor-pointer", dontShow ? "bg-purple-500 border-purple-500" : "border-slate-300")}
-                    >
-                      {dontShow && <Check className="w-2.5 h-2.5 text-white" />}
-                    </div>
-                    <span className="text-sm text-slate-600">Don't show this again</span>
-                  </label>
+                  {/* Feature bullets */}
+                  <div className="flex flex-wrap gap-x-6 gap-y-1.5 mb-4">
+                    {[
+                      "Assign members to projects automatically",
+                      "Manage team lead permissions",
+                      "Measure team productivity",
+                    ].map(f => (
+                      <div key={f} className="flex items-center gap-2">
+                        <div className="w-1.5 h-1.5 rounded-full bg-purple-500 shrink-0" />
+                        <span className="text-sm text-slate-700">{f}</span>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Actions */}
+                  <div className="flex items-center gap-3">
+                    <button onClick={() => setShowModal(true)} className="px-4 py-2 bg-purple-600 text-white text-sm font-semibold rounded-lg hover:bg-purple-700 transition-colors">
+                      Create team
+                    </button>
+                    <button className="px-4 py-2 text-sm font-semibold text-purple-600 border border-purple-400 rounded-lg hover:bg-purple-50 transition-colors">
+                      Learn more
+                    </button>
+                    <label className="flex items-center gap-2 cursor-pointer select-none ml-2">
+                      <div
+                        onClick={() => setDontShow(v => !v)}
+                        className={cn("w-4 h-4 rounded border-2 flex items-center justify-center transition-colors cursor-pointer", dontShow ? "bg-purple-500 border-purple-500" : "border-slate-300")}
+                      >
+                        {dontShow && <Check className="w-2.5 h-2.5 text-white" />}
+                      </div>
+                      <span className="text-sm text-slate-600">Don't show this again</span>
+                    </label>
+                  </div>
                 </div>
               </div>
             </motion.div>
@@ -505,11 +498,8 @@ export function TeamsPage() {
         </AnimatePresence>
 
         {/* Page header */}
-        <div className="flex items-center justify-between">
+        <div className="flex items-center">
           <h1 className="text-3xl font-light text-slate-800">Teams</h1>
-          <button className="flex items-center gap-1.5 text-sm text-blue-500 font-medium hover:text-blue-600 transition-colors">
-            <Settings className="w-4 h-4" />Setting
-          </button>
         </div>
 
         {/* Search + Add */}

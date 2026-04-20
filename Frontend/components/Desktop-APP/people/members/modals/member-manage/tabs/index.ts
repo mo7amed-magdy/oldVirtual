@@ -1,0 +1,6 @@
+export { InfoTab } from "./info-tab"
+export { EmploymentTab } from "./employment-tab"
+export { RolesTab } from "./roles-tab"
+export { PayBillTab } from "./pay-bill-tab"
+export { WorkLimitsTab } from "./work-limits-tab"
+export { SettingsTab } from "./settings-tab"

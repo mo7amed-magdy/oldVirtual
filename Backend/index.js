@@ -1,6 +1,6 @@
 import { createServer } from "./server.js";
 
-const port = Number.parseInt(process.env.PORT ?? "3001", 10);
+const port = Number.parseInt(process.env.PORT, 10);
 const server = createServer();
 
 server.on("error", (err) => {

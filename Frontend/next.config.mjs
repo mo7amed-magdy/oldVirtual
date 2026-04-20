@@ -1,3 +1,9 @@
+import { fileURLToPath } from 'url'
+import { dirname } from 'path'
+
+const __filename = fileURLToPath(import.meta.url)
+const __dirname = dirname(__filename)
+
 /** @type {import('next').NextConfig} */
 
 const nextConfig = {
@@ -22,7 +28,9 @@ const nextConfig = {
     ],
   },
   // Turbopack configuration
-  turbopack: {},
+  turbopack: {
+    root: __dirname,
+  },
   // Bundle analyzer
   webpack: (config, { dev, isServer }) => {
     if (!dev && !isServer) {

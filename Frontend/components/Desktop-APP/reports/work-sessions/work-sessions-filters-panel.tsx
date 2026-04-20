@@ -33,8 +33,8 @@ export function WorkSessionsFiltersPanel({
   return (
     <div
       className={cn(
-        "flex max-h-[min(32rem,85vh)] w-[min(380px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm",
-        className
+        "flex h-[500px] w-[400px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm",
+        className ?? "fixed right-16 top-1/2 -translate-y-1/2"
       )}
     >
       <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
