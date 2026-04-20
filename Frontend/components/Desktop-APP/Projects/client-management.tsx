@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from "framer-motion"
 import {
   Search, Upload, Plus, X, ChevronDown, Check, MoreHorizontal,
   Pencil, Trash2, Archive, Users, Building2, ChevronUp,
-  MapPin, Phone, Mail, FolderOpen, DollarSign, FileText, AlertCircle,
+  MapPin, Phone, Mail, FolderOpen, DollarSign, FileText, AlertCircle, Info,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -22,6 +22,7 @@ interface Client {
   address: string
   phone: string
   email: string
+  clientMember: string
   projects: string[]
   budget: {
     type: BudgetType
@@ -53,28 +54,36 @@ const PROJECTS = [
   "Mobile App", "Backend Services", "Data Pipeline",
 ]
 
+const CLIENT_MEMBERS = [
+  { id: "m1", name: "Sarah Johnson", email: "sarah@acme.com", avatar: "SJ", color: "#6366f1" },
+  { id: "m2", name: "Mike Chen", email: "mike@acme.com", avatar: "MC", color: "#22c55e" },
+  { id: "m3", name: "Emily Davis", email: "emily@acme.com", avatar: "ED", color: "#f59e0b" },
+  { id: "m4", name: "Alex Thompson", email: "alex@acme.com", avatar: "AT", color: "#ec4899" },
+  { id: "m5", name: "Lisa Wang", email: "lisa@acme.com", avatar: "LW", color: "#14b8a6" },
+]
+
 const INITIAL_CLIENTS: Client[] = [
   {
     id: "c1", status: "active", name: "Acme Corporation", address: "123 Business Ave, New York, NY 10001",
-    phone: "+1 (555) 123-4567", email: "billing@acme.com", projects: ["Frontend Architecture", "API Development"],
+    phone: "+1 (555) 123-4567", email: "billing@acme.com", clientMember: "m1", projects: ["Frontend Architecture", "API Development"],
     budget: { type: "hourly", basedOn: "per_project", cost: 150, notifyAt: 80, resets: "monthly", startDate: "2024-01-01" },
     invoicing: { custom: true, notes: "Net 30 payment terms", netTerms: 30, taxRate: 8.5, autoInvoicing: true, autoAmountBasis: "hourly", autoFixedAmount: 0, autoFrequency: "monthly", autoDelaySending: 0, autoReminderDays: 7, autoLineItems: "detailed_project_user_date", autoIncludeNonBillable: false, autoIncludeExpenses: false },
   },
   {
     id: "c2", status: "active", name: "TechStart Inc.", address: "456 Innovation Dr, San Francisco, CA 94107",
-    phone: "+1 (555) 987-6543", email: "accounts@techstart.io", projects: ["Mobile App"],
+    phone: "+1 (555) 987-6543", email: "accounts@techstart.io", clientMember: "m2", projects: ["Mobile App"],
     budget: { type: "fixed", basedOn: "per_project", cost: 12000, notifyAt: 90, resets: "never", startDate: "2024-02-01" },
     invoicing: { custom: false, notes: "", netTerms: 15, taxRate: 0, autoInvoicing: false, autoAmountBasis: "hourly", autoFixedAmount: 0, autoFrequency: "monthly", autoDelaySending: 0, autoReminderDays: 7, autoLineItems: "detailed_project_user_date", autoIncludeNonBillable: false, autoIncludeExpenses: false },
   },
   {
     id: "c3", status: "active", name: "Global Retail Co.", address: "789 Commerce St, Chicago, IL 60601",
-    phone: "+1 (555) 246-8135", email: "finance@globalretail.com", projects: ["UI/UX Design System", "Backend Services"],
+    phone: "+1 (555) 246-8135", email: "finance@globalretail.com", clientMember: "m3", projects: ["UI/UX Design System", "Backend Services"],
     budget: { type: "retainer", basedOn: "per_person", cost: 8000, notifyAt: 75, resets: "monthly", startDate: "2024-01-15" },
     invoicing: { custom: true, notes: "Include PO number on all invoices", netTerms: 45, taxRate: 7, autoInvoicing: true, autoAmountBasis: "hourly", autoFixedAmount: 0, autoFrequency: "monthly", autoDelaySending: 0, autoReminderDays: 7, autoLineItems: "detailed_project_user_date", autoIncludeNonBillable: false, autoIncludeExpenses: false },
   },
   {
     id: "c4", status: "archived", name: "Legacy Systems Ltd.", address: "321 Old Way, Boston, MA 02101",
-    phone: "+1 (555) 111-2222", email: "old@legacy.com", projects: [],
+    phone: "+1 (555) 111-2222", email: "old@legacy.com", clientMember: "", projects: [],
     budget: null,
     invoicing: { custom: false, notes: "", netTerms: 30, taxRate: 5, autoInvoicing: false, autoAmountBasis: "hourly", autoFixedAmount: 0, autoFrequency: "monthly", autoDelaySending: 0, autoReminderDays: 7, autoLineItems: "detailed_project_user_date", autoIncludeNonBillable: false, autoIncludeExpenses: false },
   },
@@ -217,6 +226,76 @@ function ProjectsSelector({ selected, onChange }: { selected: string[]; onChange
   )
 }
 
+function ClientMemberSelector({ selected, onChange }: { selected: string; onChange: (v: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const selectedMember = CLIENT_MEMBERS.find(m => m.id === selected)
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-1.5">
+        <FieldLabel>Client member</FieldLabel>
+        <button
+          type="button"
+          onClick={() => setOpen(v => !v)}
+          className="p-1 hover:bg-slate-100 rounded-full transition-colors"
+        >
+        </button>
+      </div>
+      <div className="relative">
+        <button
+          type="button"
+          onClick={() => setOpen(v => !v)}
+          className="w-full flex items-center justify-between px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 hover:bg-slate-50 transition-colors focus:outline-none focus:ring-2 focus:ring-[#22C55E]/20 focus:border-[#22C55E]"
+        >
+          {selectedMember ? (
+            <div className="flex items-center gap-2">
+              <div className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold text-white" style={{ backgroundColor: selectedMember.color }}>
+                {selectedMember.avatar}
+              </div>
+              <span>{selectedMember.name}</span>
+            </div>
+          ) : (
+            <span className="text-slate-400">Select a member</span>
+          )}
+          <ChevronDown className={cn("w-3.5 h-3.5 text-slate-400 transition-transform", open && "rotate-180")} />
+        </button>
+        <AnimatePresence>
+          {open && (
+            <>
+              <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95, y: -4 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: -4 }}
+                transition={{ duration: 0.12 }}
+                className="absolute left-0 top-full mt-1 z-20 w-full bg-white rounded-xl border border-slate-100 shadow-lg py-1 max-h-48 overflow-y-auto"
+              >
+                {CLIENT_MEMBERS.map((member) => (
+                  <button
+                    key={member.id}
+                    type="button"
+                    onClick={() => { onChange(member.id); setOpen(false) }}
+                    className={cn("w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-slate-50 transition-colors", selected === member.id && "bg-[#22C55E]/5")}
+                  >
+                    <div className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold text-white shrink-0" style={{ backgroundColor: member.color }}>
+                      {member.avatar}
+                    </div>
+                    <div className="text-left min-w-0">
+                      <div className="text-slate-700">{member.name}</div>
+                      <div className="text-xs text-slate-400">{member.email}</div>
+                    </div>
+                    {selected === member.id && <Check className="w-3.5 h-3.5 text-[#22C55E] shrink-0" />}
+                  </button>
+                ))}
+              </motion.div>
+            </>
+          )}
+        </AnimatePresence>
+      </div>
+    </div>
+  )
+}
+
 const LINE_ITEM_GROUPS = [
   {
     group: "Detailed by project",
@@ -304,7 +383,7 @@ function LineItemsDropdown({ value, onChange }: { value: string; onChange: (v: s
 
 function emptyClient(): Omit<Client, "id" | "status"> {
   return {
-    name: "", address: "", phone: "", email: "",
+    name: "", address: "", phone: "", email: "", clientMember: "",
     projects: [],
     budget: { type: "hourly", basedOn: "per_project", cost: 0, notifyAt: 80, resets: "monthly", startDate: "" },
     invoicing: { custom: false, notes: "", netTerms: 30, taxRate: 0, autoInvoicing: false, autoAmountBasis: "hourly", autoFixedAmount: 0, autoFrequency: "monthly", autoDelaySending: 0, autoReminderDays: 7, autoLineItems: "detailed_project_user_date", autoIncludeNonBillable: false, autoIncludeExpenses: false },
@@ -397,6 +476,7 @@ function ClientModal({ onClose, onSave }: { onClose: () => void; onSave: (c: Omi
                     <FieldLabel required>Name</FieldLabel>
                     <Input value={form.name} onChange={(v) => set("name", v)} placeholder="Client or company name" />
                   </div>
+                  <ClientMemberSelector selected={form.clientMember} onChange={(v) => set("clientMember", v)} />
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
                       <FieldLabel>Address</FieldLabel>
