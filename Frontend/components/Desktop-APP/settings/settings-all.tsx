@@ -19,9 +19,10 @@ const cards: SettingsCard[] = [
   { icon: "groups",         title: "Members",               description: "Invite new members to your organization, manage roles, and view invitation status.",  link: "Manage members",      navigateTo: "settings-members"      },
   { icon: "assignment",     title: "Projects",              description: "Configure global project settings, budgeting defaults, and tracking requirements.",    link: "Manage projects",     navigateTo: "pm-projects"           },
   { icon: "calendar_today", title: "Schedules",             description: "Shift management, corporate holidays, time-off policies, and attendance tracking.",   link: "Manage schedules",    navigateTo: "settings-schedules"    },
+  { icon: "timer",          title: "Activity & Tracking", description: "Configure timesheets, activity tracking, screenshots, URLs, and app monitoring.",    link: "Manage tracking",     navigateTo: "settings-activity",     iconWrapClass: "bg-blue-50 group-hover:bg-blue-100/90", iconClass: "text-blue-600" },
   { icon: "payments",       title: "Billing",               description: "Review subscription plans, update payment methods, and download past invoices.",      link: "Manage billing",      navigateTo: "settings-billing"      },
   { icon: "hub",            title: "Integrations",          description: "Connect with third-party tools like Slack, Jira, Trello, and GitHub.",               link: "Manage integrations", navigateTo: "settings-integrations" },
-  { icon: "description",    title: "Policies",              description: "Time off accrual schedules, paid and unpaid rules, and who is covered by each policy.", link: "Manage policies",   navigateTo: "settings-policies",     iconWrapClass: "bg-blue-50 group-hover:bg-blue-100/90", iconClass: "text-blue-600" },
+  { icon: "description",    title: "Policies",              description: "Time off accrual schedules, paid and unpaid rules, and who is covered by each policy.", link: "Manage policies",   navigateTo: "settings-policies",     iconWrapClass: "bg-amber-50 group-hover:bg-amber-100/90", iconClass: "text-amber-600" },
 ]
 
 export function SettingsAllPage({ onNavigate }: { onNavigate: (id: string) => void }) {

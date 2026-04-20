@@ -20,8 +20,10 @@ import { BillingPage } from "@/components/Desktop-APP/settings/billing/billing"
 import { IntegrationsSettingsPage } from "@/components/Desktop-APP/settings/integrations/integrations-page"
 import { PoliciesSettingsPage } from "@/components/Desktop-APP/settings/policy/policies-settings-page"
 import { EnterpriseSecuritySettingsPage } from "@/components/Desktop-APP/settings/enterprise-security/enterprise-security-page"
+import { ActivityTrackingSettingsPage } from "@/components/Desktop-APP/settings/activity-tracking/activity-tracking-page"
 import { SubscriptionPlans } from "@/components/Desktop-APP/settings/billing/sections/plans"
 import { TimesheetsViewEdit } from "@/components/Desktop-APP/timesheets/view-edit"
+import { TimesheetsApprovalsContent } from "@/components/Desktop-APP/timesheets/approvals"
 import { ActivityScreenshots } from "@/components/Desktop-APP/activity/screenshots"
 import { ActivityAppsContent } from "@/components/Desktop-APP/activity/apps"
 import { ActivityURLsContent } from "@/components/Desktop-APP/activity/urls"
@@ -94,6 +96,7 @@ function renderContent(activeItem: string, setActiveItem: (id: string) => void) 
     case "favorites":      return <DashboardContainer onNavigate={setActiveItem} />
 
     case "timesheets-view":      return <TimesheetsViewEdit />
+    case "timesheets-approvals": return <TimesheetsApprovalsContent />
     case "reports-timesheet-approvals":
       return (
         <StandardReportLayout
@@ -191,7 +194,7 @@ function renderContent(activeItem: string, setActiveItem: (id: string) => void) 
     case "settings-organization": return <OrganizationSettingsPage onNavigate={setActiveItem} />
     case "settings-members":      return <MembersSettings onNavigate={setActiveItem} />
     case "settings-schedules":    return <SchedulesSettings onNavigate={setActiveItem} />
-    case "settings-activity":     return <Placeholder title="Activity & Tracking" />
+    case "settings-activity":     return <ActivityTrackingSettingsPage onNavigate={setActiveItem} />
     case "settings-integrations": return <IntegrationsSettingsPage />
     case "settings-policies":     return <PoliciesSettingsPage />
     case "settings-enterprise-security": return <EnterpriseSecuritySettingsPage />

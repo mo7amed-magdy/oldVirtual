@@ -3,6 +3,8 @@ import { applyCors, corsHeaders } from "../middleware/cors.js";
 import { routeMemberInvites, routeMembers } from "./members.js";
 import { routeOrganizationFieldOptions } from "./organization-field-options.js";
 import { routeProjects } from "./projects.js";
+import { routeClients } from "./clients/index.js";
+import { routeTasks } from "./tasks/index.js";
 
 export async function handleRequest(req, res) {
   const origin = req.headers.origin;
@@ -89,6 +91,8 @@ export async function handleRequest(req, res) {
     if (await routeMembers(req, res, url, db, origin)) return;
     if (await routeMemberInvites(req, res, url, db, origin)) return;
     if (await routeProjects(req, res, url, db, origin)) return;
+    if (await routeClients(req, res, url, db, origin)) return;
+    if (await routeTasks(req, res, url, db, origin)) return;
   }
 
   applyCors(res, origin);
