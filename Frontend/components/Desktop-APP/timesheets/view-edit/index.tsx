@@ -1,10 +1,11 @@
 "use client"
 
-import { useMemo, useState, useCallback } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { motion } from "framer-motion"
 
 import { TimeEntry, AddEntryFormState } from "./types"
 import { initialTimeEntries, weekDays, baseWeekStart } from "./data"
+import { createTimeEntry, deleteTimeEntry, getTimeEntries, updateTimeEntry } from "@/lib/api"
 import {
   formatYmd,
   addDays,
@@ -41,6 +42,32 @@ export function TimesheetsViewEdit() {
     endTime: "17:00",
     status: "pending",
   })
+  useEffect(() => {
+    const ac = new AbortController()
+    let cancelled = false
+    getTimeEntries(undefined, { signal: ac.signal })
+      .then((rows) => {
+        if (cancelled || !rows?.length) return
+        const mapped = (rows as any[]).map((row) => ({
+          id: row.id,
+          member: row.memberName || row.memberId || "Member",
+          avatar: getAvatarFromMemberName(row.memberName || row.memberId || "Member"),
+          project: row.projectName || row.projectId || "",
+          task: row.taskName || row.taskId || "",
+          date: row.date,
+          startTime: row.startTime,
+          endTime: row.endTime,
+          duration: typeof row.duration === "number" ? formatMinutes(row.duration) : String(row.duration || "0h 00m"),
+          status: row.status === "approved" ? "approved" : row.status === "rejected" ? "rejected" : "pending",
+        })) as TimeEntry[]
+        setEntries(mapped)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+      ac.abort()
+    }
+  }, [])
 
   const weekStart = useMemo(() => addDays(baseWeekStart, weekOffset * 7), [weekOffset])
   const weekDates = useMemo(
@@ -76,7 +103,7 @@ export function TimesheetsViewEdit() {
     setIsAddEntryOpen(true)
   }
 
-  const handleSubmitAddEntry = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmitAddEntry = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (
       !addEntryForm.member.trim() ||
@@ -100,6 +127,18 @@ export function TimesheetsViewEdit() {
       duration: getDurationFromTimes(addEntryForm.startTime, addEntryForm.endTime),
       status: addEntryForm.status,
     }
+    try {
+      await createTimeEntry({
+        memberId: addEntryForm.member.trim(),
+        projectId: addEntryForm.project.trim(),
+        taskId: addEntryForm.task.trim(),
+        date: addEntryForm.date,
+        startTime: addEntryForm.startTime,
+        endTime: addEntryForm.endTime,
+        duration: parseDurationToMinutes(created.duration),
+        billable: true,
+      })
+    } catch {}
     setEntries((prev) => [created, ...prev])
     setIsAddEntryOpen(false)
     setAddEntryForm({
@@ -157,7 +196,7 @@ export function TimesheetsViewEdit() {
     URL.revokeObjectURL(url)
   }, [visibleEntries, weekRangeLabel, weekDates, selectedDate])
 
-  const handleEdit = (entryId: string) => {
+  const handleEdit = async (entryId: string) => {
     const nextTask = window.prompt("Update task name:", "Updated task")
     if (!nextTask) return
     setEntries((prev) =>
@@ -165,12 +204,18 @@ export function TimesheetsViewEdit() {
         entry.id === entryId ? { ...entry, task: nextTask.trim() || entry.task } : entry
       )
     )
+    try {
+      await updateTimeEntry(entryId, { taskId: nextTask.trim() })
+    } catch {}
   }
 
-  const handleDelete = (entryId: string) => {
+  const handleDelete = async (entryId: string) => {
     const ok = window.confirm("Delete this time entry?")
     if (!ok) return
     setEntries((prev) => prev.filter((entry) => entry.id !== entryId))
+    try {
+      await deleteTimeEntry(entryId)
+    } catch {}
   }
 
   const handleSetStatus = (entryId: string, nextStatus: TimeEntry["status"]) => {

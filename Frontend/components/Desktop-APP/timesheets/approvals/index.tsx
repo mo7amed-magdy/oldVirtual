@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { cn } from "@/lib/utils"
 import { Tab, SetupData } from "./types"
@@ -8,10 +8,30 @@ import { MOCK_MEMBERS } from "./data"
 import { SetupModal } from "./components/SetupModal"
 import { TimesheetPreviewCard } from "./components/TimesheetPreviewCard"
 import { ManualTimeContent } from "./components/ManualTimeContent"
+import { getMembers, getTimesheets } from "@/lib/api"
 
 export function TimesheetsApprovalsContent() {
   const [activeTab, setActiveTab] = useState<Tab>("timesheets")
   const [showSetupModal, setShowSetupModal] = useState(false)
+  const [members, setMembers] = useState(MOCK_MEMBERS)
+  const [timesheetCount, setTimesheetCount] = useState(0)
+
+  useEffect(() => {
+    getMembers()
+      .then((rows: any[]) => {
+        if (!rows?.length) return
+        setMembers(
+          rows.map((r) => ({
+            id: r.id,
+            name: r.name || `${r.first_name || ""} ${r.last_name || ""}`.trim(),
+          })),
+        )
+      })
+      .catch(() => {})
+    getTimesheets()
+      .then((rows: any[]) => setTimesheetCount(Array.isArray(rows) ? rows.length : 0))
+      .catch(() => {})
+  }, [])
 
   const handleSave = (data: SetupData) => {
     console.log("Setup saved:", data)
@@ -67,6 +87,7 @@ export function TimesheetsApprovalsContent() {
                 <p className="text-sm text-slate-500 leading-relaxed">
                   Enable timesheet approvals for any team member. They&apos;ll get alerts to submit timesheets after the pay period ends, and managers will be notified to review once they&apos;re ready. Approved timesheets can be paid automatically or manually.
                 </p>
+                <p className="mt-2 text-xs text-slate-400">Current timesheets in system: {timesheetCount}</p>
               </div>
 
               {/* Preview Card */}
@@ -99,7 +120,7 @@ export function TimesheetsApprovalsContent() {
       {/* Setup Modal */}
       <SetupModal
         open={showSetupModal}
-        members={MOCK_MEMBERS}
+        members={members}
         onClose={() => setShowSetupModal(false)}
         onSave={handleSave}
       />

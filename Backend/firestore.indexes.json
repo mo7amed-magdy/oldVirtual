@@ -1,0 +1,13 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "members_field_data",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "type", "order": "ASCENDING" },
+        { "fieldPath": "position", "order": "ASCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

@@ -1,7 +1,7 @@
 //components/Projects/task-management.tsx
 "use client"
 
-import { useState, useMemo } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import {
   List,
@@ -27,6 +27,7 @@ import {
   Calendar,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { getProjects, getTasks } from "@/lib/api"
 
 type ViewMode = "list" | "board" | "timeline"
 type Priority = "low" | "medium" | "high" | "urgent"
@@ -628,6 +629,32 @@ export function Tasks() {
   const [showCompleted, setShowCompleted] = useState(false)
   const [search, setSearch] = useState("")
   const [tasks, setTasks] = useState<Task[]>(INITIAL_TASKS)
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([getProjects(), getTasks()])
+      .then(([projectRows, taskRows]) => {
+        if (cancelled) return
+        const mappedTasks = (taskRows as any[]).map((t) => ({
+          id: t.id,
+          title: t.title ?? "Untitled task",
+          status: (t.status ?? "todo") as TaskStatus,
+          priority: "medium" as Priority,
+          assigneeId: t.assignedTo || t.assigned_to || null,
+          projectId: t.projectId || t.project_id || selectedProjectId,
+          dueDate: t.dueDate || t.due_date || null,
+          completed: (t.status ?? "todo") === "done",
+        }))
+        if (mappedTasks.length) setTasks(mappedTasks)
+        if ((projectRows as any[]).length) {
+          const first = (projectRows as any[])[0]
+          if (first?.id) setSelectedProjectId(first.id)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
   const [syncPulse, setSyncPulse] = useState(false)
 
   const activeProject = PROJECTS.find((p) => p.id === selectedProjectId) ?? PROJECTS[0]

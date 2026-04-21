@@ -44,7 +44,8 @@ export function InvitesTab({
   onDragEnd: () => void
 }) {
   const filtered = useMemo(() => {
-    let result = invites.filter((i) => i.email.toLowerCase().includes(search.toLowerCase()))
+    const q = (search || "").toLowerCase()
+    let result = invites.filter((i) => (i?.email || "").toLowerCase().includes(q))
     if (sortCol) {
       result.sort((a, b) => {
         let aVal: string | number
@@ -81,8 +82,10 @@ export function InvitesTab({
           default:
             return 0
         }
-        if (aVal < bVal) return sortDir === "asc" ? -1 : 1
-        if (aVal > bVal) return sortDir === "asc" ? 1 : -1
+        const left = String(aVal ?? "")
+        const right = String(bVal ?? "")
+        if (left < right) return sortDir === "asc" ? -1 : 1
+        if (left > right) return sortDir === "asc" ? 1 : -1
         return 0
       })
     }

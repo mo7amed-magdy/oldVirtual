@@ -5,7 +5,20 @@ import { createPortal } from "react-dom"
 import { motion, AnimatePresence } from "framer-motion"
 import { ChevronDown, Search, X } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { getApiBaseUrl } from "@/lib/api/url"
+import { createOrganizationFieldOption, getOrganizationFieldOptions } from "@/lib/api"
+import {
+  STATIC_EMPLOYMENT_TYPES,
+  STATIC_EMPLOYED_THROUGH,
+  STATIC_WORKPLACE_MODELS,
+  STATIC_TERMINATION_REASONS,
+} from "@/constants/people/members"
+
+const STATIC_OPTIONS_BY_TYPE: Record<string, string[]> = {
+  employmentType: STATIC_EMPLOYMENT_TYPES,
+  employedThrough: STATIC_EMPLOYED_THROUGH,
+  workplaceModel: STATIC_WORKPLACE_MODELS,
+  terminationReason: STATIC_TERMINATION_REASONS,
+}
 
 export type OrgFieldOptionType =
   | "jobTitle"
@@ -104,11 +117,7 @@ function rankBandToPositionIndex(rankId: string, existingCount: number, fieldTyp
 }
 
 async function fetchOptions(type: OrgFieldOptionType): Promise<OptionRow[]> {
-  const base = getApiBaseUrl()
-  const res = await fetch(`${base}/api/organization-field-options?type=${encodeURIComponent(type)}`)
-  if (!res.ok) return []
-  const data = (await res.json()) as { options?: OptionRow[] }
-  return Array.isArray(data.options) ? data.options : []
+  return (await getOrganizationFieldOptions(type)) as OptionRow[]
 }
 
 async function postOption(
@@ -117,15 +126,7 @@ async function postOption(
   position: number,
   createdBy: string,
 ): Promise<OptionRow | null> {
-  const base = getApiBaseUrl()
-  const res = await fetch(`${base}/api/organization-field-options`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ type, label, position, createdBy }),
-  })
-  if (!res.ok) return null
-  const data = (await res.json()) as { option?: OptionRow }
-  return data.option ?? null
+  return (await createOrganizationFieldOption({ type, label, position, createdBy })) as OptionRow | null
 }
 
 export function ManageableFieldOptionsSelect({
@@ -237,7 +238,9 @@ export function ManageableFieldOptionsSelect({
     setSaving(true)
     try {
       const createdBy = getOrCreateCreatorId()
-      const positionIndex = rankBandToPositionIndex(rankBand, mergedLabels.length, fieldType)
+      const staticOptions = STATIC_OPTIONS_BY_TYPE[fieldType] ?? []
+      const staticIndex = staticOptions.indexOf(labelTrim)
+      const positionIndex = staticIndex >= 0 ? staticIndex : rankBandToPositionIndex(rankBand, mergedLabels.length, fieldType)
       const created = await postOption(fieldType, labelTrim, positionIndex, createdBy)
       if (created) {
         setOptions((prev) => [...prev, created].sort((a, b) => a.position - b.position))

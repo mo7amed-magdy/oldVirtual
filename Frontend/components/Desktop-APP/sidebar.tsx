@@ -31,8 +31,12 @@ function Divider({ sep }: { sep: string }) {
 
 export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate }: SidebarProps) {
   const { theme, setTheme, isDark } = useTheme()
-  const { logout } = useAuth()
+  const { user, logout } = useAuth()
   const t = isDark ? dark : light
+
+  const userDisplayName = user?.displayName || "User"
+  const userEmail = user?.email || ""
+  const userAvatar = user?.photoURL || `https://api.dicebear.com/7.x/avataaars/svg?seed=${userDisplayName}`
 
   const [hiddenSections, setHiddenSections] = useState<Set<string>>(new Set())
   const [favorites, setFavorites]           = useState<Set<string>>(new Set())
@@ -207,11 +211,11 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
 
           <div ref={userMenuRef} className="relative">
             <div className={cn("flex items-center rounded-xl", t.userCard, isCollapsed ? "justify-center p-2" : "px-2 py-2")}>
-              <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Alex" alt="Alex Rivera" className="w-8 h-8 rounded-full border-2 border-white/20 shrink-0 bg-slate-200" />
+              <img src={userAvatar} alt={userDisplayName} className="w-8 h-8 rounded-full border-2 border-white/20 shrink-0 bg-slate-200" />
               {!isCollapsed && (
                 <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }} className="flex-1 min-w-0 ml-2.5">
-                  <p className={cn("text-xs font-bold truncate leading-none", t.text)}>Alex Rivera</p>
-                  <p className={cn("text-[10px] truncate mt-0.5", t.textMuted)}>Admin Account</p>
+                  <p className={cn("text-xs font-bold truncate leading-none", t.text)}>{userDisplayName}</p>
+                  <p className={cn("text-[10px] truncate mt-0.5", t.textMuted)}>{userEmail}</p>
                 </motion.div>
               )}
               {!isCollapsed && (
@@ -232,10 +236,10 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
                   className={cn("absolute bottom-full mb-2 left-0 right-0 rounded-xl overflow-hidden z-60", t.userMenu)}
                 >
                   <div className={cn("flex items-center gap-2.5 px-3 py-3", t.userMenuHead)}>
-                    <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Alex" alt="Alex Rivera" className="w-8 h-8 rounded-full border-2 border-white/20 shrink-0 bg-slate-200" />
+                    <img src={userAvatar} alt={userDisplayName} className="w-8 h-8 rounded-full border-2 border-white/20 shrink-0 bg-slate-200" />
                     <div className="min-w-0">
-                      <p className={cn("text-xs font-bold truncate leading-none", t.text)}>Alex Rivera</p>
-                      <p className={cn("text-[10px] truncate mt-0.5", t.textMuted)}>alex@company.com</p>
+                      <p className={cn("text-xs font-bold truncate leading-none", t.text)}>{userDisplayName}</p>
+                      <p className={cn("text-[10px] truncate mt-0.5", t.textMuted)}>{userEmail}</p>
                     </div>
                   </div>
 

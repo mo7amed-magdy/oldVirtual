@@ -1,20 +1,16 @@
 "use client"
 
-import { useCallback, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Mail, KeyRound, Trash2, ImageIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/Desktop-APP/theme-context"
 import { useAuth } from "@/components/Desktop-APP/auth-context"
 
-const AVATAR_SEED = "Alex"
-const AVATAR_SRC = `https://api.dicebear.com/7.x/avataaars/svg?seed=${AVATAR_SEED}`
-
-const INITIAL = {
-  firstName: "Alex",
-  lastName: "Rivera",
-  email: "alex@company.com",
-  payRate: "45",
-  twoFactorOn: false,
+function getInitials(name: string | null): string {
+  if (!name) return "U"
+  const parts = name.split(" ").filter(Boolean)
+  if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
+  return name.slice(0, 2).toUpperCase()
 }
 
 function TwoFactorToggle({ value, onValueChange }: { value: boolean; onValueChange: (next: boolean) => void }) {
@@ -46,16 +42,30 @@ function TwoFactorToggle({ value, onValueChange }: { value: boolean; onValueChan
 
 export function ProfilePage({ onNavigate }: { onNavigate: (id: string) => void }) {
   const { isDark } = useTheme()
-  const { logout } = useAuth()
+  const { user, logout } = useAuth()
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  const [firstName, setFirstName] = useState(INITIAL.firstName)
-  const [lastName, setLastName] = useState(INITIAL.lastName)
-  const [email, setEmail] = useState(INITIAL.email)
-  const [payRate, setPayRate] = useState(INITIAL.payRate)
-  const [twoFactorOn, setTwoFactorOn] = useState(INITIAL.twoFactorOn)
-  const [avatarUrl, setAvatarUrl] = useState(AVATAR_SRC)
+  const displayName = user?.displayName || ""
+  const nameParts = displayName.split(" ")
+  const initialFirstName = nameParts[0] || ""
+  const initialLastName = nameParts.slice(1).join(" ") || ""
+  const initialEmail = user?.email || ""
+  const initialAvatar = user?.photoURL || `https://api.dicebear.com/7.x/avataaars/svg?seed=${getInitials(displayName)}`
+
+  const [firstName, setFirstName] = useState(initialFirstName)
+  const [lastName, setLastName] = useState(initialLastName)
+  const [email, setEmail] = useState(initialEmail)
+  const [payRate, setPayRate] = useState("")
+  const [twoFactorOn, setTwoFactorOn] = useState(false)
+  const [avatarUrl, setAvatarUrl] = useState(initialAvatar)
   const [saveStatus, setSaveStatus] = useState<"idle" | "saved">("idle")
+
+  useEffect(() => {
+    setFirstName(initialFirstName)
+    setLastName(initialLastName)
+    setEmail(initialEmail)
+    setAvatarUrl(initialAvatar)
+  }, [initialFirstName, initialLastName, initialEmail, initialAvatar])
 
   const inputCls = cn(
     "w-full rounded-lg border px-2.5 py-2 text-xs transition-colors placeholder:text-slate-400 focus:border-blue-400 focus:outline-none focus:ring-1 focus:ring-blue-400",
@@ -68,14 +78,14 @@ export function ProfilePage({ onNavigate }: { onNavigate: (id: string) => void }
   )
 
   const resetForm = useCallback(() => {
-    setFirstName(INITIAL.firstName)
-    setLastName(INITIAL.lastName)
-    setEmail(INITIAL.email)
-    setPayRate(INITIAL.payRate)
-    setTwoFactorOn(INITIAL.twoFactorOn)
-    setAvatarUrl(AVATAR_SRC)
+    setFirstName(initialFirstName)
+    setLastName(initialLastName)
+    setEmail(initialEmail)
+    setPayRate("")
+    setTwoFactorOn(false)
+    setAvatarUrl(initialAvatar)
     setSaveStatus("idle")
-  }, [])
+  }, [initialFirstName, initialLastName, initialEmail, initialAvatar])
 
   function handleSave() {
     setSaveStatus("saved")

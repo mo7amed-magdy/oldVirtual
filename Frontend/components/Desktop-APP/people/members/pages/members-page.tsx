@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { Check, Download, Search, SlidersHorizontal, Table2, Upload, UserPlus, Users, X } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { getApiBaseUrl } from "@/lib/api/url"
+import { createInvitesBulk, createMember, deleteInvite, deleteMember, getInvites, getMembers, updateInvite, updateMember } from "@/lib/api"
 import { ALL_MEMBER_COLS, INVITES_SESSION_KEY, MEMBERS_SESSION_KEY } from "@/constants/people/members"
 import type { AddMembersSubmission, Invite, InvitePatchBody, Member, MemberPatchBody } from "@/types/people/members"
 import { mergeInviteLists, mergeMemberLists, readSessionJsonArray, writeSessionJson } from "@/lib/members"
@@ -117,26 +117,19 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
 
   useEffect(() => {
     const ac = new AbortController()
-    const base = getApiBaseUrl()
-    fetch(`${base}/api/members`, { signal: ac.signal, credentials: "include" })
-      .then(async (r) => {
-        if (!r.ok) throw new Error(`Fetch members failed: ${r.status}`)
-        const data = (await r.json()) as { members?: Member[] }
-        const next = data.members ?? []
+    getMembers({ signal: ac.signal })
+      .then((next) => {
         setMembers((prev) => {
-          const merged = mergeMemberLists(prev, next)
+          const merged = mergeMemberLists(prev, next as Member[])
           writeSessionJson(MEMBERS_SESSION_KEY, merged)
           return merged
         })
       })
       .catch(() => {})
-    fetch(`${base}/api/invites`, { signal: ac.signal, credentials: "include" })
-      .then(async (r) => {
-        if (!r.ok) throw new Error(`Fetch invites failed: ${r.status}`)
-        const data = (await r.json()) as { invites?: Invite[] }
-        const next = data.invites ?? []
+    getInvites({ signal: ac.signal })
+      .then((next) => {
         setInvites((prev) => {
-          const merged = mergeInviteLists(prev, next)
+          const merged = mergeInviteLists(prev, next as Invite[])
           writeSessionJson(INVITES_SESSION_KEY, merged)
           return merged
         })
@@ -146,40 +139,32 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
   }, [])
 
   async function handleAddMembers(payload: AddMembersSubmission) {
-    const base = getApiBaseUrl()
     if (payload.mode === "invites") {
-      const res = await fetch(`${base}/api/invites/bulk`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ rows: payload.rows, role: payload.role, projects: payload.projects }),
-      })
-      if (!res.ok) throw new Error("Failed to send invites")
-      const data = (await res.json()) as { invites?: Invite[] }
-      if (data.invites?.length) {
+      const created = await createInvitesBulk(
+        payload.rows.map((row) => ({ email: row.email, payRate: Number(row.payRate || 0) || undefined })),
+        payload.role as any,
+        payload.projects,
+      )
+      if (created.length) {
         setInvites((prev) => {
-          const next = [...data.invites!, ...prev]
+          const next = [...created, ...prev]
           writeSessionJson(INVITES_SESSION_KEY, next)
           return next
         })
       }
     } else {
-      const res = await fetch(`${base}/api/members`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({
-          rows: payload.rows,
-          role: payload.role,
-          projects: payload.projects,
-          sendWelcomeEmail: payload.sendWelcomeEmail,
-        }),
-      })
-      if (!res.ok) throw new Error("Failed to create members")
-      const data = (await res.json()) as { members?: Member[] }
-      if (data.members?.length) {
+      const created: Member[] = []
+      for (const row of payload.rows) {
+        if (!row?.name || !row?.email) continue
+        const member = await createMember(
+          { name: row.name, email: row.email, role: payload.role as any, payRate: Number(row.payRate || 0) || undefined },
+          "desktop-members",
+        )
+        created.push(member as Member)
+      }
+      if (created.length) {
         setMembers((prev) => {
-          const next = [...data.members!, ...prev]
+          const next = [...created, ...prev]
           writeSessionJson(MEMBERS_SESSION_KEY, next)
           return next
         })
@@ -188,15 +173,7 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
   }
 
   async function handlePatchMember(id: string, body: MemberPatchBody) {
-    const base = getApiBaseUrl()
-    const res = await fetch(`${base}/api/members/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify(body),
-    })
-    if (!res.ok) throw new Error("Update failed")
-    const updated = (await res.json()) as Member
+    const updated = (await updateMember(id, body as any, "desktop-members")) as Member
     setMembers((prev) => {
       const next = prev.map((m) => (m.id === id ? { ...m, ...updated } : m))
       writeSessionJson(MEMBERS_SESSION_KEY, next)
@@ -206,8 +183,7 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
   }
 
   async function handleRemoveMember(id: string) {
-    const base = getApiBaseUrl()
-    await fetch(`${base}/api/members/${id}`, { method: "DELETE", credentials: "include" })
+    await deleteMember(id)
     setMembers((prev) => {
       const next = prev.filter((m) => m.id !== id)
       writeSessionJson(MEMBERS_SESSION_KEY, next)
@@ -216,15 +192,7 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
   }
 
   async function handlePatchInvite(id: string, body: InvitePatchBody) {
-    const base = getApiBaseUrl()
-    const res = await fetch(`${base}/api/invites/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify(body),
-    })
-    if (!res.ok) throw new Error("Update failed")
-    const updated = (await res.json()) as Invite
+    const updated = (await updateInvite(id, body as any, "desktop-members")) as Invite
     setInvites((prev) => {
       const next = prev.map((i) => (i.id === id ? { ...i, ...updated } : i))
       writeSessionJson(INVITES_SESSION_KEY, next)
@@ -233,8 +201,7 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
   }
 
   async function handleRemoveInvite(id: string) {
-    const base = getApiBaseUrl()
-    await fetch(`${base}/api/invites/${id}`, { method: "DELETE", credentials: "include" })
+    await deleteInvite(id)
     setInvites((prev) => {
       const next = prev.filter((i) => i.id !== id)
       writeSessionJson(INVITES_SESSION_KEY, next)

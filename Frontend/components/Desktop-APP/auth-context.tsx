@@ -1,11 +1,15 @@
 "use client"
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react'
+import { User, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut as firebaseSignOut } from 'firebase/auth'
+import { auth } from '@/lib/firebase/config'
 
 interface AuthContextType {
+  user: User | null
   isLoggedIn: boolean
-  login: () => void
-  logout: () => void
+  login: () => Promise<void>
+  logout: () => Promise<void>
+  loading: boolean
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
@@ -23,30 +27,32 @@ interface AuthProviderProps {
 }
 
 export function AuthProvider({ children }: AuthProviderProps) {
-  const [isLoggedIn, setIsLoggedIn] = useState(false)
+  const [user, setUser] = useState<User | null>(null)
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    // Check localStorage on mount
-    const storedAuth = localStorage.getItem('isLoggedIn')
-    if (storedAuth === 'true') {
-      setIsLoggedIn(true)
-    }
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setUser(user)
+      setLoading(false)
+    })
+    return () => unsubscribe()
   }, [])
 
-  const login = () => {
-    setIsLoggedIn(true)
-    localStorage.setItem('isLoggedIn', 'true')
+  const login = async () => {
+    const provider = new GoogleAuthProvider()
+    await signInWithPopup(auth, provider)
   }
 
-  const logout = () => {
-    setIsLoggedIn(false)
-    localStorage.removeItem('isLoggedIn')
+  const logout = async () => {
+    await firebaseSignOut(auth)
   }
 
   const value = {
-    isLoggedIn,
+    user,
+    isLoggedIn: !!user,
     login,
-    logout
+    logout,
+    loading,
   }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

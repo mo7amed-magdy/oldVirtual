@@ -1,0 +1,23 @@
+import { createServer as createNodeServer } from "node:http";
+import { handleRequest } from "../app/handle-request.js";
+import { logRequest, logResponse, logError } from "./logger.js";
+
+export function createServer() {
+  const server = createNodeServer(async (req, res) => {
+    let url;
+    logRequest(req);
+    try {
+      url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
+      await handleRequest(req, res);
+    } catch (err) {
+      logError(err, `${req.method} ${req.url}`);
+      if (!res.headersSent) {
+        res.writeHead(500, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ success: false, error: "Internal server error" }));
+      }
+    } finally {
+      logResponse(req, res, url);
+    }
+  });
+  return server;
+}

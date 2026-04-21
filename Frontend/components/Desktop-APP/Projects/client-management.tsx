@@ -1,7 +1,7 @@
 //components/Projects/client-management.tsx
 "use client"
 
-import { useState, useMemo } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import {
   Search, Upload, Plus, X, ChevronDown, Check, MoreHorizontal,
@@ -9,6 +9,7 @@ import {
   MapPin, Phone, Mail, FolderOpen, DollarSign, FileText, AlertCircle, Info,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { createClient, deleteClient, getClients, updateClient } from "@/lib/api"
 
 type ClientStatus = "active" | "archived"
 type BudgetType = "hourly" | "fixed" | "retainer" | "none"
@@ -882,6 +883,18 @@ export function Clients() {
   const [search, setSearch] = useState("")
   const [showModal, setShowModal] = useState(false)
   const [clients, setClients] = useState<Client[]>(INITIAL_CLIENTS)
+  useEffect(() => {
+    let cancelled = false
+    getClients()
+      .then((rows) => {
+        if (cancelled || !rows?.length) return
+        setClients(rows as unknown as Client[])
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const counts = useMemo(() => ({
     active: clients.filter((c) => c.status === "active").length,
@@ -892,15 +905,20 @@ export function Clients() {
     c.status === tab && c.name.toLowerCase().includes(search.toLowerCase())
   ), [clients, tab, search])
 
-  function addClient(data: Omit<Client, "id" | "status">) {
-    setClients((prev) => [...prev, { ...data, id: `c${Date.now()}`, status: "active" }])
+  async function addClient(data: Omit<Client, "id" | "status">) {
+    const created = await createClient(data as any, "desktop-clients")
+    setClients((prev) => [...prev, created as unknown as Client])
   }
 
-  function archiveClient(id: string) {
-    setClients((prev) => prev.map((c) => c.id === id ? { ...c, status: c.status === "active" ? "archived" : "active" } : c))
+  async function archiveClient(id: string) {
+    const current = clients.find((c) => c.id === id)
+    const nextStatus = current?.status === "active" ? "archived" : "active"
+    await updateClient(id, { status: nextStatus } as any, "desktop-clients")
+    setClients((prev) => prev.map((c) => (c.id === id ? { ...c, status: nextStatus } : c)))
   }
 
-  function deleteClient(id: string) {
+  async function deleteClientRow(id: string) {
+    await deleteClient(id)
     setClients((prev) => prev.filter((c) => c.id !== id))
   }
 
@@ -1081,7 +1099,7 @@ export function Clients() {
                     <AutoInvoicingBadge invoicing={client.invoicing} />
                   </td>
                   <td className="px-4 py-4">
-                    <RowMenu client={client} onArchive={() => archiveClient(client.id)} onDelete={() => deleteClient(client.id)} />
+                    <RowMenu client={client} onArchive={() => void archiveClient(client.id)} onDelete={() => void deleteClientRow(client.id)} />
                   </td>
                 </motion.tr>
               ))}
@@ -1099,7 +1117,7 @@ export function Clients() {
 
       {/* Modal */}
       <AnimatePresence>
-        {showModal && <ClientModal onClose={() => setShowModal(false)} onSave={addClient} />}
+        {showModal && <ClientModal onClose={() => setShowModal(false)} onSave={(c) => void addClient(c)} />}
       </AnimatePresence>
     </div>
   )

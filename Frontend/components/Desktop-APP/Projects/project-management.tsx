@@ -1,7 +1,7 @@
 //components/Projects/project-management.tsx
 "use client"
 
-import { useState, useMemo, type FormEvent } from "react"
+import { useEffect, useMemo, useState, type FormEvent } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import {
   Search,
@@ -27,6 +27,7 @@ import {
   Calendar,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { getProjects } from "@/lib/api"
 
 interface Project {
   id: string
@@ -343,6 +344,31 @@ export function Projects() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [batchOpen, setBatchOpen] = useState(false)
   const [data, setData] = useState<Project[]>(projects)
+  useEffect(() => {
+    const ac = new AbortController()
+    let cancelled = false
+    getProjects({ signal: ac.signal })
+      .then((rows) => {
+        if (cancelled) return
+        const mapped = (rows ?? []).map((p: any, idx: number) => ({
+          id: p.id,
+          name: p.name ?? `Project ${idx + 1}`,
+          color: PROJECT_COLOR_POOL[idx % PROJECT_COLOR_POOL.length]!,
+          status: p.status === "archived" ? "archived" : "active",
+          teams: Array.isArray(p.teams) ? p.teams : [],
+          members: typeof p.members === "number" ? p.members : 0,
+          memberLimit: typeof p.memberLimit === "number" ? p.memberLimit : null,
+          todos: { done: 0, total: 0 },
+          budget: null,
+        })) as Project[]
+        if (mapped.length > 0) setData(mapped)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+      ac.abort()
+    }
+  }, [])
   const [isAddOpen, setIsAddOpen] = useState(false)
   const [addProjectTab, setAddProjectTab] = useState<AddProjectTab>("general")
   const [budgetLimitsTab, setBudgetLimitsTab] = useState<BudgetLimitsTab>("project-budget")

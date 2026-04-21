@@ -46,7 +46,12 @@ export function MembersTab({
   onDragEnd: () => void
 }) {
   const filtered = useMemo(() => {
-    let result = members.filter(m => m.name.toLowerCase().includes(search.toLowerCase()) || m.email.toLowerCase().includes(search.toLowerCase()))
+    const q = (search || "").toLowerCase()
+    let result = members.filter((m) => {
+      const name = (m?.name || "").toLowerCase()
+      const email = (m?.email || "").toLowerCase()
+      return name.includes(q) || email.includes(q)
+    })
     if (sortCol) {
       result.sort((a, b) => {
         let aVal: string | number
@@ -81,8 +86,8 @@ export function MembersTab({
             bVal = b.dateAdded
             break
           case "teams":
-            aVal = a.teams.join(", ")
-            bVal = b.teams.join(", ")
+            aVal = (a.teams || []).join(", ")
+            bVal = (b.teams || []).join(", ")
             break
           case "email":
             aVal = a.email
@@ -91,8 +96,10 @@ export function MembersTab({
           default:
             return 0
         }
-        if (aVal < bVal) return sortDir === "asc" ? -1 : 1
-        if (aVal > bVal) return sortDir === "asc" ? 1 : -1
+      const left = String(aVal ?? "")
+      const right = String(bVal ?? "")
+      if (left < right) return sortDir === "asc" ? -1 : 1
+      if (left > right) return sortDir === "asc" ? 1 : -1
         return 0
       })
     }
@@ -194,7 +201,7 @@ export function MembersTab({
                       if (key === "payment") return <td key="payment" className="px-4 py-3.5 text-sm text-slate-600">{member.payment}</td>
                       if (key === "limits") return <td key="limits" className="px-4 py-3.5 text-sm text-slate-600">{member.limits}</td>
                       if (key === "date_added") return <td key="date_added" className="px-4 py-3.5 text-sm text-slate-600 whitespace-nowrap">{member.dateAdded}</td>
-                      if (key === "teams") return <td key="teams" className="px-4 py-3.5 text-sm text-slate-600">{member.teams.join(", ")}</td>
+                      if (key === "teams") return <td key="teams" className="px-4 py-3.5 text-sm text-slate-600">{(member.teams || []).join(", ")}</td>
                       if (key === "email") return <td key="email" className="px-4 py-3.5 text-sm text-slate-600">{member.email}</td>
                       return null
                     })}

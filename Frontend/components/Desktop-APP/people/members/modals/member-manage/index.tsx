@@ -4,7 +4,7 @@ import { useEffect, useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { ChevronDown, ChevronLeft, KeyRound, Settings } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { getApiBaseUrl } from "@/lib/api/url"
+import { createOrganizationFieldOption } from "@/lib/api"
 import { getOrCreateCreatorId } from "@/components/Desktop-APP/people/organization-field-select"
 import { MANAGE_MODAL_TABS } from "@/constants/people/members"
 import type { Member, MemberEntryAction, MemberManageTab, MemberPatchBody } from "@/types/people/members"
@@ -91,21 +91,13 @@ export function MemberManageModal({
   }
 
   async function persistMemberFormSnapshot(memberDocId: string, formData: Record<string, unknown>): Promise<void> {
-    const base = getApiBaseUrl()
-    const res = await fetch(`${base}/api/organization-field-options`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        recordType: "memberFormSnapshot",
-        memberDocId,
-        modifiedBy: getOrCreateCreatorId(),
-        formData,
-      }),
+    const saved = await createOrganizationFieldOption({
+      recordType: "memberFormSnapshot",
+      memberDocId,
+      modifiedBy: getOrCreateCreatorId(),
+      formData,
     })
-    if (!res.ok) {
-      const text = await res.text()
-      throw new Error(text || "Failed to save member profile snapshot")
-    }
+    if (!saved) throw new Error("Failed to save member profile snapshot")
   }
 
   async function handleSave() {

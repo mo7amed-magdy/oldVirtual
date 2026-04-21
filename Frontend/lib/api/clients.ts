@@ -1,0 +1,259 @@
+import { getApiBaseUrl } from "./url"
+
+const API_BASE = getApiBaseUrl()
+
+// Types
+export interface Client {
+  id: string
+  status: "active" | "archived"
+  name: string
+  address: string
+  phone: string
+  email: string
+  clientMember: string
+  projects: string[]
+  budget: ClientBudget | null
+  invoicing: ClientInvoicing
+}
+
+export interface ClientBudget {
+  type: "hourly" | "fixed" | "retainer" | "none"
+  basedOn: "per_person" | "per_project" | "total"
+  cost: number
+  notifyAt: number
+  resets: "monthly" | "quarterly" | "yearly" | "never"
+  startDate: string
+}
+
+export interface ClientInvoicing {
+  custom: boolean
+  notes: string
+  netTerms: number
+  taxRate: number
+  autoInvoicing: boolean
+  autoAmountBasis: "hourly" | "fixed"
+  autoFixedAmount: number
+  autoFrequency: "weekly" | "biweekly" | "monthly"
+  autoDelaySending: number
+  autoReminderDays: number
+  autoLineItems: string
+  autoIncludeNonBillable: boolean
+  autoIncludeExpenses: boolean
+}
+
+export interface ApiClient {
+  id: string
+  memberId: string
+  name: string
+  streetAddress: string
+  city: string
+  state: string
+  zip: string
+  country: string
+  phoneNumber: string
+  emailAddresses: string
+  createdAt: string
+  updatedAt: string
+  createdBy: string
+  updatedBy: string
+}
+
+export interface ApiClientBudget {
+  id: string
+  clientId: string
+  type: string
+  basedOn: string
+  cost: number
+  notifyAtPct: number
+  resets: string
+  startDate: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ApiClientInvoicing {
+  id: string
+  clientId: string
+  customForClient: boolean
+  notes: string
+  netTermsDays: number
+  taxRate: number
+  autoInvoicing: boolean
+  autoInvoiceAmountBasedOn: string
+  autoInvoiceFrequency: string
+  autoInvoiceDelayDays: number
+  autoInvoiceReminderDays: number
+  autoInvoiceLineItems: string
+  includeNonBillableTime: boolean
+  includeExpenses: boolean
+}
+
+// API Functions
+export async function getClients(): Promise<Client[]> {
+  const res = await fetch(`${API_BASE}/api/clients`)
+  if (!res.ok) throw new Error(`Failed to fetch clients: ${res.status}`)
+  const json = await res.json()
+  if (!json.success) throw new Error(json.error || "Failed to fetch clients")
+  return json.data.map(mapApiClientToClient)
+}
+
+export async function getClient(id: string): Promise<Client> {
+  const res = await fetch(`${API_BASE}/api/clients/${id}`)
+  if (!res.ok) throw new Error(`Failed to fetch client: ${res.status}`)
+  const json = await res.json()
+  if (!json.success) throw new Error(json.error || "Failed to fetch client")
+  return mapApiClientToClient(json.data)
+}
+
+export async function createClient(data: Partial<Client>, userId?: string): Promise<Client> {
+  const payload = {
+    name: data.name || "",
+    memberId: data.clientMember || "",
+    streetAddress: data.address?.split(",")[0] || "",
+    city: "",
+    state: "",
+    zip: "",
+    country: "",
+    phoneNumber: data.phone || "",
+    emailAddresses: data.email || "",
+    createdBy: userId || "",
+  }
+  const res = await fetch(`${API_BASE}/api/clients`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  })
+  if (!res.ok) throw new Error(`Failed to create client: ${res.status}`)
+  const json = await res.json()
+  if (!json.success) throw new Error(json.error || "Failed to create client")
+  return mapApiClientToClient(json.data)
+}
+
+export async function updateClient(id: string, data: Partial<Client>, userId?: string): Promise<Client> {
+  const payload: Record<string, unknown> = { updatedBy: userId || "" }
+  if (data.name !== undefined) payload.name = data.name
+  if (data.clientMember !== undefined) payload.memberId = data.clientMember
+  if (data.phone !== undefined) payload.phoneNumber = data.phone
+  if (data.email !== undefined) payload.emailAddresses = data.email
+  if (data.address !== undefined) payload.streetAddress = data.address.split(",")[0]
+  if (data.status !== undefined) payload.status = data.status
+  
+  const res = await fetch(`${API_BASE}/api/clients/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  })
+  if (!res.ok) throw new Error(`Failed to update client: ${res.status}`)
+  const json = await res.json()
+  if (!json.success) throw new Error(json.error || "Failed to update client")
+  return mapApiClientToClient(json.data)
+}
+
+export async function deleteClient(id: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/api/clients/${id}`, { method: "DELETE" })
+  if (!res.ok) throw new Error(`Failed to delete client: ${res.status}`)
+}
+
+export async function getClientBudgets(clientId?: string): Promise<ApiClientBudget[]> {
+  const query = clientId ? `?client_id=${encodeURIComponent(clientId)}` : ""
+  const res = await fetch(`${API_BASE}/api/client-budgets${query}`)
+  if (!res.ok) throw new Error(`Failed to fetch budgets: ${res.status}`)
+  const json = await res.json()
+  if (!json.success) throw new Error(json.error || "Failed to fetch budgets")
+  return json.data
+}
+
+export async function createClientBudget(data: Partial<ApiClientBudget>, userId?: string): Promise<ApiClientBudget> {
+  const res = await fetch(`${API_BASE}/api/client-budgets`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...data, createdBy: userId }),
+  })
+  if (!res.ok) throw new Error(`Failed to create budget: ${res.status}`)
+  const json = await res.json()
+  if (!json.success) throw new Error(json.error || "Failed to create budget")
+  return json.data
+}
+
+export async function updateClientBudget(id: string, data: Partial<ApiClientBudget>, userId?: string): Promise<ApiClientBudget> {
+  const res = await fetch(`${API_BASE}/api/client-budgets/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...data, updatedBy: userId }),
+  })
+  if (!res.ok) throw new Error(`Failed to update budget: ${res.status}`)
+  const json = await res.json()
+  if (!json.success) throw new Error(json.error || "Failed to update budget")
+  return json.data
+}
+
+export async function deleteClientBudget(id: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/api/client-budgets/${id}`, { method: "DELETE" })
+  if (!res.ok) throw new Error(`Failed to delete budget: ${res.status}`)
+}
+
+export async function getClientInvoicing(clientId?: string): Promise<ApiClientInvoicing | null> {
+  const query = clientId ? `?client_id=${encodeURIComponent(clientId)}` : ""
+  const res = await fetch(`${API_BASE}/api/client-invoicing${query}`)
+  if (res.status === 404) return null
+  if (!res.ok) throw new Error(`Failed to fetch invoicing: ${res.status}`)
+  const json = await res.json()
+  if (!json.success) throw new Error(json.error || "Failed to fetch invoicing")
+  return json.data
+}
+
+export async function createClientInvoicing(data: Partial<ApiClientInvoicing>, userId?: string): Promise<ApiClientInvoicing> {
+  const res = await fetch(`${API_BASE}/api/client-invoicing`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...data, createdBy: userId }),
+  })
+  if (!res.ok) throw new Error(`Failed to create invoicing: ${res.status}`)
+  const json = await res.json()
+  if (!json.success) throw new Error(json.error || "Failed to create invoicing")
+  return json.data
+}
+
+export async function updateClientInvoicing(id: string, data: Partial<ApiClientInvoicing>, userId?: string): Promise<ApiClientInvoicing> {
+  const res = await fetch(`${API_BASE}/api/client-invoicing/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...data, updatedBy: userId }),
+  })
+  if (!res.ok) throw new Error(`Failed to update invoicing: ${res.status}`)
+  const json = await res.json()
+  if (!json.success) throw new Error(json.error || "Failed to update invoicing")
+  return json.data
+}
+
+// Mappers
+function mapApiClientToClient(apiClient: ApiClient): Client {
+  return {
+    id: apiClient.id,
+    status: (apiClient as any).status === "archived" ? "archived" : "active",
+    name: apiClient.name,
+    address: [apiClient.streetAddress, apiClient.city, apiClient.state, apiClient.zip, apiClient.country]
+      .filter(Boolean)
+      .join(", ") || "",
+    phone: apiClient.phoneNumber,
+    email: apiClient.emailAddresses,
+    clientMember: apiClient.memberId,
+    projects: [],
+    budget: null,
+    invoicing: {
+      custom: false,
+      notes: "",
+      netTerms: 30,
+      taxRate: 0,
+      autoInvoicing: false,
+      autoAmountBasis: "hourly",
+      autoFixedAmount: 0,
+      autoFrequency: "monthly",
+      autoDelaySending: 0,
+      autoReminderDays: 7,
+      autoLineItems: "detailed_project_user_date",
+      autoIncludeNonBillable: false,
+      autoIncludeExpenses: false,
+    },
+  }
+}

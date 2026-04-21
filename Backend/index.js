@@ -1,19 +1,117 @@
 import { createServer } from "./server.js";
+import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+import { getDb } from "./src/config/firebase.js";
+import { logStartup, logDbStatus, logError } from "./src/core/logger.js";
 
-const port = Number.parseInt(process.env.PORT, 10);
-const server = createServer();
+let activeServer = null;
 
-server.on("error", (err) => {
-  if (err.code === "EADDRINUSE") {
-    console.error(
-      `Port ${port} is already in use. Stop the other process or set PORT in Backend/.env, e.g.:` +
-        `\n  $env:PORT=3002; npm start`,
-    );
-    process.exit(1);
+function resolvePort(rawPort) {
+  const parsed = Number.parseInt(rawPort ?? "", 10);
+  return Number.isFinite(parsed) ? parsed : 5712;
+}
+
+function registerServerErrorHandler(server, port) {
+  server.on("error", (err) => {
+    if (err?.code === "EADDRINUSE") {
+      console.error(
+        `Port ${port} is already in use. Stop the other process or set PORT in Backend/.env, e.g.:` +
+          `\n  $env:PORT=5712; npm start`,
+      );
+      process.exit(1);
+    }
+    logError(err, "server");
+    throw err;
+  });
+}
+
+// Graceful shutdown
+process.on("SIGTERM", () => {
+  console.log("\n[shutdown] SIGTERM received, closing server...");
+  if (activeServer) {
+    activeServer.close(() => process.exit(0));
+    return;
   }
-  throw err;
+  process.exit(0);
+});
+process.on("SIGINT", () => {
+  console.log("\n[shutdown] SIGINT received, closing server...");
+  if (activeServer) {
+    activeServer.close(() => process.exit(0));
+    return;
+  }
+  process.exit(0);
 });
 
-server.listen(port, () => {
-  console.log(`API server listening on http://localhost:${port}`);
-});
+export function startServer(port = resolvePort(process.env.PORT)) {
+  const server = createServer();
+  activeServer = server;
+  registerServerErrorHandler(server, port);
+
+  server.listen(port, async () => {
+    const db = getDb();
+    logDbStatus(!!db, db ? null : "Firebase Admin not initialized");
+
+    let version = "0.0.0";
+    try {
+      const pkgPath = new URL("./package.json", import.meta.url);
+      const pkg = JSON.parse(readFileSync(pkgPath, "utf8"));
+      if (typeof pkg.version === "string" && pkg.version.trim()) {
+        version = pkg.version;
+      }
+    } catch {
+      // Keep default version fallback.
+    }
+
+    const routes = [
+      "/health",
+      "/api/members",
+      "/api/roles",
+      "/api/member-roles",
+      "/api/member-onboarding",
+      "/api/invites",
+      "/api/invite-projects",
+      "/api/job-titles",
+      "/api/departments",
+      "/api/job-types",
+      "/api/tax-types",
+      "/api/employment",
+      "/api/clients",
+      "/api/client-budgets",
+      "/api/client-invoicing",
+      "/api/client-projects",
+      "/api/projects",
+      "/api/project-members",
+      "/api/project-budgets",
+      "/api/project-member-limits",
+      "/api/tasks",
+      "/api/task-comments",
+      "/api/task-attachments",
+      "/api/teams",
+      "/api/team-members",
+      "/api/team-projects",
+      "/api/pay-rates",
+      "/api/time-settings",
+      "/api/limits",
+    ];
+
+    logStartup({
+      version,
+      port,
+      nodeEnv: process.env.NODE_ENV || "development",
+      routes,
+    });
+
+    console.log(`API server listening on http://localhost:${port}`);
+  });
+  return server;
+}
+
+function isDirectExecution() {
+  if (!process.argv[1]) return false;
+  return import.meta.url === pathToFileURL(process.argv[1]).href;
+}
+
+if (isDirectExecution()) {
+  startServer();
+}
