@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { ChevronDown, ChevronLeft, KeyRound, Settings } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -22,6 +22,8 @@ export function MemberManageModal({
   onPatchMember,
   onRemoveMember,
   onNavigate,
+  allowedTabs,
+  canSave = true,
 }: MemberManageModalProps) {
   const [activeTab, setActiveTab] = useState<MemberManageTab>("info")
   const [busy, setBusy] = useState(false)
@@ -41,10 +43,20 @@ export function MemberManageModal({
     return () => { cancelled = true }
   }, [open])
 
+  const visibleTabs = useMemo(
+    () =>
+      allowedTabs && allowedTabs.length > 0
+        ? MANAGE_MODAL_TABS.filter((t) => allowedTabs.includes(t.id))
+        : MANAGE_MODAL_TABS,
+    [allowedTabs],
+  )
+
   useEffect(() => {
     if (!open) return
     setSaveError(null)
-    setActiveTab(memberEntryToTab(openEntry))
+    const wantedTab = memberEntryToTab(openEntry)
+    const canShowWanted = visibleTabs.some((t) => t.id === wantedTab)
+    setActiveTab(canShowWanted ? wantedTab : (visibleTabs[0]?.id ?? "info"))
     setRemoveConfirm(openEntry === "remove-member")
     const { firstName, lastName } = splitMemberDisplayName(member.name)
     setFormState({
@@ -57,7 +69,7 @@ export function MemberManageModal({
       weeklyLimit: weeklyLimitInputFromStored(member.weeklyLimit || member.limits),
       ableToTrack: openEntry === "disable-tracking" ? false : member.trackingStatus !== "offline",
     })
-  }, [open, openEntry, member.id, member.name, member.email, member.payment, member.weeklyLimit, member.limits, member.role, member.trackingStatus])
+  }, [open, openEntry, member.id, member.name, member.email, member.payment, member.weeklyLimit, member.limits, member.role, member.trackingStatus, visibleTabs])
 
   function buildMemberManageFormSnapshot(): Record<string, unknown> {
     return {
@@ -101,6 +113,7 @@ export function MemberManageModal({
   }
 
   async function handleSave() {
+    if (!canSave) return
     const formData = buildMemberManageFormSnapshot()
     const name = [formState.editFirst, formState.editLast].filter(Boolean).join(" ").trim()
     const body: MemberPatchBody = {}
@@ -173,7 +186,7 @@ export function MemberManageModal({
                 <h1 className="truncate text-base font-bold text-slate-900 sm:text-lg">{member.name}</h1>
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                <button type="button" disabled={busy} onClick={() => void handleSave()} className="rounded-lg bg-blue-500 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-600 disabled:opacity-60">
+                <button type="button" disabled={busy || !canSave} onClick={() => void handleSave()} className="rounded-lg bg-blue-500 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-600 disabled:opacity-60">
                   {busy ? "Saving…" : "Save changes"}
                 </button>
               </div>
@@ -182,7 +195,7 @@ export function MemberManageModal({
             {/* Tabs */}
             <div className="shrink-0 overflow-x-auto border-b border-slate-200 px-4">
               <div className="flex min-w-max gap-1">
-                {MANAGE_MODAL_TABS.map((t) => (
+                {visibleTabs.map((t) => (
                   <button
                     key={t.id}
                     type="button"

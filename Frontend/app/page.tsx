@@ -1,11 +1,14 @@
 //app/page.tsx
 "use client"
 
-import { useState, useEffect } from "react"
-import { useRouter } from "next/navigation"
+import { Suspense, useEffect, useState } from "react"
+import { useSearchParams, useRouter } from "next/navigation"
 import { useTheme } from "@/components/Desktop-APP/theme-context"
 import { useAuth } from "@/components/Desktop-APP/auth-context"
-import DesktopAuthPage from "@/components/Desktop-APP/Auth-page/auth-page"
+import { CompleteRegistrationGate } from "@/components/Desktop-APP/auth/complete-registration-gate"
+import { useBodyScrollLock } from "@/components/Desktop-APP/auth/use-body-scroll-lock"
+import { InviteAcceptForm } from "@/components/Desktop-APP/people/invite-accept-form"
+import DesktopAuthPage from "@/components/Desktop-APP/Auth-page/auth-webpage"
 import { cn } from "@/lib/utils"
 import { Sidebar } from "@/components/Desktop-APP/sidebar"
 import { Topbar } from "@/components/Desktop-APP/topbar"
@@ -207,58 +210,115 @@ function renderContent(activeItem: string, setActiveItem: (id: string) => void) 
   }
 }
 
-export default function Home() {
+function HomeClient() {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
   const [activeItem, setActiveItem] = useState("command-center")
-  const [isLoading, setIsLoading] = useState(true)
   const { isDark } = useTheme()
-  const { isLoggedIn } = useAuth()
+  const { isLoggedIn, loading: authLoading, profile } = useAuth()
+  const searchParams = useSearchParams()
   const router = useRouter()
+  const inviteToken = searchParams.get("inviteToken")?.trim() ?? ""
+  const showPasswordOverlay = isLoggedIn && Boolean(profile?.mustChangePassword) && !authLoading
+  const blockScroll = showPasswordOverlay || (!isLoggedIn && Boolean(inviteToken) && !authLoading)
+
+  useBodyScrollLock(blockScroll)
 
   useEffect(() => {
-    if (!isLoggedIn) {
-      setIsLoading(true)
-    } else {
-      setIsLoading(false)
-    }
-  }, [isLoggedIn])
+    if (!isLoggedIn || !inviteToken) return
+    router.replace("/")
+  }, [isLoggedIn, inviteToken, router])
 
-  if (isLoading && !isLoggedIn) {
-    return <DesktopAuthPage />
+  /** Wait for Firebase + redirect handoff; avoids treating the user as signed out while `getRedirectResult` runs. */
+  if (authLoading) {
+    return (
+      <div
+        className={cn(
+          "flex min-h-dvh items-center justify-center transition-colors duration-300",
+          isDark ? "bg-[#151b2d]" : "bg-[#f0f4f8]",
+        )}
+      >
+        <p className={cn("text-sm font-medium", isDark ? "text-[#bccbb9]" : "text-slate-500")}>Loading session…</p>
+      </div>
+    )
   }
 
   if (!isLoggedIn) {
+    if (inviteToken) {
+      return (
+        <div
+          className="fixed inset-0 z-[500] flex min-h-dvh items-center justify-center overflow-y-auto bg-slate-100 p-6"
+          aria-modal="true"
+          role="dialog"
+          aria-label="Complete your invitation"
+        >
+          <div className="w-full max-w-md">
+            <InviteAcceptForm token={inviteToken} />
+          </div>
+        </div>
+      )
+    }
     return <DesktopAuthPage />
   }
 
   return (
-    <div className={cn(
-      "flex h-screen overflow-hidden transition-colors duration-300",
-      isDark ? "bg-[#151b2d]" : "bg-[#f0f4f8]"
-    )}>
+    <div
+      className={cn("relative flex h-screen overflow-hidden transition-colors duration-300", isDark ? "bg-[#151b2d]" : "bg-[#f0f4f8]")}
+    >
       <Sidebar
         isCollapsed={isSidebarCollapsed}
-        onToggleCollapse={() => setIsSidebarCollapsed(p => !p)}
+        onToggleCollapse={() => setIsSidebarCollapsed((p) => !p)}
         activeItem={activeItem}
         onNavigate={setActiveItem}
       />
-      <div className="flex-1 flex flex-col overflow-hidden">
-        <Topbar
-          activeItem={activeItem}
-          onNavigate={setActiveItem}
-          isCollapsed={!isSidebarCollapsed}
-        />
-        <main className="flex-1 overflow-hidden w-full p-8">
-          <div className={cn(
-            "w-full h-full max-w-full rounded-3xl p-8 overflow-y-auto scrollbar-hide transition-colors duration-300",
-            isDark
-              ? "bg-[#101417] shadow-[0_8px_40px_0_rgba(75,226,119,0.04)]"
-              : "bg-[#ffffff] shadow-lg"
-          )}>
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <Topbar activeItem={activeItem} onNavigate={setActiveItem} isCollapsed={!isSidebarCollapsed} />
+        <main className="w-full flex-1 overflow-hidden p-8">
+          <div
+            className={cn(
+              "scrollbar-hide h-full w-full max-w-full overflow-y-auto rounded-3xl p-8 transition-colors duration-300",
+              isDark
+                ? "bg-[#101417] shadow-[0_8px_40px_0_rgba(75,226,119,0.04)]"
+                : "bg-[#ffffff] shadow-lg",
+            )}
+          >
             {renderContent(activeItem, setActiveItem)}
           </div>
         </main>
       </div>
+      {showPasswordOverlay && (
+        <div
+          className="fixed inset-0 z-[500] flex items-center justify-center overflow-y-auto bg-black/50 p-6 backdrop-blur-sm"
+          aria-modal="true"
+          role="dialog"
+          aria-labelledby="vt-must-password-title"
+        >
+          <div className="w-full max-w-md">
+            <CompleteRegistrationGate />
+          </div>
+        </div>
+      )}
     </div>
+  )
+}
+
+function HomeLoading() {
+  const { isDark } = useTheme()
+  return (
+    <div
+      className={cn(
+        "flex min-h-dvh items-center justify-center transition-colors duration-300",
+        isDark ? "bg-[#151b2d]" : "bg-[#f0f4f8]",
+      )}
+    >
+      <p className={cn("text-sm font-medium", isDark ? "text-[#bccbb9]" : "text-slate-500")}>Loading…</p>
+    </div>
+  )
+}
+
+export default function Home() {
+  return (
+    <Suspense fallback={<HomeLoading />}>
+      <HomeClient />
+    </Suspense>
   )
 }

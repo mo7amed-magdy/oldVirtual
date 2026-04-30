@@ -2,23 +2,28 @@
 
 import { useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
-import { ChevronDown } from "lucide-react"
+import { MoreHorizontal } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { PORTAL_DROPDOWN_BACKDROP_Z, PORTAL_DROPDOWN_MENU_Z } from "@/constants/people/members"
 import { MEMBER_ENTRY_ITEMS } from "../shared/entry-menu-items"
 import type { Member, MemberEntryAction, MemberPatchBody } from "@/types/people/members"
 import { MemberManageModal } from "../modals/member-manage"
+import { memberEntryToTab } from "@/lib/members"
 
 export function MemberRowMenu({
   member,
   onPatchMember,
   onRemoveMember,
   onNavigate,
+  allowedEntries,
+  contextRequest,
 }: {
   member: Member
   onPatchMember: (id: string, body: MemberPatchBody) => Promise<Member | undefined>
   onRemoveMember: (id: string) => void | Promise<void>
   onNavigate?: (id: string) => void
+  allowedEntries?: MemberEntryAction[]
+  contextRequest?: { x: number; y: number; nonce: number } | null
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [manageOpen, setManageOpen] = useState(false)
@@ -50,27 +55,45 @@ export function MemberRowMenu({
     }
   }, [menuOpen])
 
+  const entrySet = new Set(allowedEntries && allowedEntries.length > 0 ? allowedEntries : MEMBER_ENTRY_ITEMS.map((i) => i.id))
+  const visibleEntries = MEMBER_ENTRY_ITEMS.filter((i) => entrySet.has(i.id))
+  const allowedTabs = [...new Set(visibleEntries.map((i) => memberEntryToTab(i.id)))]
+  const canOpen = visibleEntries.length > 0
+
+  useEffect(() => {
+    if (!contextRequest || !canOpen) return
+    const w = 240
+    const safeLeft = Math.min(Math.max(8, contextRequest.x), window.innerWidth - w - 8)
+    const safeTop = Math.min(Math.max(8, contextRequest.y), window.innerHeight - 8)
+    setMenuPos({ top: safeTop, left: safeLeft, width: w })
+    setMenuOpen(true)
+  }, [contextRequest, canOpen])
+
   return (
     <div className="relative">
-      <button
-        ref={triggerRef}
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={menuOpen}
-        onClick={(e) => {
-          e.stopPropagation()
-          if (menuOpen) {
-            setMenuOpen(false)
-            return
-          }
-          computeMenuPosition()
-          setMenuOpen(true)
-        }}
-        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-600 shadow-sm transition-colors hover:bg-slate-50 group-hover:border-slate-300"
-      >
-        Actions
-        <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
-      </button>
+      {canOpen ? (
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          onClick={(e) => {
+            e.stopPropagation()
+            if (menuOpen) {
+              setMenuOpen(false)
+              return
+            }
+            computeMenuPosition()
+            setMenuOpen(true)
+          }}
+          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-500 transition-colors hover:text-slate-700"
+          title="Row actions"
+        >
+          <MoreHorizontal className="h-4 w-4" />
+        </button>
+      ) : (
+        <span className="inline-flex h-7 w-7" />
+      )}
       {menuOpen &&
         typeof document !== "undefined" &&
         createPortal(
@@ -81,7 +104,7 @@ export function MemberRowMenu({
               className={cn("fixed rounded-xl border border-slate-100 bg-white py-1 shadow-lg", PORTAL_DROPDOWN_MENU_Z)}
               style={{ top: menuPos.top, left: menuPos.left, width: menuPos.width }}
             >
-              {MEMBER_ENTRY_ITEMS.map((item) => (
+              {visibleEntries.map((item) => (
                 <button
                   key={item.id}
                   type="button"
@@ -114,6 +137,8 @@ export function MemberRowMenu({
         onPatchMember={onPatchMember}
         onRemoveMember={onRemoveMember}
         onNavigate={onNavigate}
+        allowedTabs={allowedTabs}
+        canSave={canOpen}
       />
     </div>
   )

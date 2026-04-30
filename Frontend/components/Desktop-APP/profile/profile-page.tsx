@@ -5,6 +5,12 @@ import { Mail, KeyRound, Trash2, ImageIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/Desktop-APP/theme-context"
 import { useAuth } from "@/components/Desktop-APP/auth-context"
+import { UserAvatarImage } from "@/components/Desktop-APP/ui/user-avatar-image"
+import {
+  clearUploadedProfileAvatarWithBackend,
+  uploadProfileAvatarWithBackend,
+} from "@/lib/auth/profile-avatar-api"
+import { patchProfileSettingsWithBackend } from "@/lib/auth/profile-settings-api"
 
 function getInitials(name: string | null): string {
   if (!name) return "U"
@@ -40,32 +46,50 @@ function TwoFactorToggle({ value, onValueChange }: { value: boolean; onValueChan
   )
 }
 
+const MAX_AVATAR_BYTES = Math.floor(2.4 * 1024 * 1024)
+
 export function ProfilePage({ onNavigate }: { onNavigate: (id: string) => void }) {
   const { isDark } = useTheme()
-  const { user, logout } = useAuth()
+  const { user, profile, logout, refreshProfile } = useAuth()
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const displayName = user?.displayName || ""
-  const nameParts = displayName.split(" ")
-  const initialFirstName = nameParts[0] || ""
-  const initialLastName = nameParts.slice(1).join(" ") || ""
+  const nameParts = displayName.split(" ").filter(Boolean)
+  const splitFirst = nameParts[0] || ""
+  const splitRest = nameParts.slice(1).join(" ") || ""
+  const initialFirstName = typeof profile?.firstName === "string" ? profile.firstName : splitFirst
+  const initialLastName = typeof profile?.lastName === "string" ? profile.lastName : splitRest
   const initialEmail = user?.email || ""
-  const initialAvatar = user?.photoURL || `https://api.dicebear.com/7.x/avataaars/svg?seed=${getInitials(displayName)}`
+  const initialPay =
+    typeof profile?.payRateUsdPerHour === "number" && !Number.isNaN(profile.payRateUsdPerHour)
+      ? String(profile.payRateUsdPerHour)
+      : ""
+  const initialTwoFactor = profile?.twoFactorEnabled === true
+  const initialAvatar =
+    profile?.photoURL ||
+    user?.photoURL ||
+    `https://api.dicebear.com/7.x/avataaars/svg?seed=${getInitials(displayName)}`
 
   const [firstName, setFirstName] = useState(initialFirstName)
   const [lastName, setLastName] = useState(initialLastName)
   const [email, setEmail] = useState(initialEmail)
-  const [payRate, setPayRate] = useState("")
-  const [twoFactorOn, setTwoFactorOn] = useState(false)
+  const [payRate, setPayRate] = useState(initialPay)
+  const [twoFactorOn, setTwoFactorOn] = useState(initialTwoFactor)
   const [avatarUrl, setAvatarUrl] = useState(initialAvatar)
   const [saveStatus, setSaveStatus] = useState<"idle" | "saved">("idle")
+  const [saveBusy, setSaveBusy] = useState(false)
+  const [saveMessage, setSaveMessage] = useState<string | null>(null)
+  const [avatarBusy, setAvatarBusy] = useState(false)
+  const [avatarMessage, setAvatarMessage] = useState<string | null>(null)
 
   useEffect(() => {
     setFirstName(initialFirstName)
     setLastName(initialLastName)
     setEmail(initialEmail)
+    setPayRate(initialPay)
+    setTwoFactorOn(initialTwoFactor)
     setAvatarUrl(initialAvatar)
-  }, [initialFirstName, initialLastName, initialEmail, initialAvatar])
+  }, [initialFirstName, initialLastName, initialEmail, initialPay, initialTwoFactor, initialAvatar])
 
   const inputCls = cn(
     "w-full rounded-lg border px-2.5 py-2 text-xs transition-colors placeholder:text-slate-400 focus:border-blue-400 focus:outline-none focus:ring-1 focus:ring-blue-400",
@@ -81,15 +105,35 @@ export function ProfilePage({ onNavigate }: { onNavigate: (id: string) => void }
     setFirstName(initialFirstName)
     setLastName(initialLastName)
     setEmail(initialEmail)
-    setPayRate("")
-    setTwoFactorOn(false)
+    setPayRate(initialPay)
+    setTwoFactorOn(initialTwoFactor)
     setAvatarUrl(initialAvatar)
     setSaveStatus("idle")
-  }, [initialFirstName, initialLastName, initialEmail, initialAvatar])
+    setSaveMessage(null)
+  }, [initialFirstName, initialLastName, initialEmail, initialPay, initialTwoFactor, initialAvatar])
 
-  function handleSave() {
-    setSaveStatus("saved")
-    window.setTimeout(() => setSaveStatus("idle"), 2000)
+  async function handleSave() {
+    if (!user) return
+    setSaveBusy(true)
+    setSaveMessage(null)
+    try {
+      const trimmedPay = payRate.trim()
+      const payRateUsdPerHour: number | null =
+        trimmedPay === "" ? null : Number.isNaN(Number.parseFloat(trimmedPay)) ? null : Number.parseFloat(trimmedPay)
+      await patchProfileSettingsWithBackend(user, {
+        firstName,
+        lastName,
+        payRateUsdPerHour,
+        twoFactorEnabled: twoFactorOn,
+      })
+      await refreshProfile()
+      setSaveStatus("saved")
+      window.setTimeout(() => setSaveStatus("idle"), 2000)
+    } catch (err) {
+      setSaveMessage(err instanceof Error ? err.message : "Could not save profile.")
+    } finally {
+      setSaveBusy(false)
+    }
   }
 
   function handleDeleteAccount() {
@@ -101,12 +145,53 @@ export function ProfilePage({ onNavigate }: { onNavigate: (id: string) => void }
     }
   }
 
-  function onAvatarFile(e: React.ChangeEvent<HTMLInputElement>) {
+  async function onAvatarFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
-    if (!file || !file.type.startsWith("image/")) return
-    const url = URL.createObjectURL(file)
-    setAvatarUrl(url)
     e.target.value = ""
+    if (!file || !file.type.startsWith("image/")) return
+    if (!user) return
+    if (file.size > MAX_AVATAR_BYTES) {
+      setAvatarMessage("Image is too large (max about 2.4MB).")
+      return
+    }
+    setAvatarBusy(true)
+    setAvatarMessage(null)
+    let preview: string | null = null
+    try {
+      preview = URL.createObjectURL(file)
+      setAvatarUrl(preview)
+      const uploaded = await uploadProfileAvatarWithBackend(user, file)
+      await refreshProfile()
+      setAvatarUrl(
+        uploaded?.photoURL ||
+          `https://api.dicebear.com/7.x/avataaars/svg?seed=${getInitials(displayName)}`,
+      )
+      if (preview) URL.revokeObjectURL(preview)
+    } catch (err) {
+      if (preview) URL.revokeObjectURL(preview)
+      setAvatarUrl(initialAvatar)
+      setAvatarMessage(err instanceof Error ? err.message : "Could not upload picture.")
+    } finally {
+      setAvatarBusy(false)
+    }
+  }
+
+  async function onDeleteUploadedAvatar() {
+    if (!user || !profile?.avatarStoragePath) return
+    setAvatarBusy(true)
+    setAvatarMessage(null)
+    try {
+      const cleared = await clearUploadedProfileAvatarWithBackend(user)
+      await refreshProfile()
+      setAvatarUrl(
+        cleared?.photoURL ||
+          `https://api.dicebear.com/7.x/avataaars/svg?seed=${getInitials(displayName)}`,
+      )
+    } catch (err) {
+      setAvatarMessage(err instanceof Error ? err.message : "Could not remove picture.")
+    } finally {
+      setAvatarBusy(false)
+    }
   }
 
   const card = isDark ? "border-white/10 bg-[#191f31]/80" : "border-slate-100 bg-white"
@@ -135,24 +220,40 @@ export function ProfilePage({ onNavigate }: { onNavigate: (id: string) => void }
               isDark ? "border-[#3d4a3d]/50 bg-[#6b38d4]/30" : "border-white bg-violet-100 shadow-md",
             )}
           >
-            <img src={avatarUrl} alt="Profile" className="h-full w-full object-cover" />
+            <UserAvatarImage src={avatarUrl} alt="Profile" className="h-full w-full object-cover" />
           </div>
 
           <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={onAvatarFile} />
 
           <button
             type="button"
+            disabled={avatarBusy || !user}
             onClick={() => fileInputRef.current?.click()}
-            className="mt-3 text-sm font-semibold text-blue-500 hover:text-blue-600"
+            className="mt-3 text-sm font-semibold text-blue-500 hover:text-blue-600 disabled:pointer-events-none disabled:opacity-50"
           >
-            Change picture
+            {avatarBusy ? "Working…" : "Change picture"}
           </button>
+          {avatarMessage ? (
+            <p className={cn("mt-2 max-w-[240px] text-center text-xs", isDark ? "text-amber-200/90" : "text-amber-700")}>
+              {avatarMessage}
+            </p>
+          ) : null}
 
           <div className="mt-5 flex w-full max-w-[240px] flex-col gap-2 sm:max-w-none">
-            <button type="button" className={sideBtn}>
+            <button
+              type="button"
+              disabled={avatarBusy || !user || !profile?.avatarStoragePath}
+              title={
+                !profile?.avatarStoragePath
+                  ? "Only pictures you uploaded here can be removed (not Google or Apple account photos)."
+                  : undefined
+              }
+              onClick={() => void onDeleteUploadedAvatar()}
+              className={cn(sideBtn, "disabled:pointer-events-none disabled:opacity-50")}
+            >
               <span className="flex items-center justify-center gap-2">
                 <ImageIcon className="h-4 w-4 opacity-70" />
-                Delete picture
+                Delete uploaded picture
               </span>
             </button>
             <button type="button" className={sideBtn}>
@@ -184,24 +285,34 @@ export function ProfilePage({ onNavigate }: { onNavigate: (id: string) => void }
         <div className="min-w-0 flex-1">
           <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
             <h1 className={cn("text-2xl font-bold tracking-tight", title)}>Edit account</h1>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={resetForm}
-                className={cn(
-                  "rounded-lg border px-4 py-2 text-sm font-medium transition-colors",
-                  isDark ? "border-white/10 text-[#dce1fb] hover:bg-white/5" : "border-slate-200 text-slate-700 hover:bg-slate-50",
-                )}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleSave}
-                className="rounded-lg bg-blue-500 px-5 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-blue-600"
-              >
-                {saveStatus === "saved" ? "Saved" : "Save"}
-              </button>
+            <div className="flex flex-col items-end gap-2 sm:flex-row sm:items-center">
+              {saveMessage ? (
+                <p className={cn("max-w-xs text-right text-xs", isDark ? "text-amber-200/90" : "text-amber-700")}>
+                  {saveMessage}
+                </p>
+              ) : null}
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={saveBusy}
+                  onClick={resetForm}
+                  className={cn(
+                    "rounded-lg border px-4 py-2 text-sm font-medium transition-colors",
+                    isDark ? "border-white/10 text-[#dce1fb] hover:bg-white/5" : "border-slate-200 text-slate-700 hover:bg-slate-50",
+                    saveBusy && "pointer-events-none opacity-50",
+                  )}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={saveBusy || !user}
+                  onClick={() => void handleSave()}
+                  className="rounded-lg bg-blue-500 px-5 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-blue-600 disabled:pointer-events-none disabled:opacity-50"
+                >
+                  {saveBusy ? "Saving…" : saveStatus === "saved" ? "Saved" : "Save"}
+                </button>
+              </div>
             </div>
           </div>
 

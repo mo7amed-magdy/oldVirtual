@@ -139,7 +139,7 @@ export function MemberFiltersPanel({ onClose }: { onClose: () => void }) {
 
   return (
     <>
-      <div className="fixed right-16 top-20px -translate-y-1/2 z-50 flex h-[560px] w-[340px] flex-col rounded-2xl border border-slate-200 bg-white shadow-2xl">
+      <div className="fixed right-16 top-1/2 -translate-y-1/2 z-50 flex h-[560px] w-[340px] flex-col rounded-2xl border border-slate-200 bg-white shadow-2xl">
 
         <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-4">
           <h2 className="text-base font-bold text-slate-800">Filters</h2>

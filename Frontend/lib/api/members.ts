@@ -1,5 +1,5 @@
 import { getApiBaseUrl } from "./url"
-import type { Member, Invite, MemberRole, MemberStatus } from "@/types/people/members"
+import type { Member, Invite, MemberRole, MemberStatus, InviteListKind } from "@/types/people/members"
 import { extractApiError, fetchJsonWithRetry, type RequestOptions } from "./http"
 
 const API_BASE = getApiBaseUrl()
@@ -39,6 +39,9 @@ function normalizeMember(input: Partial<Member> & Record<string, unknown>): Memb
   return {
     id: asString(input.id),
     memberUid: asString(input.memberUid || input.member_uid || input.id),
+    firebaseUid: asString(input.firebaseUid || input.firebase_uid),
+    createdBy: asString(input.createdBy || input.created_by),
+    createdByUid: asString(input.createdByUid || input.created_by_uid),
     name,
     email,
     lastIp: asString(input.lastIp || input.ip_address || input.last_ip),
@@ -56,16 +59,47 @@ function normalizeMember(input: Partial<Member> & Record<string, unknown>): Memb
   }
 }
 
+function mapInviteStatus(raw: string): Invite["status"] {
+  const s = raw.toLowerCase()
+  if (s === "completed" || s === "accepted") return "Joined"
+  if (s === "pending_auth") return "Pending sign-in"
+  if (s === "pending_signup" || s === "pending") return "Awaiting signup"
+  if (s === "expired") return "Expired"
+  return "Pending"
+}
+
+function projectCountFromCsv(projectIdsCsv: string): number {
+  if (!projectIdsCsv || typeof projectIdsCsv !== "string") return 0
+  return projectIdsCsv
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean).length
+}
+
 function normalizeInvite(input: Partial<Invite> & Record<string, unknown>): Invite {
+  const id = asString(input.id)
+  const listKind: InviteListKind = id.startsWith("pa_") ? "pending_account" : "invite"
+  const role =
+    (asString(input.role_name || input.roleName, "") as MemberRole) ||
+    (asString(input.role, "User") as MemberRole)
+  const pay =
+    typeof input.pay_rate === "number"
+      ? input.pay_rate
+      : typeof input.payRate === "number"
+        ? input.payRate
+        : undefined
+  const csv = asString(input.project_ids_csv)
+  const projectCount = asNumber(input.projects, projectCountFromCsv(csv))
   return {
-    id: asString(input.id),
+    id,
     email: asString(input.email),
-    role: (asString(input.role, "User") as MemberRole),
+    role: role || (asString(input.role, "User") as MemberRole),
     teams: asString(input.teams) || "",
-    projects: asNumber(input.projects, 0),
-    payment: asString(input.payment) || (typeof input.payRate === "number" ? `$${input.payRate}/hr` : "$0/hr"),
+    projects: projectCount,
+    payment: asString(input.payment) || (typeof pay === "number" ? `$${pay}/hr` : "$0/hr"),
     weeklyLimit: asString(input.weeklyLimit || input.weekly_limit) || "",
-    status: (asString(input.status, "Pending") as Invite["status"]),
+    status: mapInviteStatus(asString(input.status, "pending")),
+    listKind,
   }
 }
 
@@ -200,20 +234,174 @@ export async function updateInvite(id: string, data: Partial<CreateInviteInput>,
   return normalizeInvite((pickPayload(json) ?? {}) as Record<string, unknown>)
 }
 
+export type CreateInvitesBulkOptions = {
+  /** Default `email` — each row must include an email. */
+  inviteKind?: "email" | "open_link"
+  /** Used to build absolute invite URLs in the API response (e.g. `window.location.origin`). */
+  appOrigin?: string
+  createdBy?: string
+  createdByUid?: string
+}
+
 export async function createInvitesBulk(
   rows: Array<{ email: string; payRate?: number }>,
   role: MemberRole,
   projects: string[] = [],
+  options: CreateInvitesBulkOptions = {},
 ): Promise<Invite[]> {
   const res = await fetch(`${API_BASE}/api/invites/bulk`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ rows, role, projects }),
+    body: JSON.stringify({
+      rows,
+      role,
+      projects,
+      inviteKind: options.inviteKind ?? "email",
+      appOrigin: options.appOrigin,
+      createdBy: options.createdBy,
+      createdByUid: options.createdByUid,
+    }),
   })
-  if (!res.ok) throw new Error(`Failed to create invites in bulk: ${res.status}`)
-  const json = (await res.json()) as ApiEnvelope<Invite[]>
+  const json = (await res.json()) as ApiEnvelope<Invite[]> & { error?: string; reason?: string; email?: string }
+  if (!res.ok) throw new Error(json.error || `Failed to create invites in bulk: ${res.status}`)
   if (!json.success) throw new Error(json.error || "Failed to create invites in bulk")
   return (pickPayload(json) ?? []).map((invite) => normalizeInvite(invite as unknown as Record<string, unknown>))
+}
+
+export type OpenInviteLinkInput = {
+  role: MemberRole
+  projects: string[]
+  payRate?: number
+  appOrigin?: string
+  createdBy?: string
+  createdByUid?: string
+}
+
+export async function createOpenInviteLink(input: OpenInviteLinkInput): Promise<{ inviteUrl: string; token: string }> {
+  const res = await fetch(`${API_BASE}/api/invites/open-link`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      role: input.role,
+      projects: input.projects,
+      payRate: input.payRate,
+      appOrigin: input.appOrigin,
+      createdBy: input.createdBy,
+      createdByUid: input.createdByUid,
+    }),
+  })
+  const json = (await res.json()) as ApiEnvelope<unknown> & { inviteUrl?: string; token?: string }
+  if (!res.ok) throw new Error(json.error || `Failed to create open invite: ${res.status}`)
+  if (!json.success) throw new Error(json.error || "Failed to create open invite")
+  const inviteUrl = typeof json.inviteUrl === "string" ? json.inviteUrl : ""
+  const token = typeof json.token === "string" ? json.token : ""
+  if (!inviteUrl) throw new Error("Missing inviteUrl in response")
+  return { inviteUrl, token }
+}
+
+export type ValidateAddEmailResult = {
+  email: string
+  ok: boolean
+  reason: string
+  message: string
+}
+
+/**
+ * Returns whether each email can be invited or pre-provisioned (not already in Auth, not pending, not a member).
+ */
+export async function validateEmailsForAddMembers(
+  emails: string[],
+  options: { forOpenInviteLink?: boolean } = {},
+): Promise<{ allOk: boolean; results: ValidateAddEmailResult[] }> {
+  const res = await fetch(`${API_BASE}/api/members/validate-add`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ emails, forOpenInviteLink: options.forOpenInviteLink === true }),
+  })
+  const json = (await res.json()) as {
+    success?: boolean
+    error?: string
+    allOk?: boolean
+    results?: ValidateAddEmailResult[]
+  }
+  if (!res.ok || json.success !== true) {
+    throw new Error(json.error || `Email check failed: ${res.status}`)
+  }
+  return {
+    allOk: json.allOk === true,
+    results: Array.isArray(json.results) ? json.results : [],
+  }
+}
+
+export type ResolvePublicInviteResult = {
+  inviteKind: string
+  emailLocked: boolean
+  email: string
+  roleName: string
+}
+
+export async function resolvePublicInvite(token: string): Promise<ResolvePublicInviteResult> {
+  const res = await fetch(`${API_BASE}/api/public/invites/${encodeURIComponent(token)}`)
+  const json = (await res.json()) as { success?: boolean; error?: string; invite?: ResolvePublicInviteResult }
+  if (!res.ok) throw new Error(json.error || `Invite lookup failed: ${res.status}`)
+  if (!json.success || !json.invite) throw new Error(json.error || "Invalid invite")
+  return json.invite
+}
+
+export async function registerViaInviteToken(
+  token: string,
+  body: { email: string; password: string },
+): Promise<void> {
+  const res = await fetch(`${API_BASE}/api/public/invites/${encodeURIComponent(token)}/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })
+  const json = (await res.json()) as { success?: boolean; error?: string }
+  if (!res.ok) throw new Error(json.error || `Registration failed: ${res.status}`)
+  if (!json.success) throw new Error(json.error || "Registration failed")
+}
+
+export type PreprovisionMemberInput = {
+  name: string
+  email: string
+  role: MemberRole
+  projects: string[]
+  payRate?: number
+  sendWelcomeEmail: boolean
+  createdByUid?: string
+}
+
+export type PreprovisionMemberResult = {
+  firebaseUid: string
+  emailSent: boolean
+  tempPassword?: string
+}
+
+export async function preprovisionMember(input: PreprovisionMemberInput): Promise<PreprovisionMemberResult> {
+  const res = await fetch(`${API_BASE}/api/members/preprovision`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name: input.name,
+      email: input.email,
+      role: input.role,
+      projects: input.projects,
+      payRate: input.payRate,
+      sendWelcomeEmail: input.sendWelcomeEmail,
+      createdByUid: input.createdByUid,
+    }),
+  })
+  const json = (await res.json()) as Record<string, unknown>
+  if (!res.ok || json.success !== true) {
+    const err = typeof json.error === "string" ? json.error : `Pre-provision failed: ${res.status}`
+    throw new Error(err)
+  }
+  return {
+    firebaseUid: typeof json.firebaseUid === "string" ? json.firebaseUid : "",
+    emailSent: json.emailSent === true,
+    tempPassword: typeof json.tempPassword === "string" ? json.tempPassword : undefined,
+  }
 }
 
 export async function acceptInvite(id: string, acceptedBy?: string): Promise<Invite> {

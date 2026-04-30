@@ -1,0 +1,375 @@
+import { getAuthAdmin, getDb, readFirebaseWebConfigFromEnv } from "../../config/firebase.js";
+import { readJsonBody } from "../../shared/http/read-json-body.js";
+import { sendJson } from "../../shared/http/response.js";
+import { upsertProfileFromUserRecord } from "./profile-sync.js";
+import { patchProfileSettings } from "./profile-settings.js";
+import { clearProfileAvatar, setProfileAvatarFromUpload, stripBase64DataUrl } from "./profile-avatar.js";
+import { promotePendingMemberCore } from "../members/member-invites.routes.js";
+import { ensureMemberRowForUserRecord } from "../members/ensure-member-from-auth.js";
+
+/**
+ * @param {import("node:http").IncomingMessage} req
+ * @param {import("node:http").ServerResponse} res
+ * @param {URL} url
+ * @param {string|undefined} origin
+ * @returns {Promise<boolean>} true if handled
+ */
+export async function routeAuth(req, res, url, origin) {
+  const authPath = url.pathname.replace(/^\/api\/v1\/auth\//, "/api/auth/");
+
+  if (authPath === "/api/auth/promote-pending-member" && req.method === "POST") {
+    const auth = getAuthAdmin();
+    const db = getDb();
+    if (!auth || !db) {
+      sendJson(res, origin, 503, { success: false, error: "Firebase Admin or Firestore is not configured." });
+      return true;
+    }
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (e) {
+      sendJson(res, origin, 400, { success: false, error: e instanceof Error ? e.message : "Invalid body" });
+      return true;
+    }
+    const idToken = typeof body.idToken === "string" ? body.idToken : "";
+    if (!idToken) {
+      sendJson(res, origin, 400, { success: false, error: "body.idToken is required" });
+      return true;
+    }
+    try {
+      const decoded = await auth.verifyIdToken(idToken);
+      const result = await promotePendingMemberCore(db, auth, decoded.uid);
+      const profile = result.profile ?? (await upsertProfileFromUserRecord(db, await auth.getUser(decoded.uid)));
+      sendJson(res, origin, 200, { success: true, promoted: result.promoted, profile });
+    } catch (e) {
+      const code = typeof e === "object" && e !== null && "code" in e ? String(/** @type {{ code?: unknown }} */ (e).code) : "";
+      if (code.startsWith("auth/")) {
+        sendJson(res, origin, 401, { success: false, error: e instanceof Error ? e.message : "Invalid token" });
+        return true;
+      }
+      console.error("[auth/promote-pending-member]", e);
+      sendJson(res, origin, 500, { success: false, error: e instanceof Error ? e.message : "Promote failed" });
+    }
+    return true;
+  }
+
+  if (url.pathname === "/api/auth/firebase-config" && req.method === "GET") {
+    const web = readFirebaseWebConfigFromEnv();
+    if (!web.apiKey || !web.authDomain || !web.projectId || !web.appId) {
+      sendJson(res, origin, 503, { success: false, error: "Firebase web app config is not set on the server (FIREBASE_API_KEY, FIREBASE_AUTH_DOMAIN, ...)." });
+      return true;
+    }
+    sendJson(res, origin, 200, { success: true, config: web });
+    return true;
+  }
+
+  if (url.pathname === "/api/auth/verify" && req.method === "POST") {
+    const auth = getAuthAdmin();
+    if (!auth) {
+      sendJson(res, origin, 503, { success: false, error: "Firebase Admin is not configured; cannot verify tokens." });
+      return true;
+    }
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (e) {
+      sendJson(res, origin, 400, { success: false, error: e instanceof Error ? e.message : "Invalid body" });
+      return true;
+    }
+    const idToken = typeof body.idToken === "string" ? body.idToken : "";
+    if (!idToken) {
+      sendJson(res, origin, 400, { success: false, error: "body.idToken is required" });
+      return true;
+    }
+    try {
+      const decoded = await auth.verifyIdToken(idToken);
+      let profile = null;
+      try {
+        const userRecord = await auth.getUser(decoded.uid);
+        const db = getDb();
+        /** Creates `User_profiles/{uid}` on first sign-in and refreshes from Auth on each verify. */
+        if (db) {
+          profile = await upsertProfileFromUserRecord(db, userRecord);
+          try {
+            await ensureMemberRowForUserRecord(db, userRecord);
+          } catch (memberErr) {
+            console.warn("[auth/verify] ensure member row failed:", memberErr instanceof Error ? memberErr.message : memberErr);
+          }
+        }
+      } catch (syncErr) {
+        console.warn("[auth/verify] profile sync failed:", syncErr instanceof Error ? syncErr.message : syncErr);
+      }
+      sendJson(res, origin, 200, {
+        success: true,
+        user: { uid: decoded.uid, email: decoded.email || null, emailVerified: Boolean(decoded.email_verified) },
+        profile,
+      });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Invalid or expired token";
+      sendJson(res, origin, 401, { success: false, error: msg });
+    }
+    return true;
+  }
+
+  if (authPath === "/api/auth/presence" && req.method === "POST") {
+    const auth = getAuthAdmin();
+    const db = getDb();
+    if (!auth || !db) {
+      sendJson(res, origin, 503, { success: false, error: "Firebase Admin or Firestore is not configured." });
+      return true;
+    }
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (e) {
+      sendJson(res, origin, 400, { success: false, error: e instanceof Error ? e.message : "Invalid body" });
+      return true;
+    }
+    const idToken = typeof body.idToken === "string" ? body.idToken : "";
+    if (!idToken) {
+      sendJson(res, origin, 400, { success: false, error: "body.idToken is required" });
+      return true;
+    }
+    const raw = typeof body.trackingStatus === "string" ? body.trackingStatus.trim().toLowerCase() : "idle";
+    const allowed = new Set(["idle", "tracking", "active", "offline"]);
+    const trackingStatus = raw === "active" ? "tracking" : allowed.has(raw) ? raw : "idle";
+    try {
+      const decoded = await auth.verifyIdToken(idToken);
+      const userRecord = await auth.getUser(decoded.uid);
+      let q = await db.collection("members").where("firebase_uid", "==", decoded.uid).limit(1).get();
+      if (q.empty) {
+        await ensureMemberRowForUserRecord(db, userRecord);
+        q = await db.collection("members").where("firebase_uid", "==", decoded.uid).limit(1).get();
+      }
+      if (q.empty) {
+        sendJson(res, origin, 404, { success: false, error: "No member record for this user." });
+        return true;
+      }
+      const ref = q.docs[0].ref;
+      await ref.update({
+        tracking_status: trackingStatus,
+        last_presence_at: new Date(),
+        updated_at: new Date(),
+        updated_by: "presence",
+      });
+      sendJson(res, origin, 200, { success: true, data: { memberId: q.docs[0].id, trackingStatus } });
+    } catch (e) {
+      const code = typeof e === "object" && e !== null && "code" in e ? String(/** @type {{ code?: unknown }} */ (e).code) : "";
+      if (code.startsWith("auth/")) {
+        sendJson(res, origin, 401, { success: false, error: e instanceof Error ? e.message : "Invalid token" });
+        return true;
+      }
+      console.error("[auth/presence]", e);
+      sendJson(res, origin, 500, { success: false, error: e instanceof Error ? e.message : "Presence update failed" });
+    }
+    return true;
+  }
+
+  if (url.pathname === "/api/auth/profile" && req.method === "POST") {
+    const auth = getAuthAdmin();
+    const db = getDb();
+    if (!auth || !db) {
+      sendJson(res, origin, 503, { success: false, error: "Firebase Admin or Firestore is not configured." });
+      return true;
+    }
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (e) {
+      sendJson(res, origin, 400, { success: false, error: e instanceof Error ? e.message : "Invalid body" });
+      return true;
+    }
+    const idToken = typeof body.idToken === "string" ? body.idToken : "";
+    if (!idToken) {
+      sendJson(res, origin, 400, { success: false, error: "body.idToken is required" });
+      return true;
+    }
+    try {
+      const decoded = await auth.verifyIdToken(idToken);
+      const profile = await patchProfileSettings(auth, db, decoded.uid, body);
+      sendJson(res, origin, 200, { success: true, profile });
+    } catch (e) {
+      const code = typeof e === "object" && e !== null && "code" in e ? String(/** @type {{ code?: unknown }} */ (e).code) : "";
+      if (code.startsWith("auth/")) {
+        sendJson(res, origin, 401, {
+          success: false,
+          error: e instanceof Error ? e.message : "Invalid or expired token",
+        });
+        return true;
+      }
+      const msg = e instanceof Error ? e.message : "Profile update failed";
+      const lower = msg.toLowerCase();
+      if (lower.includes("no profile fields")) {
+        sendJson(res, origin, 400, { success: false, error: msg });
+        return true;
+      }
+      console.error("[auth/profile]", e);
+      sendJson(res, origin, 500, { success: false, error: msg });
+    }
+    return true;
+  }
+
+  if (url.pathname === "/api/auth/profile-avatar" && req.method === "POST") {
+    const auth = getAuthAdmin();
+    const db = getDb();
+    if (!auth || !db) {
+      sendJson(res, origin, 503, { success: false, error: "Firebase Admin or Firestore is not configured." });
+      return true;
+    }
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (e) {
+      sendJson(res, origin, 400, { success: false, error: e instanceof Error ? e.message : "Invalid body" });
+      return true;
+    }
+    const idToken = typeof body.idToken === "string" ? body.idToken : "";
+    if (!idToken) {
+      sendJson(res, origin, 400, { success: false, error: "body.idToken is required" });
+      return true;
+    }
+    try {
+      const decoded = await auth.verifyIdToken(idToken);
+      const uid = decoded.uid;
+
+      if (body.clear === true) {
+        const profile = await clearProfileAvatar(auth, db, uid);
+        sendJson(res, origin, 200, { success: true, profile });
+        return true;
+      }
+
+      const imageBase64 = typeof body.imageBase64 === "string" ? body.imageBase64 : "";
+      const contentType = typeof body.contentType === "string" ? body.contentType.trim().toLowerCase() : "";
+      if (!imageBase64 || !contentType) {
+        sendJson(res, origin, 400, {
+          success: false,
+          error: "body.imageBase64 and body.contentType are required (or set body.clear: true to remove the picture).",
+        });
+        return true;
+      }
+
+      const b64 = stripBase64DataUrl(imageBase64).replace(/\s/g, "");
+      let buffer;
+      try {
+        buffer = Buffer.from(b64, "base64");
+      } catch {
+        sendJson(res, origin, 400, { success: false, error: "Invalid base64 image." });
+        return true;
+      }
+      if (buffer.length === 0) {
+        sendJson(res, origin, 400, { success: false, error: "Invalid or empty image data." });
+        return true;
+      }
+
+      const profile = await setProfileAvatarFromUpload(auth, db, uid, buffer, contentType);
+      sendJson(res, origin, 200, { success: true, profile });
+    } catch (e) {
+      const code = typeof e === "object" && e !== null && "code" in e ? String(/** @type {{ code?: unknown }} */ (e).code) : "";
+      if (code.startsWith("auth/")) {
+        sendJson(res, origin, 401, {
+          success: false,
+          error: e instanceof Error ? e.message : "Invalid or expired token",
+        });
+        return true;
+      }
+      const msg = e instanceof Error ? e.message : "Avatar update failed";
+      const lower = msg.toLowerCase();
+      let status = 500;
+      if (
+        lower.includes("unsupported") ||
+        lower.includes("too large") ||
+        lower.includes("empty") ||
+        lower.includes("invalid") ||
+        lower.includes("no uploaded profile picture")
+      ) {
+        status = 400;
+      } else if (lower.includes("not configured") || msg.startsWith("STORAGE_UNAVAILABLE")) {
+        status = 503;
+      } else {
+        console.error("[auth/profile-avatar]", e);
+      }
+      sendJson(res, origin, status, { success: false, error: msg });
+    }
+    return true;
+  }
+
+  if (url.pathname === "/api/auth/resolve-sign-in-methods" && req.method === "POST") {
+    const auth = getAuthAdmin();
+    if (!auth) {
+      sendJson(res, origin, 503, { success: false, error: "Firebase Admin is not configured." });
+      return true;
+    }
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (e) {
+      sendJson(res, origin, 400, { success: false, error: e instanceof Error ? e.message : "Invalid body" });
+      return true;
+    }
+    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    if (!email || !email.includes("@")) {
+      sendJson(res, origin, 400, { success: false, error: "A valid email is required." });
+      return true;
+    }
+    try {
+      const userRecord = await auth.getUserByEmail(email);
+      const providerData = Array.isArray(userRecord.providerData) ? userRecord.providerData : [];
+      const methods = [...new Set(providerData.map((p) => p.providerId).filter(Boolean))];
+      const identities = providerData.map((p) => ({
+        provider: p.providerId,
+        identifier: p.email || p.phoneNumber || p.uid || null,
+        federatedUid: p.uid || null,
+      }));
+      sendJson(res, origin, 200, {
+        success: true,
+        found: true,
+        uid: userRecord.uid,
+        methods,
+        identities,
+      });
+    } catch (e) {
+      const code = e && typeof e === "object" && "code" in e ? String(/** @type {{ code?: string }} */ (e).code) : "";
+      if (code === "auth/user-not-found") {
+        sendJson(res, origin, 200, { success: true, found: false, methods: [], identities: [] });
+        return true;
+      }
+      const msg = e instanceof Error ? e.message : "Lookup failed";
+      sendJson(res, origin, 500, { success: false, error: msg });
+    }
+    return true;
+  }
+
+  if (url.pathname === "/api/auth/access-request" && req.method === "POST") {
+    const db = getDb();
+    if (!db) {
+      sendJson(res, origin, 503, { success: false, error: "Database is not configured" });
+      return true;
+    }
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (e) {
+      sendJson(res, origin, 400, { success: false, error: e instanceof Error ? e.message : "Invalid body" });
+      return true;
+    }
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    const email = typeof body.email === "string" ? body.email.trim() : "";
+    const phone = typeof body.phone === "string" ? body.phone.trim() : "";
+    if (!name || !email) {
+      sendJson(res, origin, 400, { success: false, error: "name and email are required" });
+      return true;
+    }
+    const doc = {
+      name,
+      email,
+      phone,
+      createdAt: new Date(),
+      source: "virtual-tracker-app",
+    };
+    const ref = await db.collection("access_requests").add(doc);
+    sendJson(res, origin, 201, { success: true, data: { id: ref.id } });
+    return true;
+  }
+
+  return false;
+}

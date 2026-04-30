@@ -4,7 +4,7 @@ import { useMemo, type Dispatch, type SetStateAction } from "react"
 import { motion } from "framer-motion"
 import { ChevronUp, ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
-import type { Member, MemberPatchBody } from "@/types/people/members"
+import type { Member, MemberPatchBody, MemberEntryAction } from "@/types/people/members"
 import { Avatar, StatusDot, Checkbox } from "../primitives"
 import { MemberRowMenu } from "../menus/member-row-menu"
 
@@ -26,6 +26,8 @@ export function MembersTab({
   onDragOver,
   onDrop,
   onDragEnd,
+  canManage = true,
+  getRowAllowedEntries,
 }: {
   members: Member[]
   onRemoveMember: (id: string) => void | Promise<void>
@@ -44,7 +46,10 @@ export function MembersTab({
   onDragOver: (e: React.DragEvent, col: string) => void
   onDrop: (col: string) => void
   onDragEnd: () => void
+  canManage?: boolean
+  getRowAllowedEntries?: (member: Member) => MemberEntryAction[]
 }) {
+  const showActionsColumn = canManage
   const filtered = useMemo(() => {
     const q = (search || "").toLowerCase()
     let result = members.filter((m) => {
@@ -116,11 +121,12 @@ export function MembersTab({
     { key: "teams", label: "Teams" },
     { key: "email", label: "Email" },
   ]
-  const allSelected = filtered.length > 0 && filtered.every(m => selected.has(m.id))
+  const visibleRows = filtered.slice(0, 5)
+  const allSelected = canManage && visibleRows.length > 0 && visibleRows.every(m => selected.has(m.id))
 
   function toggleAll() {
     if (allSelected) setSelected(new Set())
-    else setSelected(new Set(filtered.map(m => m.id)))
+    else setSelected(new Set(visibleRows.map(m => m.id)))
   }
   function toggleOne(id: string) { setSelected(prev => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s }) }
 
@@ -132,9 +138,11 @@ export function MembersTab({
           <table className="w-full">
             <thead>
               <tr className="border-b border-slate-100">
-                <th className="px-5 py-3 w-10">
-                  <Checkbox checked={allSelected} onChange={toggleAll} />
-                </th>
+                {canManage && (
+                  <th className="px-5 py-3 w-10">
+                    <Checkbox checked={allSelected} onChange={toggleAll} />
+                  </th>
+                )}
                 <th className="text-left px-4 py-3">
                   <button onClick={() => onSort("name")} className="flex items-center gap-1 text-sm font-semibold text-slate-700 hover:text-blue-500 transition-colors">
                     Member
@@ -168,23 +176,25 @@ export function MembersTab({
                     </th>
                   )
                 })}
-                <th className="w-10 px-4" />
+                {showActionsColumn && <th className="w-10 px-4" />}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-50">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="px-5 py-12 text-center text-sm text-slate-400">
+                  <td colSpan={canManage ? 11 : 9} className="px-5 py-12 text-center text-sm text-slate-400">
                     No members found
                   </td>
                 </tr>
               ) : (
-                filtered.map((member, i) => (
+                visibleRows.map((member, i) => (
                   <motion.tr key={member.id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.03 }}
                     className={cn("group hover:bg-slate-50/80 transition-colors", selected.has(member.id) && "bg-blue-50/40")}>
-                    <td className="px-5 py-3.5">
-                      <Checkbox checked={selected.has(member.id)} onChange={() => toggleOne(member.id)} />
-                    </td>
+                    {canManage && (
+                      <td className="px-5 py-3.5">
+                        <Checkbox checked={selected.has(member.id)} onChange={() => toggleOne(member.id)} />
+                      </td>
+                    )}
                     <td className="px-4 py-3.5">
                       <div className="flex items-center gap-3">
                         <Avatar initials={member.avatar} color={member.avatarColor} />
@@ -205,14 +215,17 @@ export function MembersTab({
                       if (key === "email") return <td key="email" className="px-4 py-3.5 text-sm text-slate-600">{member.email}</td>
                       return null
                     })}
-                    <td className="px-4 py-3.5">
-                      <MemberRowMenu
-                        member={member}
-                        onPatchMember={onPatchMember}
-                        onRemoveMember={onRemoveMember}
-                        onNavigate={onNavigate}
-                      />
-                    </td>
+                    {showActionsColumn && (
+                      <td className="px-4 py-3.5">
+                        <MemberRowMenu
+                          member={member}
+                          onPatchMember={onPatchMember}
+                          onRemoveMember={onRemoveMember}
+                          onNavigate={onNavigate}
+                          allowedEntries={getRowAllowedEntries?.(member)}
+                        />
+                      </td>
+                    )}
                   </motion.tr>
                 ))
               )}

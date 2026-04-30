@@ -8,6 +8,8 @@ export interface MemberManageModalProps {
   onPatchMember: (id: string, body: MemberPatchBody) => Promise<Member | undefined>
   onRemoveMember: (id: string) => void | Promise<void>
   onNavigate?: (id: string) => void
+  allowedTabs?: MemberManageTab[]
+  canSave?: boolean
 }
 
 export interface TabProps {

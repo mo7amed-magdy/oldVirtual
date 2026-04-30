@@ -80,3 +80,38 @@ export function getDb() {
   initError = `Missing Firebase Admin credentials. Add ONE of: (1) FIREBASE_SERVICE_ACCOUNT JSON in Backend/.env, (2) FIREBASE_CLIENT_EMAIL + FIREBASE_PRIVATE_KEY, (3) GOOGLE_APPLICATION_CREDENTIALS path to the JSON file, (4) save the downloaded key as Backend/${LOCAL_SERVICE_ACCOUNT_FILENAME} (gitignored). See Firebase Console -> Project settings -> Service accounts -> Generate new private key.`;
   return null;
 }
+
+/** Firebase Auth Admin API; requires a successful {@link getDb} init (same app instance). */
+export function getAuthAdmin() {
+  if (!getDb()) return null;
+  try {
+    return admin.auth();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolves the GCS bucket name for Firebase Storage.
+ * Uses `FIREBASE_STORAGE_BUCKET` when set; otherwise the classic default `{projectId}.appspot.com`.
+ */
+export function resolveStorageBucketName() {
+  const web = readFirebaseWebConfigFromEnv();
+  const fromEnv = (web.storageBucket || "").trim();
+  if (fromEnv) return fromEnv;
+  if (web.projectId) return `${web.projectId}.appspot.com`;
+  return "";
+}
+
+/** Default Storage bucket for the initialized app. */
+export function getStorageBucket() {
+  if (!getDb()) return null;
+  const bucketName = resolveStorageBucketName();
+  if (!bucketName) return null;
+  try {
+    return admin.storage().bucket(bucketName);
+  } catch (err) {
+    console.warn("[firebase] getStorageBucket failed:", err instanceof Error ? err.message : err);
+    return null;
+  }
+}

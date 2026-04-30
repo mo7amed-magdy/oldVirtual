@@ -1,5 +1,7 @@
 import { getDb } from "../config/firebase.js";
 import { applyCors, corsHeaders } from "../shared/http/cors.js";
+import { routeAuth } from "../modules/auth/routes.js";
+import { routeMemberInvites } from "../modules/members/member-invites.routes.js";
 import { routeSchemaCrud } from "../modules/schema/routes.js";
 import { routeCompatibility } from "../modules/compat/routes.js";
 
@@ -28,6 +30,14 @@ export async function handleRequest(req, res) {
     return;
   }
 
+  if (url.pathname.startsWith("/api/auth/")) {
+    if (await routeAuth(req, res, url, origin)) return;
+    applyCors(res, origin);
+    res.writeHead(404, { "Content-Type": "application/json; charset=utf-8", ...corsHeaders(origin) });
+    res.end(JSON.stringify({ success: false, error: "Not found" }));
+    return;
+  }
+
   const db = getDb();
   if (!db && url.pathname.startsWith("/api/")) {
     applyCors(res, origin);
@@ -37,6 +47,7 @@ export async function handleRequest(req, res) {
   }
 
   if (url.pathname.startsWith("/api/") && db) {
+    if (await routeMemberInvites(req, res, url, origin)) return;
     if (await routeCompatibility(req, res, url, db, origin)) return;
     if (await routeSchemaCrud(req, res, url, db, origin)) return;
   }

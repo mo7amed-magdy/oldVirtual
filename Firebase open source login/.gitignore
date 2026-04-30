@@ -7,10 +7,25 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+.pnpm-store
 node_modules
 dist
 dist-ssr
 *.local
+
+# Angular
+.angular
+.firebase
+packages/angular/src/version.ts
+
+# Next.js
+.next
+
+# Coverage
+coverage
+
+# Firebase
+.firebase
 
 # Editor directories and files
 .vscode/*
@@ -22,6 +37,3 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
-
-# firebase
-.firebase

@@ -1,14 +1,34 @@
-import { initializeApp, getApps } from "firebase/app"
-import { getAuth } from "firebase/auth"
+import { getApps, initializeApp, type FirebaseApp, type FirebaseOptions } from "firebase/app"
+import { getAuth, type Auth } from "firebase/auth"
+import { fetchFirebaseWebConfigFromBackend } from "@/lib/auth/backend-config"
 
-const firebaseConfig = {
-  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
-  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
-  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
-  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
-  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
+let app: FirebaseApp | null = null
+let authInstance: Auth | null = null
+let initPromise: Promise<FirebaseApp> | null = null
+
+/**
+ * Initializes Firebase from public config provided by the Backend.
+ */
+export async function initFirebase(): Promise<FirebaseApp> {
+  if (app) return app
+  if (initPromise) return initPromise
+  initPromise = (async () => {
+    const config: FirebaseOptions = await fetchFirebaseWebConfigFromBackend()
+    const existing = getApps()[0]
+    if (existing) {
+      app = existing
+    } else {
+      app = initializeApp(config)
+    }
+    authInstance = getAuth(app)
+    return app
+  })()
+  return initPromise
 }
 
-export const firebaseApp = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0]
-export const auth = getAuth(firebaseApp)
+export function getFirebaseAuth(): Auth {
+  if (!authInstance) {
+    throw new Error("initFirebase() has not completed yet")
+  }
+  return authInstance
+}

@@ -11,6 +11,7 @@ import {
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/Desktop-APP/theme-context"
 import { useAuth } from "@/components/Desktop-APP/auth-context"
+import { UserAvatarImage } from "@/components/Desktop-APP/ui/user-avatar-image"
 import { NAV_SECTIONS, type NavSection } from "./nav-sections"
 import { THEME_OPTIONS, USER_MENU, dark, light, type ThemeColors, type UserMenuAction } from "@/constants/ui/sidebar"
 
@@ -31,12 +32,13 @@ function Divider({ sep }: { sep: string }) {
 
 export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate }: SidebarProps) {
   const { theme, setTheme, isDark } = useTheme()
-  const { user, logout } = useAuth()
+  const { user, profile, logout } = useAuth()
   const t = isDark ? dark : light
 
   const userDisplayName = user?.displayName || "User"
   const userEmail = user?.email || ""
-  const userAvatar = user?.photoURL || `https://api.dicebear.com/7.x/avataaars/svg?seed=${userDisplayName}`
+  const userAvatar =
+    profile?.photoURL || user?.photoURL || `https://api.dicebear.com/7.x/avataaars/svg?seed=${userDisplayName}`
 
   const [hiddenSections, setHiddenSections] = useState<Set<string>>(new Set())
   const [favorites, setFavorites]           = useState<Set<string>>(new Set())
@@ -211,7 +213,7 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
 
           <div ref={userMenuRef} className="relative">
             <div className={cn("flex items-center rounded-xl", t.userCard, isCollapsed ? "justify-center p-2" : "px-2 py-2")}>
-              <img src={userAvatar} alt={userDisplayName} className="w-8 h-8 rounded-full border-2 border-white/20 shrink-0 bg-slate-200" />
+              <UserAvatarImage src={userAvatar} alt={userDisplayName} className="w-8 h-8 rounded-full border-2 border-white/20 shrink-0 bg-slate-200" />
               {!isCollapsed && (
                 <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }} className="flex-1 min-w-0 ml-2.5">
                   <p className={cn("text-xs font-bold truncate leading-none", t.text)}>{userDisplayName}</p>
@@ -236,7 +238,7 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
                   className={cn("absolute bottom-full mb-2 left-0 right-0 rounded-xl overflow-hidden z-60", t.userMenu)}
                 >
                   <div className={cn("flex items-center gap-2.5 px-3 py-3", t.userMenuHead)}>
-                    <img src={userAvatar} alt={userDisplayName} className="w-8 h-8 rounded-full border-2 border-white/20 shrink-0 bg-slate-200" />
+                    <UserAvatarImage src={userAvatar} alt={userDisplayName} className="w-8 h-8 rounded-full border-2 border-white/20 shrink-0 bg-slate-200" />
                     <div className="min-w-0">
                       <p className={cn("text-xs font-bold truncate leading-none", t.text)}>{userDisplayName}</p>
                       <p className={cn("text-[10px] truncate mt-0.5", t.textMuted)}>{userEmail}</p>

@@ -183,7 +183,9 @@ export function InvitesTab({
                             </div>
                             <div>
                               <p className="text-sm font-semibold text-slate-700">{invite.email}</p>
-                              <p className="text-xs text-slate-400">Invite</p>
+                              <p className="text-xs text-slate-400">
+                                {invite.listKind === "pending_account" ? "Pending account" : "Invite"}
+                              </p>
                             </div>
                           </div>
                         </td>
@@ -198,7 +200,13 @@ export function InvitesTab({
                           <span
                             className={cn(
                               "rounded-full px-2.5 py-0.5 text-xs font-semibold",
-                              invite.status === "Pending" ? "bg-emerald-500 text-white" : "bg-slate-200 text-slate-600",
+                              invite.status === "Pending" && "bg-emerald-500 text-white",
+                              invite.status === "Pending sign-in" && "bg-amber-500 text-white",
+                              invite.status === "Awaiting signup" && "bg-sky-500 text-white",
+                              invite.status !== "Pending" &&
+                                invite.status !== "Pending sign-in" &&
+                                invite.status !== "Awaiting signup" &&
+                                "bg-slate-200 text-slate-600",
                             )}
                           >
                             {invite.status}

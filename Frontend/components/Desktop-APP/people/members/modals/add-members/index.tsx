@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useCallback, useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { X, Share2, Check } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -8,6 +8,9 @@ import { MAX_INVITES_PER_SUBMIT } from "@/constants/people/members"
 import type { AddMembersSubmission, MemberRole, AccountFormFields, InviteFormRow } from "@/types/people/members"
 import { InviteForm } from "./invite-form"
 import { AccountForm } from "./account-form"
+import { createOpenInviteLink, validateEmailsForAddMembers } from "@/lib/api/members"
+import { NotifyToastHost } from "@/components/Desktop-APP/notify-toast-host"
+import type { NotifyAlertTone } from "@/components/Desktop-APP/ui/alert-notify"
 
 export interface AddMembersModalProps {
   onClose: () => void
@@ -34,6 +37,11 @@ export function AddMembersModal({ onClose, onAdd }: AddMembersModalProps) {
   const [accountProjects, setAccountProjects] = useState<string[]>([])
   const [sendWelcomeEmail, setSendWelcomeEmail] = useState(true)
   const [copiedLink, setCopiedLink] = useState(false)
+  const [linkBusy, setLinkBusy] = useState(false)
+  const [toast, setToast] = useState<{ message: string; title: string; tone: NotifyAlertTone } | null>(null)
+  const dismissToast = useCallback(() => {
+    setToast(null)
+  }, [])
 
   function addInviteRow() {
     setInviteRows((prev) => (prev.length >= MAX_INVITES_PER_SUBMIT ? prev : [...prev, { email: "", payRate: "" }]))
@@ -52,13 +60,39 @@ export function AddMembersModal({ onClose, onAdd }: AddMembersModalProps) {
   }
 
   async function copyInviteLink() {
-    await navigator.clipboard.writeText(inviteLink)
-    setCopiedLink(true)
-    setTimeout(() => setCopiedLink(false), 2000)
+    setLinkBusy(true)
+    try {
+      const origin = typeof window !== "undefined" ? window.location.origin : ""
+      const firstPay = Number.parseFloat(inviteRows.find((r) => r.payRate.trim())?.payRate ?? "0") || 0
+      const { inviteUrl } = await createOpenInviteLink({
+        role: inviteRole,
+        projects: inviteProjects,
+        payRate: firstPay,
+        appOrigin: origin,
+        createdBy: "add-members-share",
+      })
+      await navigator.clipboard.writeText(inviteUrl)
+      setCopiedLink(true)
+      setTimeout(() => setCopiedLink(false), 2000)
+      setToast({
+        message: "Invite link copied to clipboard.",
+        title: "Add members",
+        tone: "info",
+      })
+    } catch {
+      setToast({
+        message: "Could not copy the invite link. Check permissions and try again.",
+        title: "Add members",
+        tone: "error",
+      })
+    } finally {
+      setLinkBusy(false)
+    }
   }
 
   async function handleSend() {
     if (isSubmitting) return
+    setToast(null)
 
     if (mode === "invites") {
       const rows = inviteRows
@@ -69,6 +103,26 @@ export function AddMembersModal({ onClose, onAdd }: AddMembersModalProps) {
 
       setIsSubmitting(true)
       try {
+        const emails = rows.map((r) => r.email)
+        const seen = new Set<string>()
+        for (const em of emails) {
+          const k = em.toLowerCase()
+          if (seen.has(k)) {
+            setToast({ message: `Duplicate email in this list: ${em}`, title: "Add members", tone: "error" })
+            return
+          }
+          seen.add(k)
+        }
+        const check = await validateEmailsForAddMembers(emails)
+        if (!check.allOk) {
+          const bad = check.results.filter((r) => !r.ok)
+          setToast({
+            message: bad.map((r) => (r.message ? `${r.email}: ${r.message}` : r.email)).join("\n"),
+            title: "Add members",
+            tone: "error",
+          })
+          return
+        }
         await onAdd({
           mode: "invites",
           rows,
@@ -76,6 +130,12 @@ export function AddMembersModal({ onClose, onAdd }: AddMembersModalProps) {
           projects: inviteProjects,
         })
         onClose()
+      } catch (e) {
+        setToast({
+          message: e instanceof Error ? e.message : "Email check failed.",
+          title: "Add members",
+          tone: "error",
+        })
       } finally {
         setIsSubmitting(false)
       }
@@ -88,10 +148,19 @@ export function AddMembersModal({ onClose, onAdd }: AddMembersModalProps) {
     const email = accountForm.email.trim()
     if (name.length === 0 || email.length === 0) return
 
-    const rows = [{ name, email, payRate: accountForm.payRate.trim() }]
-
     setIsSubmitting(true)
     try {
+      const check = await validateEmailsForAddMembers([email])
+      if (!check.allOk) {
+        const r = check.results[0]
+        setToast({
+          message: r?.message || "This email cannot be used for a new account yet.",
+          title: "Add members",
+          tone: "error",
+        })
+        return
+      }
+      const rows = [{ name, email, payRate: accountForm.payRate.trim() }]
       await onAdd({
         mode: "accounts",
         rows,
@@ -100,14 +169,25 @@ export function AddMembersModal({ onClose, onAdd }: AddMembersModalProps) {
         sendWelcomeEmail,
       })
       onClose()
+    } catch (e) {
+      setToast({
+        message: e instanceof Error ? e.message : "Email check failed.",
+        title: "Add members",
+        tone: "error",
+      })
     } finally {
       setIsSubmitting(false)
     }
   }
 
-  const inviteLink = typeof window !== "undefined" ? `${window.location.origin}/invite` : "/invite"
-
   return (
+    <>
+    <NotifyToastHost
+      message={toast?.message ?? null}
+      onDismiss={dismissToast}
+      title={toast?.title ?? "Add members"}
+      tone={toast?.tone ?? "error"}
+    />
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
@@ -200,13 +280,17 @@ export function AddMembersModal({ onClose, onAdd }: AddMembersModalProps) {
         <div className="px-6 py-4 border-t border-slate-100 flex justify-between items-center shrink-0">
           {mode === "invites" && (
             <button
-              onClick={copyInviteLink}
+              type="button"
+              disabled={linkBusy}
+              onClick={() => void copyInviteLink()}
               className={cn(
-                "flex items-center gap-2 text-xs font-medium transition-colors",
-                copiedLink ? "text-green-600" : "text-blue-500 hover:text-blue-600"
+                "flex items-center gap-2 text-xs font-medium transition-colors disabled:opacity-50",
+                copiedLink ? "text-green-600" : "text-blue-500 hover:text-blue-600",
               )}
             >
-              {copiedLink ? (
+              {linkBusy ? (
+                "Generating…"
+              ) : copiedLink ? (
                 <>
                   <Check className="w-3.5 h-3.5" />
                   Link copied!
@@ -237,5 +321,6 @@ export function AddMembersModal({ onClose, onAdd }: AddMembersModalProps) {
         </div>
       </motion.div>
     </motion.div>
+    </>
   )
 }

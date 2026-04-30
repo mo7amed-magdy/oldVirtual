@@ -1,12 +1,20 @@
 export type MemberStatus = "active" | "inactive" | "paused"
 export type MemberRole = "Admin" | "Manager" | "Employee" | "Viewer" | "User"
 export type TrackingStatus = "tracking" | "idle" | "offline"
-export type InviteStatus = "Pending" | "Expired"
+export type InviteStatus = "Pending" | "Expired" | "Joined" | "Awaiting signup" | "Pending sign-in"
+
+export type InviteListKind = "invite" | "pending_account"
 
 export interface Member {
   id: string
   /** Stable UUID for this member (FK for related rows). Assigned on create or first save. */
   memberUid?: string
+  /** Firebase Auth UID when this member is linked to an auth user. */
+  firebaseUid?: string
+  /** Raw creator marker from backend (`created_by`). */
+  createdBy?: string
+  /** UID of the user who created this member/group entry when available. */
+  createdByUid?: string
   name: string
   email: string
   /** Last IP observed for this member (client-reported via save). */
@@ -33,6 +41,8 @@ export interface Invite {
   payment: string
   weeklyLimit: string
   status: InviteStatus
+  /** Pre-provisioned Auth users (pending_auth_members) vs email/open-link rows in `invites`. */
+  listKind?: InviteListKind
 }
 
 export interface OnboardingMember {

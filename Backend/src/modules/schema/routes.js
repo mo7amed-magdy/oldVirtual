@@ -27,13 +27,65 @@ export async function routeSchemaCrud(req, res, url, db, origin) {
       }
       const orderBy = entity.defaultOrderBy ?? (entity.fields.created_at ? "created_at" : "id");
       const snapshot = await query.orderBy(orderBy, "desc").limit(200).get();
-      sendJson(res, origin, 200, { success: true, data: snapshot.docs.map((doc) => normalizeDoc({ id: doc.id, ...doc.data() })) });
+      const rows = snapshot.docs.map((doc) => normalizeDoc({ id: doc.id, ...doc.data() }));
+      let data =
+        parsed.key === "invites"
+          ? rows.map((row) => {
+              const { invite_token: _t, inviteToken: _t2, ...rest } = row;
+              return rest;
+            })
+          : rows;
+      if (parsed.key === "invites") {
+        const PENDING_AUTH = "pending_auth_members";
+        const pendingSnap = await db.collection(PENDING_AUTH).limit(200).get();
+        for (const doc of pendingSnap.docs) {
+          const p = doc.data() || {};
+          const uid = doc.id;
+          const email = typeof p.email === "string" ? p.email : "";
+          const roleName = typeof p.role_name === "string" && p.role_name ? p.role_name : "User";
+          const payRate = typeof p.pay_rate === "number" && !Number.isNaN(p.pay_rate) ? p.pay_rate : 0;
+          const projectCsv = typeof p.project_ids_csv === "string" ? p.project_ids_csv : "";
+          const createdAt = p.created_at;
+          data.push({
+            id: `pa_${uid}`,
+            email,
+            display_name: typeof p.display_name === "string" ? p.display_name : "",
+            role_name: roleName,
+            pay_rate: payRate,
+            project_ids_csv: projectCsv,
+            status: "pending_auth",
+            invite_kind: "preprovision",
+            sent_at: createdAt,
+            accepted_at: null,
+            created_by: "",
+            updated_by: "",
+            currency: "USD",
+          });
+        }
+        const rowTimeMs = (r) => {
+          const t = r.sent_at;
+          if (t && typeof t.toDate === "function") return t.toDate().getTime();
+          if (t instanceof Date) return t.getTime();
+          if (typeof t === "string") {
+            const n = Date.parse(t);
+            return Number.isFinite(n) ? n : 0;
+          }
+          return 0;
+        };
+        data = [...data].sort((a, b) => rowTimeMs(b) - rowTimeMs(a));
+      }
+      sendJson(res, origin, 200, { success: true, data });
       return true;
     }
     if (req.method === "GET" && parsed.id) {
       const doc = await db.collection(entity.collection).doc(parsed.id).get();
       if (!doc.exists) return sendJson(res, origin, 404, { success: false, error: "Not found" }), true;
-      sendJson(res, origin, 200, { success: true, data: normalizeDoc({ id: doc.id, ...doc.data() }) });
+      let row = normalizeDoc({ id: doc.id, ...doc.data() });
+      if (parsed.key === "invites") {
+        const { invite_token: _t, inviteToken: _t2, ...rest } = row;
+        row = rest;
+      }
+      sendJson(res, origin, 200, { success: true, data: row });
       return true;
     }
     if (req.method === "POST" && !parsed.id) {

@@ -1,7 +1,9 @@
 import crypto from "node:crypto";
+import { getAuthAdmin } from "../../config/firebase.js";
 import { sendJson } from "../../shared/http/response.js";
 import { readJsonBody } from "../../shared/http/read-json-body.js";
 import { normalizeDoc } from "../schema/service/schema-crud.service.js";
+import { assertEmailCanUseMemberInviteOrPreprovision } from "../members/eligibility.js";
 
 function parseWithVersion(pathname, base) {
   const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -14,6 +16,30 @@ function formatDate(date) {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
 }
 
+/**
+ * @param {Record<string, unknown>} doc
+ * @returns {"tracking"|"idle"|"offline"}
+ */
+function effectiveTrackingStatusFromDoc(doc) {
+  const raw = (typeof doc.tracking_status === "string" ? doc.tracking_status : "offline").toLowerCase();
+  const last = doc.last_presence_at;
+  if (last == null) return "offline";
+  let t;
+  if (typeof last === "object" && last !== null && "toDate" in last && typeof /** @type {{ toDate: () => Date }} */ (last).toDate === "function") {
+    t = /** @type {{ toDate: () => Date }} */ (last).toDate();
+  } else if (last instanceof Date) {
+    t = last;
+  } else {
+    t = new Date(/** @type {string|number} */ (last));
+  }
+  if (Number.isNaN(t.getTime())) return "offline";
+  const STALE_MS = 120_000;
+  if (Date.now() - t.getTime() > STALE_MS) return "offline";
+  if (raw === "active") return "tracking";
+  if (raw === "tracking" || raw === "idle") return raw;
+  return "offline";
+}
+
 function mapLegacyMember(doc) {
   const first = typeof doc.first_name === "string" ? doc.first_name : "";
   const last = typeof doc.last_name === "string" ? doc.last_name : "";
@@ -22,7 +48,7 @@ function mapLegacyMember(doc) {
     name: `${first} ${last}`.trim() || "Unnamed member",
     email: doc.work_email || "",
     lastIp: doc.ip_address || "",
-    trackingStatus: doc.tracking_status || "offline",
+    trackingStatus: effectiveTrackingStatusFromDoc(doc),
     role: doc.role || "User",
     payment: doc.pay_rate ? `$${doc.pay_rate}/hr` : "",
     limits: doc.weekly_limit || null,
@@ -67,6 +93,7 @@ export async function routeCompatibility(req, res, url, db, origin) {
       status: typeof body.status === "string" ? body.status : "active",
       date_added: new Date(),
       created_by: typeof body.createdBy === "string" ? body.createdBy : "",
+      created_by_uid: typeof body.createdByUid === "string" ? body.createdByUid : "",
       updated_by: "",
       updated_at: new Date(),
     };
@@ -122,20 +149,77 @@ export async function routeCompatibility(req, res, url, db, origin) {
   }
   if ((url.pathname === "/api/invites" || url.pathname === "/api/v1/invites") && req.method === "POST") {
     const body = await readJsonBody(req);
-    const payload = { id: crypto.randomUUID(), email: typeof body.email === "string" ? body.email : "", role_id: typeof body.roleId === "string" ? body.roleId : "", pay_rate: typeof body.payRate === "number" ? body.payRate : 0, currency: typeof body.currency === "string" ? body.currency : "USD", status: "pending", sent_at: new Date(), accepted_at: null, created_by: typeof body.createdBy === "string" ? body.createdBy : "", updated_by: "" };
+    const payload = { id: crypto.randomUUID(), email: typeof body.email === "string" ? body.email : "", role_id: typeof body.roleId === "string" ? body.roleId : "", pay_rate: typeof body.payRate === "number" ? body.payRate : 0, currency: typeof body.currency === "string" ? body.currency : "USD", status: "pending", sent_at: new Date(), accepted_at: null, created_by: typeof body.createdBy === "string" ? body.createdBy : "", created_by_uid: typeof body.createdByUid === "string" ? body.createdByUid : "", updated_by: "" };
     await db.collection("invites").doc(payload.id).set(payload);
     sendJson(res, origin, 201, { success: true, data: normalizeDoc(payload) });
     return true;
   }
   if ((url.pathname === "/api/invites/bulk" || url.pathname === "/api/v1/invites/bulk") && req.method === "POST") {
-    const { rows } = await readJsonBody(req);
+    const body = await readJsonBody(req);
+    const rows = Array.isArray(body.rows) ? body.rows : [];
+    const roleName = typeof body.role === "string" ? body.role.trim() : "User";
+    const projects = Array.isArray(body.projects) ? body.projects.filter((x) => typeof x === "string") : [];
+    const inviteKind = body.inviteKind === "open_link" ? "open_link" : "email";
+    const appOrigin = typeof body.appOrigin === "string" && body.appOrigin.startsWith("http") ? body.appOrigin.replace(/\/$/, "") : "";
+    const auth = getAuthAdmin();
+    if (inviteKind === "email" && !auth) {
+      sendJson(res, origin, 503, { success: false, error: "Cannot verify email availability (Firebase Admin not configured)." });
+      return true;
+    }
+    const seenInRequest = new Set();
+    if (inviteKind === "email" && auth) {
+      for (const row of rows) {
+        const em = typeof row?.email === "string" ? row.email.trim().toLowerCase() : "";
+        if (!em) continue;
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) continue;
+        if (seenInRequest.has(em)) {
+          sendJson(res, origin, 400, { success: false, error: `Duplicate email in this request: ${em}` });
+          return true;
+        }
+        seenInRequest.add(em);
+        const check = await assertEmailCanUseMemberInviteOrPreprovision(db, auth, em);
+        if (!check.ok) {
+          const status = check.reason === "auth_exists" || check.reason === "member_exists" ? 409 : 400;
+          sendJson(res, origin, status, {
+            success: false,
+            error: `${em}: ${check.message}`,
+            reason: check.reason,
+            email: em,
+          });
+          return true;
+        }
+      }
+    }
     const created = [];
-    for (const row of Array.isArray(rows) ? rows : []) {
-      const email = typeof row?.email === "string" ? row.email.trim() : "";
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) continue;
-      const payload = { id: crypto.randomUUID(), email, role_id: typeof row.role_id === "string" ? row.role_id : typeof row.roleId === "string" ? row.roleId : "", pay_rate: typeof row.pay_rate === "number" ? row.pay_rate : typeof row.payRate === "number" ? row.payRate : 0, currency: typeof row.currency === "string" ? row.currency : "USD", status: "pending", sent_at: new Date(), created_by: typeof row.created_by === "string" ? row.created_by : "", updated_by: "" };
-      await db.collection("invites").doc(payload.id).set(payload);
-      created.push(normalizeDoc(payload));
+    for (const row of rows) {
+      const email = typeof row?.email === "string" ? row.email.trim().toLowerCase() : "";
+      if (inviteKind === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) continue;
+      const token = crypto.randomBytes(24).toString("hex");
+      const id = crypto.randomUUID();
+      const payRaw = typeof row?.pay_rate === "number" ? row.pay_rate : typeof row?.payRate === "number" ? row.payRate : 0;
+      const pay_rate = Number.isFinite(payRaw) ? payRaw : 0;
+      const payload = {
+        id,
+        email: inviteKind === "email" ? email : "",
+        invite_token: token,
+        invite_kind: inviteKind,
+        role_name: roleName,
+        role_id: typeof row?.role_id === "string" ? row.role_id : typeof row?.roleId === "string" ? row.roleId : "",
+        project_ids_csv: projects.join(","),
+        pay_rate,
+        currency: "USD",
+        status: "pending_signup",
+        sent_at: new Date(),
+        accepted_at: null,
+        created_by: typeof row?.created_by === "string" ? row.created_by : typeof body.createdBy === "string" ? body.createdBy : "",
+        created_by_uid: typeof body.createdByUid === "string" ? body.createdByUid : "",
+        updated_by: "",
+      };
+      await db.collection("invites").doc(id).set(payload);
+      const invitePath = `/invite/${token}`;
+      const inviteUrl = appOrigin ? `${appOrigin}${invitePath}` : invitePath;
+      created.push({ ...normalizeDoc(payload), inviteUrl });
+      console.info(`[invites/bulk] ${inviteKind} invite ${id} → ${inviteUrl}`);
     }
     sendJson(res, origin, 201, { success: true, data: created });
     return true;

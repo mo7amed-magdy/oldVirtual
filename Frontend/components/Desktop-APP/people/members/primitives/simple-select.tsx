@@ -12,11 +12,13 @@ export function SimpleSelect({
   onChange,
   options,
   portalToBody = false,
+  disabled = false,
 }: {
   value: string
   onChange: (v: string) => void
   options: string[]
   portalToBody?: boolean
+  disabled?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLDivElement | null>(null)
@@ -47,8 +49,13 @@ export function SimpleSelect({
   return (
     <div className="relative" ref={triggerRef}>
       <button
-        onClick={() => setOpen((v) => !v)}
-        className="w-full flex items-center justify-between px-3 py-2.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 hover:border-blue-400 transition-colors"
+        type="button"
+        disabled={disabled}
+        onClick={() => !disabled && setOpen((v) => !v)}
+        className={cn(
+          "w-full flex items-center justify-between px-3 py-2.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 transition-colors",
+          disabled ? "cursor-not-allowed opacity-60" : "hover:border-blue-400",
+        )}
       >
         {value}
         <ChevronDown className="w-3.5 h-3.5 text-slate-400" />

@@ -97,14 +97,61 @@ function EyeIcon({ open }: { open: boolean }) {
 
 // ── Magic link (work email only) ──────────────────────────────────────────────
 function MagicLinkView({ onSwitch }: { onSwitch: (v: AuthView) => void }) {
+  const { sendWorkEmailLink, clearAuthError } = useAuth()
   const [email, setEmail] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [sent, setSent] = useState(false)
+  const [rememberMe, setRememberMe] = useState(true)
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-[#1a2035]">Sign in to Virtual Tracker</h1>
       <Field label="Work Email" required>
-        <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Enter your work email" className={inputCls} />
+        <input
+          type="email"
+          value={email}
+          onChange={(e) => {
+            clearAuthError()
+            setSent(false)
+            setEmail(e.target.value)
+          }}
+          placeholder="Enter your work email"
+          className={inputCls}
+        />
       </Field>
-      <BlueBtn>Log in</BlueBtn>
+      {sent ? (
+        <p className="text-sm text-slate-600">
+          If this email can receive a sign-in link for your account, check your inbox and open the link on this device.
+        </p>
+      ) : null}
+      <div className="flex items-center gap-2.5">
+        <input
+          id="web-magic-remember"
+          type="checkbox"
+          checked={rememberMe}
+          onChange={(e) => setRememberMe(e.target.checked)}
+          className="h-4 w-4 shrink-0 rounded border-slate-300 accent-[#2563eb]"
+        />
+        <label htmlFor="web-magic-remember" className="cursor-pointer text-sm text-slate-600">
+          Remember me on this device
+        </label>
+      </div>
+      <BlueBtn
+        onClick={async () => {
+          if (!email.trim()) return
+          setBusy(true)
+          clearAuthError()
+          try {
+            await sendWorkEmailLink(email.trim(), rememberMe)
+            setSent(true)
+          } catch {
+            /* authError toast from AuthProvider */
+          } finally {
+            setBusy(false)
+          }
+        }}
+      >
+        {busy ? "Sending…" : sent ? "Link sent — check email" : "Log in"}
+      </BlueBtn>
       <div className="text-center">
         <button onClick={() => onSwitch("password")} className="text-sm text-slate-500 hover:text-slate-700">
           Log in with email and password
@@ -121,28 +168,74 @@ function MagicLinkView({ onSwitch }: { onSwitch: (v: AuthView) => void }) {
 
 // ── Email + password ──────────────────────────────────────────────────────────
 function PasswordView({ onSwitch }: { onSwitch: (v: AuthView) => void }) {
-  const { login } = useAuth()
+  const { signInWithEmailPassword, clearAuthError } = useAuth()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [showPw, setShowPw] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [rememberMe, setRememberMe] = useState(true)
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-bold text-[#1a2035]">Sign in to Virtual Tracker</h1>
       <Field label="Work Email" required>
-        <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Enter email" className={inputCls} />
+        <input
+          type="email"
+          value={email}
+          onChange={e => {
+            clearAuthError()
+            setEmail(e.target.value)
+          }}
+          placeholder="Enter email"
+          className={inputCls}
+        />
       </Field>
       <Field label="Password" required>
         <div className="relative">
-          <input type={showPw ? "text" : "password"} value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter password" className={inputCls} />
+          <input
+            type={showPw ? "text" : "password"}
+            value={password}
+            onChange={e => {
+              clearAuthError()
+              setPassword(e.target.value)
+            }}
+            placeholder="Enter password"
+            className={inputCls}
+          />
           <button type="button" onClick={() => setShowPw(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
             <EyeIcon open={showPw} />
           </button>
         </div>
       </Field>
+      <div className="flex items-center gap-2.5">
+        <input
+          id="web-password-remember"
+          type="checkbox"
+          checked={rememberMe}
+          onChange={(e) => setRememberMe(e.target.checked)}
+          className="h-4 w-4 shrink-0 rounded border-slate-300 accent-[#2563eb]"
+        />
+        <label htmlFor="web-password-remember" className="cursor-pointer text-sm text-slate-600">
+          Remember me on this device
+        </label>
+      </div>
       <div className="text-right -mt-2">
         <AuthLink onClick={() => onSwitch("forgot")}>Forgot your password?</AuthLink>
       </div>
-      <BlueBtn onClick={() => login()}>Sign in</BlueBtn>
+      <BlueBtn
+        onClick={async () => {
+          if (!email.trim() || !password) return
+          setBusy(true)
+          try {
+            await signInWithEmailPassword(email, password, rememberMe)
+          } catch {
+            /* authError toast from AuthProvider */
+          } finally {
+            setBusy(false)
+          }
+        }}
+      >
+        {busy ? "Signing in…" : "Sign in"}
+      </BlueBtn>
       <div className="text-center">
         <AuthLink onClick={() => onSwitch("sso")}>Log in with SSO</AuthLink>
       </div>
@@ -160,17 +253,15 @@ function PasswordView({ onSwitch }: { onSwitch: (v: AuthView) => void }) {
   )
 }
 
-// ── SSO ───────────────────────────────────────────────────────────────────────
+// ── SSO (enterprise IdP not implemented; route users to password sign-in) ──
 function SSOView({ onSwitch }: { onSwitch: (v: AuthView) => void }) {
-  const [domain, setDomain] = useState("")
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-[#1a2035]">Log in with SSO</h1>
-      <p className="text-sm text-slate-500">Enter your work email or SSO domain and we'll redirect you to your identity provider.</p>
-      <Field label="Work Email or Domain" required>
-        <input type="text" value={domain} onChange={e => setDomain(e.target.value)} placeholder="you@company.com or company.com" className={inputCls} />
-      </Field>
-      <BlueBtn>Continue with SSO</BlueBtn>
+      <p className="text-sm text-slate-500">
+        Organization SSO is not enabled here. Use email and password, the work email magic link, or open the home app and sign in with Google or Apple.
+      </p>
+      <BlueBtn onClick={() => onSwitch("password")}>Continue with email &amp; password</BlueBtn>
       <BackLink onClick={() => onSwitch("magic")} label="Back to work email" />
       <div className="border-t border-slate-200" />
       <p className="text-center text-sm text-slate-500">
@@ -183,14 +274,44 @@ function SSOView({ onSwitch }: { onSwitch: (v: AuthView) => void }) {
 
 // ── Forgot password ───────────────────────────────────────────────────────────
 function ForgotView({ onSwitch }: { onSwitch: (v: AuthView) => void }) {
+  const { sendPasswordReset, clearAuthError } = useAuth()
   const [email, setEmail] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [sent, setSent] = useState(false)
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-[#1a2035]">Forgot your password?</h1>
       <Field label="Work Email" required>
-        <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Enter email" className={inputCls} />
+        <input
+          type="email"
+          value={email}
+          onChange={(e) => {
+            clearAuthError()
+            setSent(false)
+            setEmail(e.target.value)
+          }}
+          placeholder="Enter email"
+          className={inputCls}
+        />
       </Field>
-      <BlueBtn>Send instructions</BlueBtn>
+      {sent ? <p className="text-sm text-slate-600">If an account exists for this email, you will receive reset instructions shortly.</p> : null}
+      <BlueBtn
+        onClick={async () => {
+          if (!email.trim()) return
+          setBusy(true)
+          clearAuthError()
+          try {
+            await sendPasswordReset(email.trim())
+            setSent(true)
+          } catch {
+            /* authError toast */
+          } finally {
+            setBusy(false)
+          }
+        }}
+      >
+        {busy ? "Sending…" : sent ? "Email sent" : "Send instructions"}
+      </BlueBtn>
       <BackLink onClick={() => onSwitch("password")} />
       <div className="border-t border-slate-200" />
       <p className="text-center text-sm text-slate-500">
@@ -203,9 +324,12 @@ function ForgotView({ onSwitch }: { onSwitch: (v: AuthView) => void }) {
 
 // ── Sign up ───────────────────────────────────────────────────────────────────
 function SignupView({ onSwitch }: { onSwitch: (v: AuthView) => void }) {
+  const { registerWithEmailPassword, clearAuthError } = useAuth()
   const [form, setForm] = useState({ firstName: "", lastName: "", email: "", password: "" })
   const [showPw, setShowPw] = useState(false)
   const [agreed, setAgreed] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [rememberMe, setRememberMe] = useState(true)
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm(f => ({ ...f, [k]: e.target.value }))
   return (
     <div className="space-y-5">
@@ -231,6 +355,18 @@ function SignupView({ onSwitch }: { onSwitch: (v: AuthView) => void }) {
           </button>
         </div>
       </Field>
+      <div className="flex items-center gap-2.5">
+        <input
+          id="web-signup-remember"
+          type="checkbox"
+          checked={rememberMe}
+          onChange={(e) => setRememberMe(e.target.checked)}
+          className="h-4 w-4 shrink-0 rounded border-slate-300 accent-[#7c3aed]"
+        />
+        <label htmlFor="web-signup-remember" className="cursor-pointer text-sm text-slate-600">
+          Remember me on this device
+        </label>
+      </div>
       <div className="flex items-start gap-2.5">
         <input type="checkbox" id="agree" checked={agreed} onChange={e => setAgreed(e.target.checked)} className="mt-0.5 w-4 h-4 rounded border-slate-300 accent-[#7c3aed]" />
         <label htmlFor="agree" className="text-xs text-slate-600 leading-relaxed">
@@ -241,8 +377,29 @@ function SignupView({ onSwitch }: { onSwitch: (v: AuthView) => void }) {
           <span className="text-red-500 ml-0.5">*</span>
         </label>
       </div>
-      <button className="w-full py-3.5 rounded-full font-semibold text-sm text-white transition-opacity hover:opacity-90" style={{ background: "linear-gradient(90deg, #9333ea, #7c3aed)" }}>
-        Create my account
+      <button
+        type="button"
+        disabled={!agreed || busy || !form.email.trim() || form.password.length < 6}
+        onClick={async () => {
+          if (!agreed || !form.email.trim() || form.password.length < 6) return
+          setBusy(true)
+          clearAuthError()
+          try {
+            const displayName = `${form.firstName.trim()} ${form.lastName.trim()}`.trim()
+            await registerWithEmailPassword(form.email.trim(), form.password, {
+              displayName: displayName || undefined,
+              rememberMe,
+            })
+          } catch {
+            /* authError toast */
+          } finally {
+            setBusy(false)
+          }
+        }}
+        className="w-full py-3.5 rounded-full font-semibold text-sm text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+        style={{ background: "linear-gradient(90deg, #9333ea, #7c3aed)" }}
+      >
+        {busy ? "Creating account…" : "Create my account"}
       </button>
       <p className="text-center text-xs text-slate-400">No credit card required</p>
       <p className="text-center text-sm text-slate-500">
@@ -388,13 +545,14 @@ function AnimatedView({ viewKey, children }: { viewKey: string; children: React.
 // ── Root ──────────────────────────────────────────────────────────────────────
 export default function AuthPage() {
   const router = useRouter()
-  const { isLoggedIn } = useAuth()
+  const { isLoggedIn, loading: authLoading } = useAuth()
   const [view, setView] = useState<AuthView>("magic")
   const isSignup = view === "signup"
 
   useEffect(() => {
-    if (isLoggedIn) router.push('/')
-  }, [isLoggedIn, router])
+    if (authLoading) return
+    if (isLoggedIn) router.push("/")
+  }, [isLoggedIn, authLoading, router])
 
   const viewContent = (
     <>
@@ -426,6 +584,14 @@ export default function AuthPage() {
       {isSignup ? <SignUpPanel /> : <SignInPanel />}
     </div>
   )
+
+  if (authLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50" style={{ fontFamily: "'DM Sans', 'Segoe UI', sans-serif" }}>
+        <p className="text-sm text-slate-500">Loading session…</p>
+      </div>
+    )
+  }
 
   return (
     <div className="min-h-screen flex" style={{ fontFamily: "'DM Sans', 'Segoe UI', sans-serif" }}>

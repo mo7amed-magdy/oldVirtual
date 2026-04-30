@@ -41,6 +41,8 @@ export function InviteManageModal({
   const [saveError, setSaveError] = useState<string | null>(null)
   const [removeConfirm, setRemoveConfirm] = useState(false)
 
+  const isPendingAccount = invite.listKind === "pending_account"
+
   const [editEmail, setEditEmail] = useState("")
   const [role, setRole] = useState<MemberRole>("Employee")
   const [payRate, setPayRate] = useState("")
@@ -63,6 +65,7 @@ export function InviteManageModal({
   }, [open, openEntry, invite.id, invite.email, invite.role, invite.payment, invite.weeklyLimit])
 
   async function handleSave() {
+    if (isPendingAccount) return
     const body: InvitePatchBody = {}
     const em = editEmail.trim()
     if (em && em !== invite.email) body.email = em
@@ -153,7 +156,12 @@ export function InviteManageModal({
                     </>
                   )}
                 </div>
-                <button type="button" disabled={busy} onClick={() => void handleSave()} className="rounded-lg bg-blue-500 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-600 disabled:opacity-60">
+                <button
+                  type="button"
+                  disabled={busy || isPendingAccount}
+                  onClick={() => void handleSave()}
+                  className="rounded-lg bg-blue-500 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-600 disabled:opacity-60"
+                >
                   {busy ? "Saving…" : "Save changes"}
                 </button>
               </div>
@@ -190,7 +198,14 @@ export function InviteManageModal({
             </div>
 
             {/* Content */}
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6 [&::-webkit-scrollbar]:hidden" style={{ msOverflowStyle: "none", scrollbarWidth: "none" }}>
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6 [&::-webkit-scrollbar]:hidden" style={{ msOverflowStyle: "none", scrollbarWidth: "none" }}
+            >
+              {isPendingAccount && (
+                <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                  This row is a pre-provisioned account: the user can sign in but has not completed first login yet. Remove here to delete the
+                  pending Auth user and this row; role and pay cannot be edited from this list.
+                </div>
+              )}
               {saveError && <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{saveError}</div>}
 
               {activeTab === "info" && (
@@ -200,7 +215,14 @@ export function InviteManageModal({
                     <div className="grid gap-4 sm:grid-cols-2">
                       <div className="sm:col-span-2">
                         <label className={MODAL_LABEL}>Email</label>
-                        <input type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} className={MODAL_INPUT} />
+                        <input
+                          type="email"
+                          value={editEmail}
+                          onChange={(e) => setEditEmail(e.target.value)}
+                          className={MODAL_INPUT}
+                          readOnly={isPendingAccount}
+                          disabled={isPendingAccount}
+                        />
                       </div>
                     </div>
                   </section>
@@ -211,7 +233,13 @@ export function InviteManageModal({
                 <div className="space-y-6">
                   <div>
                     <label className={MODAL_LABEL}>Role</label>
-                    <SimpleSelect value={role} onChange={(v) => setRole(v as MemberRole)} options={[...ALL_MEMBER_ROLES]} portalToBody />
+                    <SimpleSelect
+                      value={role}
+                      onChange={(v) => setRole(v as MemberRole)}
+                      options={[...ALL_MEMBER_ROLES]}
+                      portalToBody
+                      disabled={isPendingAccount}
+                    />
                   </div>
                   <div>
                     <h3 className="mb-2 text-sm font-bold text-slate-800">Projects</h3>
@@ -232,7 +260,7 @@ export function InviteManageModal({
                 <div className="space-y-6">
                   <div>
                     <span className={MODAL_LABEL}>Pay period</span>
-                    <SimpleSelect value={payPeriod} onChange={setPayPeriod} options={PAY_PERIODS} portalToBody />
+                    <SimpleSelect value={payPeriod} onChange={setPayPeriod} options={PAY_PERIODS} portalToBody disabled={isPendingAccount} />
                   </div>
                   <div className="flex flex-wrap items-center gap-3 opacity-60">
                     <Toggle checked={false} onChange={() => {}} />
@@ -242,7 +270,16 @@ export function InviteManageModal({
                     <div>
                       <label className={MODAL_LABEL}>Pay rate</label>
                       <div className="flex">
-                        <input type="number" min={0} step={0.01} value={payRate} onChange={(e) => setPayRate(e.target.value)} className={cn(MODAL_INPUT, "rounded-r-none border-r-0")} />
+                        <input
+                          type="number"
+                          min={0}
+                          step={0.01}
+                          value={payRate}
+                          onChange={(e) => setPayRate(e.target.value)}
+                          className={cn(MODAL_INPUT, "rounded-r-none border-r-0")}
+                          readOnly={isPendingAccount}
+                          disabled={isPendingAccount}
+                        />
                         <span className="flex items-center rounded-r-lg border border-l-0 border-slate-200 bg-slate-100 px-3 text-xs text-slate-500">USD/hr</span>
                       </div>
                     </div>
@@ -259,7 +296,18 @@ export function InviteManageModal({
                   <div>
                     <label className={MODAL_LABEL}>Weekly limit</label>
                     <div className={MODAL_INPUT_GROUP}>
-                      <input type="number" min={0} step={0.25} inputMode="decimal" value={weeklyLimit} onChange={(e) => setWeeklyLimit(e.target.value)} placeholder="No limit" className={MODAL_INPUT_GROUP_FIELD} />
+                      <input
+                        type="number"
+                        min={0}
+                        step={0.25}
+                        inputMode="decimal"
+                        value={weeklyLimit}
+                        onChange={(e) => setWeeklyLimit(e.target.value)}
+                        placeholder="No limit"
+                        className={MODAL_INPUT_GROUP_FIELD}
+                        readOnly={isPendingAccount}
+                        disabled={isPendingAccount}
+                      />
                       <span className={MODAL_INPUT_GROUP_SUFFIX}>hrs/wk</span>
                     </div>
                   </div>
@@ -269,10 +317,16 @@ export function InviteManageModal({
               {activeTab === "settings" && (
                 <div className="space-y-8">
                   <section className="rounded-xl border border-red-100 bg-red-50/40 p-4">
-                    <h3 className="mb-2 text-sm font-bold text-red-900">Remove invite</h3>
-                    <p className="mb-3 text-sm text-red-800/90">Permanently remove this invite. This cannot be undone.</p>
+                    <h3 className="mb-2 text-sm font-bold text-red-900">{isPendingAccount ? "Remove pending account" : "Remove invite"}</h3>
+                    <p className="mb-3 text-sm text-red-800/90">
+                      {isPendingAccount
+                        ? "Deletes the pending Auth user and frees this email. This cannot be undone."
+                        : "Permanently remove this invite. This cannot be undone."}
+                    </p>
                     {!removeConfirm ? (
-                      <button type="button" onClick={() => setRemoveConfirm(true)} className="rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold text-white hover:bg-red-700">Remove invite</button>
+                      <button type="button" onClick={() => setRemoveConfirm(true)} className="rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold text-white hover:bg-red-700">
+                        {isPendingAccount ? "Remove pending account" : "Remove invite"}
+                      </button>
                     ) : (
                       <div className="flex flex-wrap gap-2">
                         <button type="button" disabled={busy} onClick={() => void handleRemove()} className="rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60">
