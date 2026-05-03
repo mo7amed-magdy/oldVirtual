@@ -1,9 +1,9 @@
 [build]
-  command = "cd Frontend && npm run build"
-  publish = "Frontend/out"
+  command = "npm run build"
+  publish = "out"
 
 [functions]
-  directory = "Backend/functions"
+  directory = "functions"
 
 [[redirects]]
   from = "/api/*"
