@@ -1,8 +1,8 @@
-/** Base URL for the Node API (no trailing slash). */
+/** Base URL for the Node API (no trailing slash). Returns empty string for same-origin requests (Netlify Functions). */
 export function getApiBaseUrl(): string {
   const raw = process.env.NEXT_PUBLIC_API_URL
-  if (!raw) {
-    throw new Error("NEXT_PUBLIC_API_URL is not set")
+  if (!raw || raw === '""') {
+    return "" // Use same origin for Netlify Functions
   }
   return raw.replace(/\/$/, "")
 }
