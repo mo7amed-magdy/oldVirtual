@@ -1,4 +1,15 @@
 // Netlify Function for /api/auth/firebase-config
+// Config injected at build time from netlify.toml [build.environment]
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyCV7wg1wHj5XSU4mBCdCiFU6zfahHhQApM",
+  authDomain: "virtual-tracker-test.firebaseapp.com",
+  projectId: "virtual-tracker-test",
+  storageBucket: "virtual-tracker-test.firebasestorage.app",
+  messagingSenderId: "1070359147099",
+  appId: "1:1070359147099:web:dd1e6ccfff4a36131cc57e",
+  measurementId: "G-EV82SB6G67"
+};
+
 export default async (req, context) => {
   const headers = {
     'Access-Control-Allow-Origin': '*',
@@ -11,15 +22,7 @@ export default async (req, context) => {
     return new Response(null, { status: 204, headers });
   }
 
-  const config = {
-    apiKey: process.env.FIREBASE_API_KEY,
-    authDomain: process.env.FIREBASE_AUTH_DOMAIN,
-    projectId: process.env.FIREBASE_PROJECT_ID,
-    storageBucket: process.env.FIREBASE_STORAGE_BUCKET,
-    messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID,
-    appId: process.env.FIREBASE_APP_ID,
-    measurementId: process.env.FIREBASE_MEASUREMENT_ID
-  };
+  const config = FIREBASE_CONFIG;
 
   // Check required fields
   if (!config.apiKey || !config.authDomain || !config.projectId || !config.appId) {
