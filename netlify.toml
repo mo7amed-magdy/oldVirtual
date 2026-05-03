@@ -1,10 +1,11 @@
 [build]
-  base = "Frontend"
-  command = "npm run build"
-
-[build.environment]
-  NEXT_PUBLIC_API_URL = ""
+  command = "cd Frontend && npm run build"
+  publish = "Frontend/out"
 
 [functions]
-  directory = "../netlify/functions"
-  node_bundler = "esbuild"
+  directory = "Backend/functions"
+
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/:splat"
+  status = 200
