@@ -5,6 +5,7 @@ import { Suspense, useEffect, useState } from "react"
 import { useSearchParams, useRouter } from "next/navigation"
 import { useTheme } from "@/components/Desktop-APP/theme-context"
 import { useAuth } from "@/components/Desktop-APP/auth-context"
+import { getMembers } from "@/lib/api/members"
 import { CompleteRegistrationGate } from "@/components/Desktop-APP/auth/complete-registration-gate"
 import { useBodyScrollLock } from "@/components/Desktop-APP/auth/use-body-scroll-lock"
 import { InviteAcceptForm } from "@/components/Desktop-APP/people/invite-accept-form"
@@ -40,6 +41,7 @@ import { DailyTotalsReport } from "@/components/Desktop-APP/reports/DailyTotals"
 import { ReportsAllPage } from "@/components/Desktop-APP/reports/reports-all-page"
 import { WorkSessionsReport } from "@/components/Desktop-APP/reports/WorkSessions"
 import { MembersPage } from "@/components/Desktop-APP/people/members"
+import { MemberTreePage } from "@/components/Desktop-APP/people/members/pages/member-tree-page"
 import { ProfilePage } from "@/components/Desktop-APP/profile/profile-page"
 import { TeamsPage } from "@/components/Desktop-APP/people/teams"
 import { CreatePaymentsPage } from "@/components/Desktop-APP/financial/createpayments"
@@ -162,6 +164,7 @@ function renderContent(activeItem: string, setActiveItem: (id: string) => void) 
     case "reports-work-breaks": return <WorkBreaksReport onNavigate={setActiveItem} />
     case "reports-audit": return <AuditLogReport onNavigate={setActiveItem} />
     case "people-members": return <MembersPage onNavigate={setActiveItem} />
+    case "people-members-tree": return <MemberTreePage />
     case "people-teams":   return <TeamsPage />
     case "profile":        return <ProfilePage onNavigate={setActiveItem} />
 
@@ -212,9 +215,44 @@ function renderContent(activeItem: string, setActiveItem: (id: string) => void) 
 
 function HomeClient() {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
-  const [activeItem, setActiveItem] = useState("command-center")
+  const [activeItem, setActiveItem] = useState("general")
+  const [currentMemberRole, setCurrentMemberRole] = useState<string>("")
   const { isDark } = useTheme()
-  const { isLoggedIn, loading: authLoading, profile } = useAuth()
+  const { isLoggedIn, loading: authLoading, profile, user } = useAuth()
+
+  // Fetch user role and set default page
+  useEffect(() => {
+    if (!user?.uid || !isLoggedIn) return
+
+    getMembers()
+      .then((members) => {
+        const currentMember = members.find((m: any) => m.firebaseUid === user.uid || m.email === user.email)
+        const role = currentMember?.role || ""
+        setCurrentMemberRole(role)
+
+        // Check if user has privileged role
+        const normalizedRole = role.toLowerCase().replace(/\s+/g, "")
+        const isPrivileged =
+          normalizedRole === "superadmin" ||
+          normalizedRole === "admin" ||
+          normalizedRole === "owner" ||
+          normalizedRole === "manager" ||
+          normalizedRole === "supermanager" ||
+          normalizedRole === "supermanger" ||
+          normalizedRole === "client"
+
+        // Set default page based on role
+        if (isPrivileged) {
+          setActiveItem("command-center")
+        } else {
+          setActiveItem("general")
+        }
+      })
+      .catch(() => {
+        // Default to general on error
+        setActiveItem("general")
+      })
+  }, [user?.uid, user?.email, isLoggedIn])
   const searchParams = useSearchParams()
   const router = useRouter()
   const inviteToken = searchParams.get("inviteToken")?.trim() ?? ""

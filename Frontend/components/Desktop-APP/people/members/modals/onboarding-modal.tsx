@@ -1,17 +1,71 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { motion } from "framer-motion"
 import { X, Check, Info, Send } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Toggle } from "../primitives"
-import { ONBOARDING } from "@/constants/people/members"
+import { getMemberOnboarding, sendMemberOnboardingReminder, type MemberOnboardingRow } from "@/lib/api/member-onboarding"
+import { useAuth } from "@/components/Desktop-APP/auth-context"
 
 export function OnboardingModal({ onClose }: { onClose: () => void }) {
+  const { user } = useAuth()
   const [showOnboarded, setShowOnboarded] = useState(true)
-  const visible = showOnboarded
-    ? ONBOARDING
-    : ONBOARDING.filter((m) => !m.createdAccount || !m.downloadedApp || !m.trackedTime)
+  const [rows, setRows] = useState<MemberOnboardingRow[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState("")
+  const [sendingReminderForId, setSendingReminderForId] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    setIsLoading(true)
+    setError("")
+    getMemberOnboarding()
+      .then((next) => {
+        if (cancelled) return
+        setRows(next)
+      })
+      .catch((err) => {
+        if (cancelled) return
+        setError(err instanceof Error ? err.message : "Failed to load onboarding data")
+      })
+      .finally(() => {
+        if (cancelled) return
+        setIsLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const visible = useMemo(
+    () =>
+      showOnboarded
+        ? rows
+        : rows.filter((m) => !m.createdAccount || !m.downloadedApp || !m.trackedTime),
+    [rows, showOnboarded],
+  )
+
+  async function handleSendReminder(row: MemberOnboardingRow) {
+    const allDone = row.createdAccount && row.downloadedApp && row.trackedTime
+    if (allDone || sendingReminderForId) return
+    setSendingReminderForId(row.id)
+    setError("")
+    try {
+      const updated = await sendMemberOnboardingReminder(row.id, user?.uid)
+      setRows((prev) =>
+        prev.map((it) =>
+          it.id === row.id || it.email.toLowerCase() === row.email.toLowerCase()
+            ? { ...it, ...updated, email: row.email }
+            : it,
+        ),
+      )
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to send reminder")
+    } finally {
+      setSendingReminderForId(null)
+    }
+  }
 
   return (
     <motion.div
@@ -47,56 +101,79 @@ export function OnboardingModal({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="px-6 pb-2">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-slate-100">
-                {["Member email", "Created account", "Downloaded app", "Tracked time", "Send reminder"].map((h, i) => (
-                  <th key={h} className={cn("py-2.5 text-sm text-slate-500 font-normal", i === 0 ? "text-left" : "text-center")}>
-                    <div className={cn("flex items-center gap-1", i === 4 ? "justify-center" : i === 0 ? "" : "justify-center")}>
-                      {h}
-                      {h === "Send reminder" && <Info className="w-3.5 h-3.5 text-slate-400" />}
-                    </div>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-50">
-              {visible.map((m) => {
-                const allDone = m.createdAccount && m.downloadedApp && m.trackedTime
-                return (
-                  <tr key={m.email} className="hover:bg-slate-50/60 transition-colors">
-                    <td className="py-3.5 text-sm text-slate-700">{m.email}</td>
-                    {([m.createdAccount, m.downloadedApp, m.trackedTime] as boolean[]).map((done, i) => (
-                      <td key={i} className="py-3.5 text-center">
-                        {done ? (
-                          <Check className="w-5 h-5 text-emerald-500 mx-auto" />
-                        ) : (
-                          <X className="w-5 h-5 text-red-400 mx-auto" />
-                        )}
+          {error && (
+            <div className="mb-3 rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-xs text-red-700">
+              {error}
+            </div>
+          )}
+          {isLoading ? (
+            <div className="py-10 text-center text-sm text-slate-500">Loading onboarding data...</div>
+          ) : (
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-slate-100">
+                  {["Member email", "Created account", "Downloaded app", "Tracked time", "Send reminder"].map((h, i) => (
+                    <th key={h} className={cn("py-2.5 text-sm text-slate-500 font-normal", i === 0 ? "text-left" : "text-center")}>
+                      <div className={cn("flex items-center gap-1", i === 4 ? "justify-center" : i === 0 ? "" : "justify-center")}>
+                        {h}
+                        {h === "Send reminder"}
+                      </div>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-50">
+                {visible.map((m) => {
+                  const allDone = m.createdAccount && m.downloadedApp && m.trackedTime
+                  const isSending = sendingReminderForId === m.id
+                  return (
+                    <tr key={m.id} className="hover:bg-slate-50/60 transition-colors">
+                      <td className="py-3.5 text-sm text-slate-700">{m.email}</td>
+                      {([m.createdAccount, m.downloadedApp, m.trackedTime] as boolean[]).map((done, i) => (
+                        <td key={i} className="py-3.5 text-center">
+                          {done ? (
+                            <Check className="w-5 h-5 text-emerald-500 mx-auto" />
+                          ) : (
+                            <X className="w-5 h-5 text-red-400 mx-auto" />
+                          )}
+                        </td>
+                      ))}
+                      <td className="py-3.5 text-center">
+                        <button
+                          onClick={() => void handleSendReminder(m)}
+                          disabled={allDone || isSending}
+                          title={allDone ? "Member is fully onboarded" : "Send reminder"}
+                          className={cn(
+                            "mx-auto flex items-center justify-center w-8 h-8 rounded-full transition-colors disabled:cursor-not-allowed",
+                            allDone || isSending ? "text-slate-300 hover:bg-slate-100" : "text-blue-500 hover:bg-blue-50",
+                          )}
+                        >
+                          <Send className="w-4 h-4" />
+                        </button>
                       </td>
-                    ))}
-                    <td className="py-3.5 text-center">
-                      <button
-                        className={cn(
-                          "mx-auto flex items-center justify-center w-8 h-8 rounded-full transition-colors",
-                          allDone ? "text-slate-300 hover:bg-slate-100" : "text-blue-500 hover:bg-blue-50",
-                        )}
-                      >
-                        <Send className="w-4 h-4" />
-                      </button>
+                    </tr>
+                  )
+                })}
+                {!visible.length && (
+                  <tr>
+                    <td colSpan={5} className="py-10 text-center text-sm text-slate-500">
+                      No onboarding rows found.
                     </td>
                   </tr>
-                )
-              })}
-            </tbody>
-          </table>
+                )}
+              </tbody>
+            </table>
+          )}
         </div>
 
         <div className="px-6 pb-4 pt-3 border-t border-slate-100">
-          <div className="flex items-start gap-2 text-sm text-slate-500">
-            <Info className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-            <p>
-              Team members can currently track time in several ways. You can adjust their{" "}
+          <div className="text-sm text-slate-500">
+            <div className="flex items-center gap-2">
+              <Info className="w-4 h-4 text-slate-400 shrink-0" />
+              <p>Team members can currently track time in several ways.</p>
+            </div>
+            <p className="pl-6">
+              You can adjust their{" "}
               <span className="text-blue-500 hover:underline cursor-pointer">timer app settings</span> if you&apos;d
               like to record screenshots and activity (desktop app only).
             </p>

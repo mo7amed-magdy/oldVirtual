@@ -25,6 +25,7 @@ export function InvitesTab({
   onDragOver,
   onDrop,
   onDragEnd,
+  isDark = false,
 }: {
   invites: Invite[]
   search: string
@@ -42,6 +43,7 @@ export function InvitesTab({
   onDragOver: (e: React.DragEvent, col: string) => void
   onDrop: (col: string) => void
   onDragEnd: () => void
+  isDark?: boolean
 }) {
   const filtered = useMemo(() => {
     const q = (search || "").toLowerCase()
@@ -117,13 +119,13 @@ export function InvitesTab({
 
   return (
     <div className="space-y-4">
-      <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
+      <div className={cn("rounded-xl border shadow-sm overflow-hidden", isDark ? "bg-[#151b2d] border-[#3d4a3d]/40" : "bg-white border-slate-100")}>
         <div className="overflow-x-auto scrollbar-hide" style={{ msOverflowStyle: "none", scrollbarWidth: "none" }}>
           <table className="w-full">
             <thead>
-              <tr className="border-b border-slate-100">
+              <tr className={cn("border-b", isDark ? "border-[#3d4a3d]/40" : "border-slate-100")}>
                 <th className="px-5 py-3 w-10">
-                  <Checkbox checked={allSelected} onChange={toggleAll} />
+                  <Checkbox checked={allSelected} onChange={toggleAll} isDark={isDark} />
                 </th>
                 {colOrder.map(key => {
                   const config = colConfig.find(c => c.key === key)
@@ -145,9 +147,9 @@ export function InvitesTab({
                       onDragEnd={onDragEnd}
                       style={{ cursor: draggedCol ? "grabbing" : "grab", opacity: draggedCol === key ? 0.5 : 1 }}
                     >
-                      <button onClick={() => onSort(key)} className="flex items-center gap-1 text-sm font-semibold text-slate-700 hover:text-blue-500 transition-colors">
+                      <button onClick={() => onSort(key)} className={cn("flex items-center gap-1 text-sm font-semibold transition-colors", isDark ? "text-[#dce1fb] hover:text-[#4be277]" : "text-slate-700 hover:text-blue-500")}>
                         {config.label}
-                        {sortCol === key && (sortDir === "asc" ? <ChevronUp className="h-3.5 w-3.5 text-blue-500" /> : <ChevronDown className="h-3.5 w-3.5 text-blue-500" />)}
+                        {sortCol === key && (sortDir === "asc" ? <ChevronUp className={cn("h-3.5 w-3.5", isDark ? "text-[#4be277]" : "text-blue-500")} /> : <ChevronDown className={cn("h-3.5 w-3.5", isDark ? "text-[#4be277]" : "text-blue-500")} />)}
                       </button>
                     </th>
                   )
@@ -155,10 +157,10 @@ export function InvitesTab({
                 <th className="w-10 px-4" />
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-50">
+            <tbody className={cn("divide-y", isDark ? "divide-[#3d4a3d]/40" : "divide-slate-50")}>
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-5 py-12 text-center text-sm text-slate-400">
+                  <td colSpan={9} className={cn("px-5 py-12 text-center text-sm", isDark ? "text-[#bccbb9]" : "text-slate-400")}>
                     No invites found
                   </td>
                 </tr>
@@ -169,32 +171,35 @@ export function InvitesTab({
                     initial={{ opacity: 0, y: 4 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: i * 0.03 }}
-                    className={cn("group transition-colors hover:bg-slate-50/80", selected.has(invite.id) && "bg-blue-50/40")}
+                    className={cn("group transition-colors", isDark ? "hover:bg-[#191f31]/60" : "hover:bg-slate-50/80", selected.has(invite.id) && (isDark ? "bg-[#4be277]/10" : "bg-blue-50/40"))}
                   >
                     <td className="px-5 py-3.5">
-                      <Checkbox checked={selected.has(invite.id)} onChange={() => toggleOne(invite.id)} />
+                      <Checkbox checked={selected.has(invite.id)} onChange={() => toggleOne(invite.id)} isDark={isDark} />
                     </td>
                     {colOrder.map(key => {
                       if (key === "email") return (
                         <td key="email" className="px-4 py-3.5">
                           <div className="flex items-center gap-3">
-                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-100">
-                              <Mail className="h-4 w-4 text-blue-400" />
+                            <div className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-full", isDark ? "bg-blue-500/20" : "bg-blue-100")}>
+                              <Mail className={cn("h-4 w-4", isDark ? "text-blue-400" : "text-blue-400")} />
                             </div>
                             <div>
-                              <p className="text-sm font-semibold text-slate-700">{invite.email}</p>
-                              <p className="text-xs text-slate-400">
+                              <p className={cn("text-sm font-semibold", isDark ? "text-[#dce1fb]" : "text-slate-700")}>{invite.email}</p>
+                              <p className={cn("text-xs", isDark ? "text-[#bccbb9]" : "text-slate-400")}>
                                 {invite.listKind === "pending_account" ? "Pending account" : "Invite"}
                               </p>
                             </div>
                           </div>
                         </td>
                       )
-                      if (key === "role") return <td key="role" className="px-4 py-3.5 text-sm text-slate-600">{invite.role}</td>
-                      if (key === "teams") return <td key="teams" className="px-4 py-3.5 text-sm text-slate-600">{invite.teams}</td>
-                      if (key === "projects") return <td key="projects" className="px-4 py-3.5 text-sm text-slate-600">{invite.projects}</td>
-                      if (key === "payment") return <td key="payment" className="px-4 py-3.5 text-sm text-slate-600">{invite.payment}</td>
-                      if (key === "weeklyLimit") return <td key="weeklyLimit" className="px-4 py-3.5 text-sm text-slate-600">{invite.weeklyLimit}</td>
+                      if (key === "role") {
+                        const displayRole = invite.role === "User" ? "Viewer" : invite.role
+                        return <td key="role" className={cn("px-4 py-3.5 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600")}>{displayRole}</td>
+                      }
+                      if (key === "teams") return <td key="teams" className={cn("px-4 py-3.5 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600")}>{invite.teams}</td>
+                      if (key === "projects") return <td key="projects" className={cn("px-4 py-3.5 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600")}>{invite.projects}</td>
+                      if (key === "payment") return <td key="payment" className={cn("px-4 py-3.5 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600")}>{invite.payment}</td>
+                      if (key === "weeklyLimit") return <td key="weeklyLimit" className={cn("px-4 py-3.5 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600")}>{invite.weeklyLimit}</td>
                       if (key === "status") return (
                         <td key="status" className="px-4 py-3.5">
                           <span
@@ -221,6 +226,7 @@ export function InvitesTab({
                         onPatchInvite={onPatchInvite}
                         onRemoveInvite={onRemoveInvite}
                         onNavigate={onNavigate}
+                        isDark={isDark}
                       />
                     </td>
                   </motion.tr>

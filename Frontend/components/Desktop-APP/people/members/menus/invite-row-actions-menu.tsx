@@ -14,11 +14,13 @@ export function InviteRowActionsMenu({
   onPatchInvite,
   onRemoveInvite,
   onNavigate,
+  isDark = false,
 }: {
   invite: Invite
   onPatchInvite: (id: string, body: InvitePatchBody) => Promise<void>
   onRemoveInvite: (id: string) => void | Promise<void>
   onNavigate?: (id: string) => void
+  isDark?: boolean
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [manageOpen, setManageOpen] = useState(false)
@@ -66,10 +68,10 @@ export function InviteRowActionsMenu({
           computeMenuPosition()
           setMenuOpen(true)
         }}
-        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-600 shadow-sm transition-colors hover:bg-slate-50 group-hover:border-slate-300"
+        className={cn("inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium shadow-sm transition-colors", isDark ? "border-[#3d4a3d]/40 bg-[#191f31] text-[#bccbb9] hover:bg-[#2e3447]" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50")}
       >
         Actions
-        <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
+        <ChevronDown className={cn("h-3.5 w-3.5", isDark ? "text-[#bccbb9]" : "text-slate-500")} />
       </button>
       {menuOpen &&
         typeof document !== "undefined" &&
@@ -78,7 +80,7 @@ export function InviteRowActionsMenu({
             <div className={cn("fixed inset-0", PORTAL_DROPDOWN_BACKDROP_Z)} aria-hidden onClick={() => setMenuOpen(false)} />
             <div
               role="menu"
-              className={cn("fixed rounded-xl border border-slate-100 bg-white py-1 shadow-lg", PORTAL_DROPDOWN_MENU_Z)}
+              className={cn("fixed rounded-xl border py-1 shadow-lg", isDark ? "border-[#3d4a3d]/40 bg-[#191f31]" : "border-slate-100 bg-white", PORTAL_DROPDOWN_MENU_Z)}
               style={{ top: menuPos.top, left: menuPos.left, width: menuPos.width }}
             >
               {INVITE_ENTRY_ITEMS.map((item) => (
@@ -93,8 +95,10 @@ export function InviteRowActionsMenu({
                     setManageOpen(true)
                   }}
                   className={cn(
-                    "flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs transition-colors hover:bg-slate-50",
-                    item.danger ? "text-red-500 hover:bg-red-50" : "text-slate-600",
+                    "flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs transition-colors",
+                    item.danger
+                      ? isDark ? "text-red-400 hover:bg-red-400/10" : "text-red-500 hover:bg-red-50"
+                      : isDark ? "text-[#dce1fb] hover:bg-[#2e3447]" : "text-slate-600 hover:bg-slate-50",
                   )}
                 >
                   {item.icon}

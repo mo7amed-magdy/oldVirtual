@@ -1,7 +1,7 @@
 "use client"
 
-import { useState, useMemo, useCallback } from "react"
-import { motion } from "framer-motion"
+import { useState, useMemo, useCallback, useEffect } from "react"
+import { motion, AnimatePresence } from "framer-motion"
 import {
   DndContext,
   closestCenter,
@@ -19,6 +19,8 @@ import {
 } from "@dnd-kit/sortable"
 import { WidgetDropdown, type WidgetConfig } from "../widgets/widget-dropdown"
 import { DraggableWrapper } from "../dnd/draggable-wrapper"
+import { useAuth } from "@/components/Desktop-APP/auth-context"
+import { getMembers } from "@/lib/api/members"
 import {
   MembersWorkedWidget,
   ProjectsWorkedWidget,
@@ -67,7 +69,37 @@ export function DashboardContainer({
 }: {
   onNavigate?: (id: string) => void
 } = {}) {
+  const { user } = useAuth()
   const [activeView, setActiveView] = useState<"me" | "all">("me")
+  const [currentMemberRole, setCurrentMemberRole] = useState<string>("")
+
+  // Fetch current user's role
+  useEffect(() => {
+    if (!user?.uid) return
+    getMembers()
+      .then((members) => {
+        const currentMember = members.find((m: any) => m.firebaseUid === user.uid || m.email === user.email)
+        if (currentMember?.role) {
+          setCurrentMemberRole(currentMember.role)
+        }
+      })
+      .catch(() => {})
+  }, [user?.uid, user?.email])
+
+  // Role hierarchy for permissions
+  const normalizedRole = currentMemberRole.toLowerCase().replace(/\s+/g, "")
+  const isSuperAdmin = normalizedRole === "superadmin"
+  const isAdminOrOwner = isSuperAdmin || normalizedRole === "admin" || normalizedRole === "owner"
+  const isManager = normalizedRole === "manager"
+  const isSuperManager = normalizedRole === "supermanager" || normalizedRole === "supermanger"
+  const canAccessAllView = isAdminOrOwner || isManager || isSuperManager
+
+  // Force "me" view if user doesn't have permission for "all"
+  useEffect(() => {
+    if (!canAccessAllView && activeView === "all") {
+      setActiveView("me")
+    }
+  }, [canAccessAllView, activeView])
   const [widgets, setWidgets] = useState<WidgetState[]>(initialWidgets)
   const [smallWidgetOrder, setSmallWidgetOrder] = useState<string[]>(
     initialWidgets.filter((w) => !w.isLarge).map((w) => w.id)
@@ -145,7 +177,11 @@ export function DashboardContainer({
       <div className="sticky top-0 z-30 bg-inherit pt-2 pb-4">
         <div className="flex items-center justify-between">
           <div className="relative flex items-center bg-slate-100 rounded-full p-0.5 gap-0.5">
-            {(["me", "all"] as const).map((v) => (
+            {(
+              canAccessAllView
+                ? ["me", "all"] as const
+                : ["me"] as const
+            ).map((v) => (
               <button
                 key={v}
                 onClick={() => setActiveView(v)}

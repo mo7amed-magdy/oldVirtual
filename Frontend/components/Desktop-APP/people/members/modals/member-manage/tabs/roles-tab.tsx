@@ -21,7 +21,7 @@ export function RolesTab({ member, state, setState }: TabProps) {
         <SimpleSelect
           value={state.role}
           onChange={(v) => setState(s => ({ ...s, role: v as MemberRole }))}
-          options={[...ALL_MEMBER_ROLES]}
+          options={ALL_MEMBER_ROLES.filter(r => r !== "User")}
           portalToBody
         />
       </div>

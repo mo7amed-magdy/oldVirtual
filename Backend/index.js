@@ -1,8 +1,15 @@
+// Node.js 26+ Windows SSL certificate fix for development
+// This allows Firebase Admin SDK to connect to Google's servers
+if (process.env.NODE_ENV !== "production") {
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+}
+
 import { createServer } from "./server.js";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { getDb } from "./src/config/firebase.js";
 import { logStartup, logDbStatus, logError } from "./src/core/logger.js";
+import { initializeMemberRelationships } from "./src/modules/member-relationships/migrate.js";
 
 let activeServer = null;
 
@@ -69,6 +76,7 @@ export function startServer(port = resolvePort(process.env.PORT)) {
       "/api/roles",
       "/api/member-roles",
       "/api/member-onboarding",
+      "/api/member-relationships",
       "/api/invites",
       "/api/invite-projects",
       "/api/job-titles",
@@ -103,6 +111,23 @@ export function startServer(port = resolvePort(process.env.PORT)) {
     });
 
     console.log(`API server listening on http://localhost:${port}`);
+
+    // Auto-initialize member relationships if needed (non-blocking)
+    if (db) {
+      setTimeout(() => {
+        initializeMemberRelationships().then((result) => {
+          if (result.alreadyCompleted) {
+            console.log("[startup] Member relationships already initialized");
+          } else if (result.success) {
+            console.log(`[startup] Member relationships initialized: ${result.relationshipsCreated || 0} relationships created`);
+          } else {
+            console.log("[startup] Member relationships initialization skipped:", result.reason);
+          }
+        }).catch((err) => {
+          console.error("[startup] Member relationships auto-init failed:", err);
+        });
+      }, 2000); // Delay to let Firebase fully connect
+    }
   });
   return server;
 }

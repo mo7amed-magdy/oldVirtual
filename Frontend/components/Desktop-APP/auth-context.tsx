@@ -82,7 +82,7 @@ async function syncBackend(user: User): Promise<AuthProfileSnapshot | undefined>
   const result = await verifyIdTokenWithBackend(user)
   if (!result.success) {
     console.warn("Backend session verify failed:", result.error)
-    return undefined
+    throw new Error(result.error || "Backend verify failed")
   }
   return result.profile
 }
@@ -126,8 +126,17 @@ export function AuthProvider({ children }: AuthProviderProps) {
         try {
           const nextProfile = await syncBackend(next)
           setProfile(nextProfile ?? null)
+          setAuthError(null)
         } catch (e) {
-          console.warn("[AuthProvider] verify / profile sync error:", e)
+          // Don't show network errors as toasts - just log them
+          const msg = e instanceof Error ? e.message : "Profile sync failed"
+          const isNetworkError = msg.includes("Failed to fetch") || msg.includes("network")
+          if (!isNetworkError) {
+            console.warn("[AuthProvider] verify / profile sync error:", e)
+            setAuthError(msg)
+          } else {
+            console.warn("[AuthProvider] verify / profile sync network error:", e)
+          }
           setProfile(null)
         } finally {
           setLoading(false)
@@ -237,14 +246,35 @@ export function AuthProvider({ children }: AuthProviderProps) {
       const auth = getFirebaseAuth()
       const provider = new GoogleAuthProvider()
       provider.setCustomParameters({ prompt: "select_account" })
-      await signInWithPopup(auth, provider)
+      const result = await signInWithPopup(auth, provider)
+      // Explicitly sync profile after successful sign-in
+      if (result.user) {
+        try {
+          const profile = await syncBackend(result.user)
+          setProfile(profile ?? null)
+        } catch (e) {
+          console.warn("[signInWithGoogle] profile sync failed:", e)
+          // Don't block sign-in on profile sync failure, but show error
+          setAuthError(e instanceof Error ? e.message : "Profile sync failed after sign-in")
+        }
+      }
     })
 
   const signInWithApple = (rememberMe = true) =>
     runOAuthPopup(rememberMe, async () => {
       const auth = getFirebaseAuth()
       const provider = new OAuthProvider("apple.com")
-      await signInWithPopup(auth, provider)
+      const result = await signInWithPopup(auth, provider)
+      // Explicitly sync profile after successful sign-in
+      if (result.user) {
+        try {
+          const profile = await syncBackend(result.user)
+          setProfile(profile ?? null)
+        } catch (e) {
+          console.warn("[signInWithApple] profile sync failed:", e)
+          setAuthError(e instanceof Error ? e.message : "Profile sync failed after sign-in")
+        }
+      }
     })
 
   const signInWithEmailPassword = (email: string, password: string, rememberMe = true) =>
@@ -327,6 +357,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const logout = () =>
     withError(async () => {
+      // Set presence to offline before signing out
+      const { postMemberPresence } = await import("@/lib/auth/presence")
+      await postMemberPresence("offline")
       const auth = getFirebaseAuth()
       await firebaseSignOut(auth)
     })

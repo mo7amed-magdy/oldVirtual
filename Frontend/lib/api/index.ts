@@ -13,11 +13,23 @@ export * from "./tasks"
 // Members API
 export * from "./members"
 
+// Member Relationships API
+export * from "./member-relationships"
+
+// Member Onboarding API
+export * from "./member-onboarding"
+
+// Member Tree API
+export * from "./member-tree"
+
 // Timesheets API
 export * from "./timesheets"
 
 // Organization field options API
 export * from "./organization-fields"
+
+// Teams API
+export * from "./teams"
 
 // HTTP helpers
 export * from "./http"

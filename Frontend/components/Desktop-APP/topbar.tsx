@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect, useRef, useMemo } from "react"
 import { motion, AnimatePresence, useDragControls } from "framer-motion"
 import {
   Bell, HelpCircle, Search, ChevronRight, ChevronDown,
@@ -8,11 +8,13 @@ import {
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/Desktop-APP/theme-context"
+import { useAuth } from "@/components/Desktop-APP/auth-context"
 import {
   NAV_SECTIONS, getSectionForPage, getPageLabel, getSubsectionForPage,
-  PAGE_PARENTS, sortedItems,
+  PAGE_PARENTS, sortedItems, type NavSection, type NavSubItem,
 } from "./nav-sections"
 import { dark, light } from "@/constants/ui/topbar"
+import { getMembers } from "@/lib/api/members"
 
 interface TopbarProps {
   activeItem: string
@@ -90,6 +92,7 @@ const dropdownMotion = {
 export function Topbar({ activeItem, onNavigate, isCollapsed = false, searchPlaceholder }: TopbarProps) {
   const { isDark } = useTheme()
   const t = isDark ? dark : light
+  const { user } = useAuth()
 
   const [isTimerRunning, setIsTimerRunning] = useState(false)
   const [time, setTime] = useState(0)
@@ -99,13 +102,60 @@ export function Topbar({ activeItem, onNavigate, isCollapsed = false, searchPlac
   const [sectionOpen, setSectionOpen] = useState(false)
   const [showSubsectionDropdown, setShowSubsectionDropdown] = useState(false)
   const [hasNotif] = useState(true)
+  const [currentMemberRole, setCurrentMemberRole] = useState<string>("")
 
   const sectionRef = useRef<HTMLDivElement>(null)
   const notifRef   = useRef<HTMLDivElement>(null)
 
-  const currentSection  = getSectionForPage(activeItem)
+  // Fetch current user's role
+  useEffect(() => {
+    if (!user?.uid) return
+    getMembers()
+      .then((members) => {
+        const currentMember = members.find((m: any) => m.firebaseUid === user.uid || m.email === user.email)
+        if (currentMember?.role) {
+          setCurrentMemberRole(currentMember.role)
+        }
+      })
+      .catch(() => {})
+  }, [user?.uid, user?.email])
+
+  // Role hierarchy for permissions
+  const normalizedRole = currentMemberRole.toLowerCase().replace(/\s+/g, "")
+  const isSuperAdmin = normalizedRole === "superadmin"
+  const isAdminOrOwner = isSuperAdmin || normalizedRole === "admin" || normalizedRole === "owner"
+  const isManager = normalizedRole === "manager"
+  const isSuperManager = normalizedRole === "supermanager" || normalizedRole === "supermanger"
+  const canAccessAllTabs = isAdminOrOwner || isManager || isSuperManager
+
+  // Filter sections based on role - same logic as sidebar
+  const allowedSectionIds = useMemo(() => {
+    if (canAccessAllTabs) return new Set(NAV_SECTIONS.map(s => s.id))
+    return new Set(["dashboard", "people", "activity", "settings"])
+  }, [canAccessAllTabs])
+
+  const filterSectionPages = (section: NavSection | undefined): NavSection | undefined => {
+    if (!section) return undefined
+    if (!allowedSectionIds.has(section.id)) return undefined
+
+    // For non-privileged users, filter Dashboard to only General page
+    if (!canAccessAllTabs && section.id === "dashboard") {
+      return {
+        ...section,
+        pages: section.pages?.filter((p: NavSubItem) => p.id === "general"),
+        subsections: undefined
+      }
+    }
+
+    return section
+  }
+
+  const currentSectionRaw = getSectionForPage(activeItem)
+  const currentSection = filterSectionPages(currentSectionRaw)
   const currentPage     = getPageLabel(activeItem)
-  const subsectionInfo  = getSubsectionForPage(activeItem)
+  const subsectionInfoRaw  = getSubsectionForPage(activeItem)
+  // Filter subsection if parent section is not allowed
+  const subsectionInfo = subsectionInfoRaw && allowedSectionIds.has(subsectionInfoRaw.section.id) ? subsectionInfoRaw : undefined
   const parentPageId    = PAGE_PARENTS[activeItem] ?? null
   const parentPageLabel = parentPageId ? getPageLabel(parentPageId) : null
 
@@ -283,56 +333,67 @@ export function Topbar({ activeItem, onNavigate, isCollapsed = false, searchPlac
                     </AnimatePresence>
                   </>
                 ) : (
-                  /* Normal 2-segment breadcrumb with page dropdown */
-                  <div className="relative">
-                    <button
-                      onClick={() => setSectionOpen(v => !v)}
-                      className={cn("flex items-center gap-1 text-sm font-bold transition-all rounded-lg px-2 py-1",
-                        sectionOpen ? t.pageBtnOpen : t.pageBtn)}
-                    >
-                      {currentPage}
-                      <motion.div animate={{ rotate: sectionOpen ? 180 : 0 }} transition={{ duration: 0.18 }}>
-                        <ChevronDown className={cn("w-3.5 h-3.5", t.chevron)} />
-                      </motion.div>
-                    </button>
+                  /* Normal 2-segment breadcrumb with page dropdown - hide dropdown if only one page */
+                  (() => {
+                    const availablePages = sortedItems(
+                      currentSection?.pages?.filter(p => !PAGE_PARENTS[p.id]),
+                      true
+                    )
+                    const hasMultiplePages = availablePages.length > 1 || currentSection?.subsections
 
-                    <AnimatePresence>
-                      {sectionOpen && currentSection && (
-                        <motion.div {...dropdownMotion}
-                          className={cn("absolute left-0 top-full mt-2 w-56 rounded-xl py-1.5 z-50 overflow-hidden", t.dropdown)}
+                    return hasMultiplePages ? (
+                      <div className="relative">
+                        <button
+                          onClick={() => setSectionOpen(v => !v)}
+                          className={cn("flex items-center gap-1 text-sm font-bold transition-all rounded-lg px-2 py-1",
+                            sectionOpen ? t.pageBtnOpen : t.pageBtn)}
                         >
-                          <div className={cn("px-3 py-2 mb-1", t.dropHead)}>
-                            <p className={cn("text-[10px] font-bold uppercase tracking-widest", t.dropHeadLabel)}>{currentSection.label}</p>
-                          </div>
+                          {currentPage}
+                          <motion.div animate={{ rotate: sectionOpen ? 180 : 0 }} transition={{ duration: 0.18 }}>
+                            <ChevronDown className={cn("w-3.5 h-3.5", t.chevron)} />
+                          </motion.div>
+                        </button>
 
-                          {currentSection.subsections ? (
-                            <>
-                              {sortedItems(currentSection.pages, true).filter(p => !p.sortLast).map(page => (
-                                <DropdownItem key={page.id} id={page.id} label={page.label} />
-                              ))}
-                              {currentSection.subsections.filter(s => !s.hideFromDropdown).map(sub => (
-                                <button key={sub.label} onClick={() => navigateTo(sub.items[0]?.id)}
-                                  className={cn("w-full flex items-center justify-between px-3 py-2.5 text-sm transition-colors text-left", t.dropItem)}>
-                                  {sub.label}
-                                </button>
-                              ))}
-                              {sortedItems(currentSection.pages, true).filter(p => p.sortLast).map(page => (
-                                <DropdownItem key={page.id} id={page.id} label={page.label} />
-                              ))}
-                            </>
-                          ) : (
-                            sortedItems(
-                              currentSection.pages?.filter(p => !PAGE_PARENTS[p.id]),
-                              true
-                            ).map(page => (
-                              <DropdownItem key={page.id} id={page.id} label={page.label} />
-                            ))
+                        <AnimatePresence>
+                          {sectionOpen && currentSection && (
+                            <motion.div {...dropdownMotion}
+                              className={cn("absolute left-0 top-full mt-2 w-56 rounded-xl py-1.5 z-50 overflow-hidden", t.dropdown)}
+                            >
+                              <div className={cn("px-3 py-2 mb-1", t.dropHead)}>
+                                <p className={cn("text-[10px] font-bold uppercase tracking-widest", t.dropHeadLabel)}>{currentSection.label}</p>
+                              </div>
+
+                              {currentSection.subsections ? (
+                                <>
+                                  {sortedItems(currentSection.pages, true).filter(p => !p.sortLast).map(page => (
+                                    <DropdownItem key={page.id} id={page.id} label={page.label} />
+                                  ))}
+                                  {currentSection.subsections.filter(s => !s.hideFromDropdown).map(sub => (
+                                    <button key={sub.label} onClick={() => navigateTo(sub.items[0]?.id)}
+                                      className={cn("w-full flex items-center justify-between px-3 py-2.5 text-sm transition-colors text-left", t.dropItem)}>
+                                      {sub.label}
+                                    </button>
+                                  ))}
+                                  {sortedItems(currentSection.pages, true).filter(p => p.sortLast).map(page => (
+                                    <DropdownItem key={page.id} id={page.id} label={page.label} />
+                                  ))}
+                                </>
+                              ) : (
+                                availablePages.map(page => (
+                                  <DropdownItem key={page.id} id={page.id} label={page.label} />
+                                ))
+                              )}
+                            </motion.div>
                           )}
-
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
+                        </AnimatePresence>
+                      </div>
+                    ) : (
+                      /* Only one page - show as plain text without dropdown */
+                      <span className={cn("text-sm font-bold whitespace-nowrap rounded-lg px-2 py-1", t.pageBtn)}>
+                        {currentPage}
+                      </span>
+                    )
+                  })()
                 )}
               </>
             )}

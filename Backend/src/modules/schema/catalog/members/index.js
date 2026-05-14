@@ -47,6 +47,7 @@ export const memberSchemas = [
     fields: {
       id: "uuid",
       member_id: "uuid",
+      invite_id: "uuid",
       created_account: "boolean",
       created_account_at: "timestamp",
       downloaded_app: "boolean",

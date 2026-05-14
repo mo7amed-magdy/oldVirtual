@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useRef, useEffect } from "react"
+import { useState, useRef, useEffect, useMemo } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import * as ContextMenu from "@radix-ui/react-context-menu"
 import {
@@ -12,8 +12,9 @@ import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/Desktop-APP/theme-context"
 import { useAuth } from "@/components/Desktop-APP/auth-context"
 import { UserAvatarImage } from "@/components/Desktop-APP/ui/user-avatar-image"
-import { NAV_SECTIONS, type NavSection } from "./nav-sections"
+import { NAV_SECTIONS, type NavSection, type NavSubItem } from "./nav-sections"
 import { THEME_OPTIONS, USER_MENU, dark, light, type ThemeColors, type UserMenuAction } from "@/constants/ui/sidebar"
+import { getMembers } from "@/lib/api/members"
 
 interface SidebarProps {
   isCollapsed: boolean
@@ -43,7 +44,29 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
   const [hiddenSections, setHiddenSections] = useState<Set<string>>(new Set())
   const [favorites, setFavorites]           = useState<Set<string>>(new Set())
   const [userMenuOpen, setUserMenuOpen]     = useState(false)
+  const [currentMemberRole, setCurrentMemberRole] = useState<string>("")
   const userMenuRef                         = useRef<HTMLDivElement>(null)
+
+  // Fetch current user's role
+  useEffect(() => {
+    if (!user?.uid) return
+    getMembers()
+      .then((members) => {
+        const currentMember = members.find((m: any) => m.firebaseUid === user.uid || m.email === user.email)
+        if (currentMember?.role) {
+          setCurrentMemberRole(currentMember.role)
+        }
+      })
+      .catch(() => {})
+  }, [user?.uid, user?.email])
+
+  // Role hierarchy for permissions
+  const normalizedRole = currentMemberRole.toLowerCase().replace(/\s+/g, "")
+  const isSuperAdmin = normalizedRole === "superadmin"
+  const isAdminOrOwner = isSuperAdmin || normalizedRole === "admin" || normalizedRole === "owner"
+  const isManager = normalizedRole === "manager"
+  const isSuperManager = normalizedRole === "supermanager" || normalizedRole === "supermanger"
+  const canAccessAllTabs = isAdminOrOwner || isManager || isSuperManager
 
   useEffect(() => {
     function onDown(e: MouseEvent) {
@@ -60,7 +83,31 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
   const toggleSet = (setter: React.Dispatch<React.SetStateAction<Set<string>>>, id: string) =>
     setter(prev => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s })
 
-  const visibleSections = NAV_SECTIONS.filter(s => s.id !== "favorites" && !hiddenSections.has(s.id))
+  // Filter sections based on role
+  // Non-privileged users (not owner, admin, super admin, manager, super manager)
+  // can only see Dashboard, People, Activity
+  const visibleSections = useMemo(() => {
+    let sections = NAV_SECTIONS.filter(s => s.id !== "favorites" && !hiddenSections.has(s.id))
+
+    if (!canAccessAllTabs) {
+      // Show only Dashboard, People, Activity, Settings sections
+      const allowedSectionIds = new Set(["dashboard", "people", "activity", "settings"])
+      sections = sections.filter(s => allowedSectionIds.has(s.id))
+
+      // For Dashboard, only show General page (no Command Center)
+      sections = sections.map(s => {
+        if (s.id === "dashboard") {
+          return {
+            ...s,
+            pages: s.pages?.filter((p: NavSubItem) => p.id === "general")
+          }
+        }
+        return s
+      })
+    }
+
+    return sections
+  }, [hiddenSections, canAccessAllTabs])
 
   const handleUserMenuAction = (action: UserMenuAction) => {
     switch (action) {

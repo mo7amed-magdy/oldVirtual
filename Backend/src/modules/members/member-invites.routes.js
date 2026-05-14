@@ -7,6 +7,8 @@ import { normalizeDoc } from "../schema/service/schema-crud.service.js";
 import { USER_PROFILES_COLLECTION } from "../auth/profile-collection-name.js";
 import { upsertProfileFromUserRecord } from "../auth/profile-sync.js";
 import { assertEmailCanUseMemberInviteOrPreprovision, validateEmailsForAddMembersFlow } from "./eligibility.js";
+import { recordMemberRelationship } from "../member-relationships/service.js";
+import { ensureMemberLinkedRecordsForUserRecord } from "./ensure-member-linked-records.js";
 
 const PENDING_AUTH = "pending_auth_members";
 
@@ -76,11 +78,49 @@ async function promotePendingMemberCore(db, auth, uid) {
   };
   if (typeof p.role_name === "string" && p.role_name) memberPayload.role = p.role_name;
   if (typeof p.pay_rate === "number" && !Number.isNaN(p.pay_rate)) memberPayload.pay_rate = p.pay_rate;
+
+  // Extract projects from CSV field
+  const projectIdsCsv = typeof p.project_ids_csv === "string" ? p.project_ids_csv : "";
+  const projects = projectIdsCsv ? projectIdsCsv.split(",").filter((x) => x.trim()) : [];
+
+  // Add projects to member payload
+  if (projects.length > 0) {
+    memberPayload.projects = projects;
+  }
+
   await db.collection("members").doc(memberId).set(memberPayload);
+
+  // Record relationship: who added this member
+  const createdByUid = typeof p.created_by_uid === "string" ? p.created_by_uid : "";
+  if (createdByUid) {
+    try {
+      // Find the member ID of the creator
+      const creatorQuery = await db.collection("members").where("firebase_uid", "==", createdByUid).limit(1).get();
+      if (!creatorQuery.empty) {
+        const creatorMemberId = creatorQuery.docs[0].id;
+        await recordMemberRelationship(db, {
+          parentMemberId: creatorMemberId,
+          childMemberId: memberId,
+          relationshipType: "preprovision",
+          createdBy: creatorMemberId,
+          projects,
+        });
+      }
+    } catch (relErr) {
+      console.error("[promotePendingMemberCore] Failed to record relationship:", relErr);
+      // Don't fail the promotion if relationship recording fails
+    }
+  }
+
   await pendRef.delete();
   const profileRef = db.collection(USER_PROFILES_COLLECTION).doc(uid);
   await profileRef.set({ must_change_password: false, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
   const userRecord = await auth.getUser(uid);
+  try {
+    await ensureMemberLinkedRecordsForUserRecord(db, userRecord);
+  } catch (e) {
+    console.warn("[promotePendingMemberCore] ensure member-linked records failed:", e instanceof Error ? e.message : e);
+  }
   const profile = await upsertProfileFromUserRecord(db, userRecord);
   return { promoted: true, memberId, profile };
 }
@@ -266,8 +306,31 @@ export async function routeMemberInvites(req, res, url, origin) {
         role: roleName,
         pay_rate: payRate,
         firebase_uid: uid,
+        projects: row.projects || [],
       };
       await db.collection("members").doc(memberId).set(memberPayload);
+
+      // Record relationship: who invited this member
+      const inviterUid = typeof row.created_by_uid === "string" ? row.created_by_uid : "";
+      const inviteProjects = row.projects || [];
+      if (inviterUid) {
+        try {
+          const inviterQuery = await db.collection("members").where("firebase_uid", "==", inviterUid).limit(1).get();
+          if (!inviterQuery.empty) {
+            const inviterMemberId = inviterQuery.docs[0].id;
+            await recordMemberRelationship(db, {
+              parentMemberId: inviterMemberId,
+              childMemberId: memberId,
+              relationshipType: "invite",
+              createdBy: inviterMemberId,
+              projects: inviteProjects,
+            });
+          }
+        } catch (relErr) {
+          console.error("[invite/register] Failed to record relationship:", relErr);
+        }
+      }
+
       await inv.ref.update({
         status: "completed",
         accepted_at: new Date(),

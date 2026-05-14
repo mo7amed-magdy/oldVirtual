@@ -1,11 +1,12 @@
 "use client"
 
 import React, { useEffect, useMemo, useState } from "react"
-import { Eye, EyeOff, Globe, ArrowRight, Minus } from "lucide-react"
+import { Eye, EyeOff, Globe, ArrowRight, Minus, Check } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/Desktop-APP/theme-context"
 import { useAuth } from "@/components/Desktop-APP/auth-context"
 import { submitAccessRequest } from "@/lib/auth/access-request"
+import { checkEmailExistsInDatabase } from "@/lib/auth/check-email-exists"
 
 function SocialButton({
   icon,
@@ -131,6 +132,8 @@ const AuthPage: React.FC = () => {
 
   const [workEmail, setWorkEmail] = useState("")
   const [workSubmitting, setWorkSubmitting] = useState(false)
+  const [emailExists, setEmailExists] = useState(false)
+  const [checkingEmail, setCheckingEmail] = useState(false)
 
   const [requestName, setRequestName] = useState("")
   const [requestEmail, setRequestEmail] = useState("")
@@ -148,6 +151,25 @@ const AuthPage: React.FC = () => {
       setWipClick(null)
     }
   }, [cardView])
+
+  // Check if email exists in database when identifier changes
+  useEffect(() => {
+    const email = identifier.trim()
+    if (!email || !email.includes("@")) {
+      setEmailExists(false)
+      setCheckingEmail(false)
+      return
+    }
+
+    const timeoutId = setTimeout(async () => {
+      setCheckingEmail(true)
+      const exists = await checkEmailExistsInDatabase(email)
+      setEmailExists(exists ?? false)
+      setCheckingEmail(false)
+    }, 500) // Debounce 500ms
+
+    return () => clearTimeout(timeoutId)
+  }, [identifier])
 
   async function handleSignIn(e: React.FormEvent): Promise<void> {
     e.preventDefault()
@@ -395,11 +417,19 @@ const AuthPage: React.FC = () => {
                               clearAuthError()
                               setIdentifier(e.target.value)
                             }}
-                            className={cn("h-12 w-full rounded-lg px-4 text-sm outline-none", u.input)}
+                            className={cn("h-12 w-full rounded-lg px-4 pr-10 text-sm outline-none", u.input)}
                             placeholder="Email address"
                             required
                           />
-                          <span className={cn("absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 rounded-full border", u.meter)} />
+                          {checkingEmail ? (
+                            <span className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 rounded-full bg-slate-200 dark:bg-slate-700 animate-pulse" />
+                          ) : emailExists ? (
+                            <span className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 rounded-full bg-green-500 flex items-center justify-center">
+                              <Check className="w-2.5 h-2.5 text-white" />
+                            </span>
+                          ) : identifier.trim().includes("@") ? (
+                            <span className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 rounded-full border border-slate-300 dark:border-slate-600" />
+                          ) : null}
                         </div>
 
                         {isRegisterMode ? (

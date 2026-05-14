@@ -7,10 +7,12 @@ export function Checkbox({
   checked,
   onChange,
   className,
+  isDark = false,
 }: {
   checked: boolean
   onChange: () => void
   className?: string
+  isDark?: boolean
 }) {
   return (
     <button
@@ -21,8 +23,8 @@ export function Checkbox({
       className={cn(
         "flex h-4 w-4 items-center justify-center rounded border transition-all duration-150",
         checked
-          ? "border-blue-500 bg-blue-500 text-white"
-          : "border-slate-300 bg-white hover:border-slate-400",
+          ? isDark ? "border-[#4be277] bg-[#4be277] text-[#0c1324]" : "border-blue-500 bg-blue-500 text-white"
+          : isDark ? "border-[#3d4a3d] bg-[#151b2d] hover:border-[#bccbb9]" : "border-slate-300 bg-white hover:border-slate-400",
         className,
       )}
     >

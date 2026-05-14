@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { cn } from "@/lib/utils"
 import { Tab, SetupData } from "./types"
@@ -15,8 +15,11 @@ export function TimesheetsApprovalsContent() {
   const [showSetupModal, setShowSetupModal] = useState(false)
   const [members, setMembers] = useState(MOCK_MEMBERS)
   const [timesheetCount, setTimesheetCount] = useState(0)
+  const fetchedRef = useRef(false)
 
   useEffect(() => {
+    if (fetchedRef.current) return
+    fetchedRef.current = true
     getMembers()
       .then((rows: any[]) => {
         if (!rows?.length) return
@@ -24,6 +27,9 @@ export function TimesheetsApprovalsContent() {
           rows.map((r) => ({
             id: r.id,
             name: r.name || `${r.first_name || ""} ${r.last_name || ""}`.trim(),
+            email: r.email || "",
+            avatar: r.avatar || r.name?.slice(0, 2).toUpperCase() || "??",
+            color: r.color || "#64748b",
           })),
         )
       })

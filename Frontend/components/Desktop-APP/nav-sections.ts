@@ -136,6 +136,7 @@ export const NAV_SECTIONS: NavSection[] = [
     pages: [
       { label: "Members", id: "people-members" },
       { label: "Teams",   id: "people-teams"   },
+      { label: "Members tree", id: "people-members-tree", hideFromDropdown: true },
     ],
   },
   {
@@ -172,6 +173,7 @@ export const NAV_SECTIONS: NavSection[] = [
 
 export const PAGE_PARENTS: Record<string, string> = {
   "settings-billing-plans": "settings-billing",
+  "people-members-tree": "people-members",
 }
 
 export function sortedItems<T extends { sortLast?: boolean; hideFromDropdown?: boolean }>(

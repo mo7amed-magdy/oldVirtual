@@ -2,8 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
-import { Check, Download, Search, SlidersHorizontal, Table2, Upload, UserPlus, Users, X } from "lucide-react"
+import { Check, Download, Network, Search, SlidersHorizontal, Table2, Upload, UserPlus, Users, X } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useTheme } from "@/components/Desktop-APP/theme-context"
+import { dark, light } from "@/constants/ui/people"
 import { useAuth } from "@/components/Desktop-APP/auth-context"
 import {
   createInvitesBulk,
@@ -14,28 +16,37 @@ import {
   preprovisionMember,
   updateInvite,
   updateMember,
+  getConnectedMembers,
+  getVisibleMembersForClient,
 } from "@/lib/api"
-import { ALL_MEMBER_COLS, INVITES_SESSION_KEY, MEMBERS_SESSION_KEY } from "@/constants/people/members"
+import { ALL_MEMBER_COLS } from "@/constants/people/members"
 import type { AddMembersSubmission, Invite, InvitePatchBody, Member, MemberEntryAction, MemberPatchBody } from "@/types/people/members"
-import { mergeInviteLists, mergeMemberLists, readSessionJsonArray, writeSessionJson } from "@/lib/members"
 import { AddMembersModal } from "../modals/add-members"
 import { OnboardingModal } from "../modals/onboarding-modal"
 import { BatchActionsDropdown } from "../menus/batch-actions-dropdown"
 import { MembersTab } from "../tables/members-tab"
 import { InvitesTab } from "../tables/invites-tab"
 import { MemberFiltersPanel } from "../filters/member-filters-panel"
+import { MembersSkeleton, InvitesSkeleton } from "../skeletons/members-skeleton"
 
 const MEMBERS_BANNER_DISMISSED_KEY = "vt-members-banner-dismissed-v1"
 
 export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void } = {}) {
-  const { user } = useAuth()
+  const { isDark } = useTheme()
+  const t = isDark ? dark : light
+  const { user, loading: authLoading } = useAuth()
   const [activeTab, setActiveTab] = useState<"members" | "invites">("members")
+  const fetchingRef = useRef(false)
+  const lastFetchRef = useRef<number>(0)
+  const [isLoading, setIsLoading] = useState(true)
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false)
   const [showBanner, setShowBanner] = useState(true)
   const [showAdd, setShowAdd] = useState(false)
   const [showFilters, setShowFilters] = useState(false)
   const [showOnboarding, setShowOnboarding] = useState(false)
-  const [invites, setInvites] = useState<Invite[]>(() => readSessionJsonArray<Invite>(INVITES_SESSION_KEY))
-  const [members, setMembers] = useState<Member[]>(() => readSessionJsonArray<Member>(MEMBERS_SESSION_KEY))
+  const [invites, setInvites] = useState<Invite[]>([])
+  const [members, setMembers] = useState<Member[]>([])
+  const [treeMemberIds, setTreeMemberIds] = useState<Set<string>>(new Set())
   const memberImportInputRef = useRef<HTMLInputElement>(null)
   const [showMemberColPicker, setShowMemberColPicker] = useState(false)
   const [enabledCols, setEnabledCols] = useState<Set<string>>(
@@ -135,9 +146,30 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
     members.find((m) => (m.email || "").trim().toLowerCase() === currentEmail)
   const currentMemberRole = currentMemberRecord?.role ?? ""
   const normalizedRole = currentMemberRole.toLowerCase().replace(/\s+/g, "")
-  const isAdminOrOwner = normalizedRole === "admin" || normalizedRole === "owner"
-  const isManagerScopedRole = normalizedRole === "manager" || normalizedRole === "supermanger" || normalizedRole === "supermanager"
-  const canManageMembers = isAdminOrOwner || isManagerScopedRole
+
+  // Role hierarchy for permissions
+  const isSuperAdmin = normalizedRole === "superadmin"
+  const isOwner = normalizedRole === "owner"
+  const isAdminOrOwner = isSuperAdmin || normalizedRole === "admin" || normalizedRole === "owner"
+  const isManager = normalizedRole === "manager"
+  const isSuperManager = normalizedRole === "supermanager" || normalizedRole === "supermanger"
+  const isManagerScopedRole = isManager || isSuperManager
+  const isViewer = normalizedRole === "viewer" || normalizedRole === "client" || normalizedRole === "user"
+
+  // Management permissions:
+  // - Super Admin, Admin, Owner: can manage ALL members
+  // - Manager, Super Manager: can manage only their tree members
+  // - Viewer, Client, User: cannot manage members
+  const canManageAllMembers = isAdminOrOwner
+  const canManageTreeMembers = isManagerScopedRole
+  const canManageMembers = canManageAllMembers || canManageTreeMembers
+  const canViewMembersTree = isSuperAdmin || isOwner
+
+  // Visibility:
+  // - Super Admin, Admin, Owner: see ALL members
+  // - Manager, Super Manager, Viewer, Client, User: see only their tree
+  const canSeeAllMembers = isAdminOrOwner
+
   const visibleMembers = useMemo(() => {
     const deduped = (() => {
       const byKey = new Map<string, Member>()
@@ -151,36 +183,26 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
       return Array.from(byKey.values())
     })()
 
-    if (isAdminOrOwner) return deduped
+    // Admin/Owner/SuperAdmin see all members
+    if (canSeeAllMembers) return deduped
 
-    const self =
-      deduped.find((m) => (m.firebaseUid || "").trim() === currentUid) ??
-      deduped.find((m) => (m.email || "").trim().toLowerCase() === currentEmail)
-    if (!self) return []
-    const all = deduped
-    const includedIds = new Set<string>([self.id])
-    const knownActorKeys = new Set<string>(
-      [self.id, self.memberUid, self.firebaseUid].filter((v): v is string => typeof v === "string" && v.length > 0),
+    // Others see only their tree members
+    if (!currentMemberRecord) return []
+    if (treeMemberIds.size === 0) return deduped.filter((m) => m.id === currentMemberRecord.id)
+
+    return deduped.filter((m) => treeMemberIds.has(m.id))
+  }, [members, canSeeAllMembers, currentMemberRecord, treeMemberIds])
+
+  // Filter invites to only show those related to visible members
+  const visibleInvites = useMemo(() => {
+    if (canSeeAllMembers) return invites
+    if (!currentMemberRecord) return []
+    // Show invites where the email matches someone in the tree
+    return invites.filter((invite) =>
+      visibleMembers.some((m) => (m.email || "").toLowerCase() === (invite.email || "").toLowerCase())
     )
+  }, [invites, canSeeAllMembers, currentMemberRecord, visibleMembers])
 
-    let changed = true
-    while (changed) {
-      changed = false
-      for (const m of all) {
-        const actorKeys = [m.createdByUid, m.createdBy].filter((v): v is string => typeof v === "string" && v.length > 0)
-        const match = actorKeys.some((k) => knownActorKeys.has(k))
-        if (!match) continue
-        if (!includedIds.has(m.id)) {
-          includedIds.add(m.id)
-          changed = true
-        }
-        const memberKeys = [m.id, m.memberUid, m.firebaseUid].filter((v): v is string => typeof v === "string" && v.length > 0)
-        for (const key of memberKeys) knownActorKeys.add(key)
-      }
-    }
-
-    return all.filter((m) => includedIds.has(m.id))
-  }, [members, isAdminOrOwner, currentEmail, currentUid])
   const restrictedHiddenCols = new Set(["payment", "limits", "date_added"])
   const effectiveEnabledCols = canManageMembers
     ? enabledCols
@@ -200,46 +222,142 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
     }
   }, [])
 
+  // Fetch connected members (tree) for non-admin users
+  // For clients/viewers: use project-based visibility to see members who share projects
+  useEffect(() => {
+    if (canSeeAllMembers) {
+      setTreeMemberIds(new Set())
+      return
+    }
+    if (!currentMemberRecord?.id) return
+
+    let cancelled = false
+
+    // Clients/Viewers use project-based visibility (tree + shared projects)
+    if (isViewer) {
+      getVisibleMembersForClient(currentMemberRecord.id)
+        .then((result) => {
+          if (cancelled) return
+          setTreeMemberIds(new Set(result.all_visible))
+        })
+        .catch((err) => {
+          if (cancelled) return
+          console.error("[MembersPage] Failed to fetch visible members for client:", err)
+          // Fallback: only show self
+          setTreeMemberIds(new Set([currentMemberRecord.id]))
+        })
+    } else {
+      // Managers use tree-based visibility only
+      getConnectedMembers(currentMemberRecord.id)
+        .then((result) => {
+          if (cancelled) return
+          setTreeMemberIds(new Set(result.members))
+        })
+        .catch((err) => {
+          if (cancelled) return
+          console.error("[MembersPage] Failed to fetch connected members:", err)
+          // Fallback: only show self
+          setTreeMemberIds(new Set([currentMemberRecord.id]))
+        })
+    }
+    return () => { cancelled = true }
+  }, [currentMemberRecord?.id, canSeeAllMembers, isViewer])
+
   function rowAllowedEntriesFor(member: Member): MemberEntryAction[] {
-    if (canManageMembers) return ["edit-info", "edit-role", "edit-payment", "edit-limits", "disable-tracking", "reset-password", "remove-member"]
+    // Check if user can manage this specific member
+    const canManageThisMember = canManageAllMembers ||
+      (canManageTreeMembers && treeMemberIds.has(member.id))
+
+    if (canManageThisMember) {
+      return ["edit-info", "edit-role", "edit-payment", "edit-limits", "disable-tracking", "reset-password", "remove-member"]
+    }
     const isOwnRow = (member.email || "").trim().toLowerCase() === currentEmail
     return isOwnRow ? ["edit-info"] : []
   }
 
   useEffect(() => {
+    // Wait for auth to be ready before fetching
+    if (authLoading) return
+
+    const startedAt = Date.now()
+    const now = Date.now()
+    if (fetchingRef.current || now - lastFetchRef.current < 2000) return
+    fetchingRef.current = true
+    lastFetchRef.current = now
+    setIsLoading(true)
+    
     const ac = new AbortController()
-    getMembers({ signal: ac.signal })
-      .then((next) => {
-        setMembers((prev) => {
-          const merged = mergeMemberLists(prev, next as Member[])
-          writeSessionJson(MEMBERS_SESSION_KEY, merged)
-          return merged
-        })
-      })
-      .catch(() => {})
-    getInvites({ signal: ac.signal })
-      .then((next) => {
-        setInvites((prev) => {
-          const merged = mergeInviteLists(prev, next as Invite[])
-          writeSessionJson(INVITES_SESSION_KEY, merged)
-          return merged
-        })
-      })
-      .catch(() => {})
+    let retryCount = 0
+    const maxRetries = 3
+
+    async function fetchWithRetry() {
+      try {
+        const [membersResult, invitesResult] = await Promise.allSettled([
+          getMembers({ signal: ac.signal }),
+          getInvites({ signal: ac.signal }),
+        ])
+
+        const membersSuccess = membersResult.status === "fulfilled"
+        const invitesSuccess = invitesResult.status === "fulfilled"
+
+        if (membersSuccess) {
+          setMembers(membersResult.value as Member[])
+        }
+        if (invitesSuccess) {
+          setInvites(invitesResult.value as Invite[])
+        }
+
+        // If both succeeded, we're done
+        if (membersSuccess && invitesSuccess) {
+          setHasLoadedOnce(true)
+          setIsLoading(false)
+          fetchingRef.current = false
+          return
+        }
+
+        // If we haven't loaded successfully yet and have retries left, retry
+        if (!hasLoadedOnce && retryCount < maxRetries) {
+          retryCount++
+          const delay = Math.min(1000 * Math.pow(2, retryCount), 5000) // Exponential backoff, max 5s
+          setTimeout(() => fetchWithRetry(), delay)
+        } else {
+          // No more retries or already loaded once, just show what we have
+          setHasLoadedOnce(true)
+          setIsLoading(false)
+          fetchingRef.current = false
+        }
+      } catch (error) {
+        // Network error or abort
+        if (!hasLoadedOnce && retryCount < maxRetries) {
+          retryCount++
+          const delay = Math.min(1000 * Math.pow(2, retryCount), 5000)
+          setTimeout(() => fetchWithRetry(), delay)
+        } else {
+          setHasLoadedOnce(true)
+          setIsLoading(false)
+          fetchingRef.current = false
+        }
+      }
+    }
+
+    fetchWithRetry()
     return () => ac.abort()
-  }, [])
+  }, [authLoading, hasLoadedOnce])
 
   useEffect(() => {
     function refetch() {
+      const now = Date.now()
+      if (fetchingRef.current || now - lastFetchRef.current < 2000) return
+      fetchingRef.current = true
+      lastFetchRef.current = now
       getMembers()
         .then((next) => {
-          setMembers((prev) => {
-            const merged = mergeMemberLists(prev, next as Member[])
-            writeSessionJson(MEMBERS_SESSION_KEY, merged)
-            return merged
-          })
+          setMembers(next as Member[])
         })
         .catch(() => {})
+        .finally(() => {
+          fetchingRef.current = false
+        })
     }
     const onPresencePing = () => {
       void refetch()
@@ -268,11 +386,7 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
         { appOrigin: typeof window !== "undefined" ? window.location.origin : undefined, createdByUid: user?.uid },
       )
       if (created.length) {
-        setInvites((prev) => {
-          const next = [...created, ...prev]
-          writeSessionJson(INVITES_SESSION_KEY, next)
-          return next
-        })
+        setInvites((prev) => [...created, ...prev])
       }
     } else {
       const row = payload.rows[0]
@@ -292,47 +406,68 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
         )
       }
       const nextInvites = await getInvites()
-      setInvites((prev) => {
-        const merged = mergeInviteLists(prev, nextInvites)
-        writeSessionJson(INVITES_SESSION_KEY, merged)
-        return merged
-      })
+      setInvites(nextInvites)
     }
   }
 
   async function handlePatchMember(id: string, body: MemberPatchBody) {
+    // Verify permission before patching
+    const canPatch = canManageAllMembers || (canManageTreeMembers && treeMemberIds.has(id))
+    if (!canPatch) {
+      console.error("[MembersPage] Permission denied: cannot edit member outside your tree")
+      return Promise.reject(new Error("Permission denied"))
+    }
+
     const updated = (await updateMember(id, body as any, "desktop-members")) as Member
-    setMembers((prev) => {
-      const next = prev.map((m) => (m.id === id ? { ...m, ...updated } : m))
-      writeSessionJson(MEMBERS_SESSION_KEY, next)
-      return next
-    })
+    setMembers((prev) => prev.map((m) => (m.id === id ? { ...m, ...updated } : m)))
     return updated
   }
 
   async function handleRemoveMember(id: string) {
+    // Verify permission before removing
+    const member = members.find((m) => m.id === id)
+    if (!member) return
+
+    const canRemove = canManageAllMembers || (canManageTreeMembers && treeMemberIds.has(id))
+    if (!canRemove) {
+      console.error("[MembersPage] Permission denied: cannot remove member outside your tree")
+      return
+    }
+
     await deleteMember(id)
-    setMembers((prev) => {
-      const next = prev.filter((m) => m.id !== id)
-      writeSessionJson(MEMBERS_SESSION_KEY, next)
-      return next
-    })
+    setMembers((prev) => prev.filter((m) => m.id !== id))
   }
 
   async function handlePatchInvite(id: string, body: InvitePatchBody) {
     const updated = (await updateInvite(id, body as any, "desktop-members")) as Invite
-    setInvites((prev) => {
-      const next = prev.map((i) => (i.id === id ? { ...i, ...updated } : i))
-      writeSessionJson(INVITES_SESSION_KEY, next)
-      return next
-    })
+    setInvites((prev) => prev.map((i) => (i.id === id ? { ...i, ...updated } : i)))
   }
 
   async function handleRemoveInvite(id: string) {
     await deleteInvite(id)
-    setInvites((prev) => {
-      const next = prev.filter((i) => i.id !== id)
-      writeSessionJson(INVITES_SESSION_KEY, next)
+    setInvites((prev) => prev.filter((i) => i.id !== id))
+  }
+
+  async function handleBatchRemoveMembers(ids: string[]) {
+    // Filter to only remove members the user has permission to remove
+    const allowedIds = ids.filter((id) =>
+      canManageAllMembers || (canManageTreeMembers && treeMemberIds.has(id))
+    )
+
+    if (allowedIds.length === 0) {
+      console.error("[MembersPage] Permission denied: cannot remove any selected members outside your tree")
+      return
+    }
+
+    if (allowedIds.length < ids.length) {
+      console.warn(`[MembersPage] Removed ${ids.length - allowedIds.length} members from batch (permission denied)`)
+    }
+
+    await Promise.all(allowedIds.map((id) => deleteMember(id)))
+    setMembers((prev) => prev.filter((m) => !allowedIds.includes(m.id)))
+    setSelectedMembers((prev) => {
+      const next = new Set(prev)
+      for (const id of allowedIds) next.delete(id)
       return next
     })
   }
@@ -343,12 +478,12 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
   }
 
   return (
-    <div className="relative bg-white">
+    <div className="relative">
       {showBanner && canManageMembers && (
-        <div className="w-full mx-4 my-2 rounded-xl border border-slate-100 bg-gradient-to-r from-blue-50 to-white">
+        <div className={cn("w-full mx-4 my-2 rounded-xl border bg-gradient-to-r", t.bannerBg, t.bannerBorder)}>
           <div className="px-4 py-3">
             <div className="flex items-center justify-between gap-4">
-              <p className="text-sm text-slate-700">
+              <p className={cn("text-sm", t.bannerText)}>
                 Create teams to auto assign members to projects and delegate tasks to team leads
               </p>
               <div className="flex items-center gap-2">
@@ -361,17 +496,17 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
                       // ignore storage failures
                     }
                   }}
-                  className="text-sm font-medium text-blue-600 hover:text-blue-700"
+                  className={cn("text-sm font-medium", t.bannerLink)}
                 >
                   Don't show again
                 </button>
                 <button
                   onClick={() => {}}
-                  className="px-3 py-1.5 text-sm font-semibold text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors"
+                  className={cn("px-3 py-1.5 text-sm font-semibold rounded-md transition-colors", t.btnPrimary)}
                 >
                   Try out it now
                 </button>
-                <button onClick={() => setShowBanner(false)} className="p-1.5 text-slate-400 hover:text-slate-600">
+                <button onClick={() => setShowBanner(false)} className={cn("p-1.5", t.bannerClose)}>
                   <X className="h-4 w-4" />
                 </button>
               </div>
@@ -388,42 +523,51 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
                 onClick={() => setActiveTab("members")}
                 className={cn(
                   "flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg transition-colors",
-                  activeTab === "members" ? "bg-blue-500 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  activeTab === "members" ? t.tabActive : t.tabInactive
                 )}
               >
                 <Users className="h-4 w-4" />
                 Members
-                <span className="ml-1 rounded-full bg-white/20 px-2 py-0.5 text-xs">{visibleMembers.length}</span>
+                <span className={cn("ml-1 rounded-full px-2 py-0.5 text-xs", t.tabBadge)}>{visibleMembers.length}</span>
               </button>
               <button
                 onClick={() => setActiveTab("invites")}
                 className={cn(
                   "flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg transition-colors",
-                  activeTab === "invites" ? "bg-blue-500 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  activeTab === "invites" ? t.tabActive : t.tabInactive
                 )}
               >
                 <UserPlus className="h-4 w-4" />
                 Invites
-                <span className="ml-1 rounded-full bg-white/20 px-2 py-0.5 text-xs">{invites.length}</span>
+                <span className={cn("ml-1 rounded-full px-2 py-0.5 text-xs", t.tabBadge)}>{invites.length}</span>
               </button>
             </div>
 
             <div className="flex items-center gap-2">
               <button
-                onClick={() => setShowFilters(true)}
-                className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-slate-600 hover:text-slate-800 transition-colors"
-              >
-                <SlidersHorizontal className="h-4 w-4" />
-                Filters
-              </button>
-              <button
                 onClick={() => setShowOnboarding(true)}
-                className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-slate-600 hover:text-slate-800 transition-colors"
+                className={cn("flex items-center gap-2 px-3 py-2 text-sm font-medium transition-colors", t.btnSecondary)}
               >
                 <Check className="h-4 w-4" />
                 Onboarding
               </button>
-              <div className="h-4 w-px bg-slate-200" />
+              {canViewMembersTree && (
+                <button
+                  onClick={() => onNavigate?.("people-members-tree")}
+                  className={cn("flex items-center gap-2 px-3 py-2 text-sm font-medium transition-colors", t.btnSecondary)}
+                >
+                  <Network className="h-4 w-4" />
+                  Members tree
+                </button>
+              )}
+              <button
+                onClick={() => setShowFilters(true)}
+                className={cn("flex items-center gap-2 px-3 py-2 text-sm font-medium transition-colors", t.btnSecondary)}
+              >
+                <SlidersHorizontal className="h-4 w-4" />
+                Filters
+              </button>
+              <div className={cn("h-4 w-px", t.divider)} />
               <input
                 ref={memberImportInputRef}
                 type="file"
@@ -438,21 +582,21 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
               />
               <button
                 onClick={() => memberImportInputRef.current?.click()}
-                className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-slate-600 hover:text-slate-800 transition-colors"
+                className={cn("flex items-center gap-2 px-3 py-2 text-sm font-medium transition-colors", t.btnSecondary)}
               >
                 <Upload className="h-4 w-4" />
                 Import
               </button>
               <button
                 onClick={() => {}}
-                className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-slate-600 hover:text-slate-800 transition-colors"
+                className={cn("flex items-center gap-2 px-3 py-2 text-sm font-medium transition-colors", t.btnSecondary)}
               >
                 <Download className="h-4 w-4" />
                 Export
               </button>
               <button
                 onClick={() => setShowAdd(true)}
-                className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-blue-500 rounded-lg hover:bg-blue-600 transition-colors"
+                className={cn("flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg transition-colors", t.btnPrimary)}
               >
                 <UserPlus className="h-4 w-4" />
                 Add members
@@ -468,20 +612,20 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
             {!canManageMembers && (
               <button
                 onClick={() => setActiveTab("members")}
-                className="flex items-center gap-2 rounded-lg bg-blue-500 px-4 py-2 text-sm font-semibold text-white"
+                className={cn("flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold", t.tabActive)}
               >
                 <Users className="h-4 w-4" />
                 Members
-                <span className="ml-1 rounded-full bg-white/20 px-2 py-0.5 text-xs">{visibleMembers.length}</span>
+                <span className={cn("ml-1 rounded-full px-2 py-0.5 text-xs", t.tabBadge)}>{visibleMembers.length}</span>
               </button>
             )}
-            <div className="relative flex-1 max-w-md">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <div className={cn("relative flex-1 max-w-md rounded-lg border", t.searchWrap)}>
+              <Search className={cn("absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2", t.searchIcon)} />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search members..."
-                className="w-full rounded-lg border border-slate-200 bg-white pl-10 pr-4 py-2 text-sm text-slate-700 placeholder:text-slate-400 focus:border-blue-400 focus:outline-none focus:ring-1 focus:ring-blue-400"
+                className={cn("w-full bg-transparent pl-10 pr-4 py-2 text-sm focus:outline-none", t.searchInput)}
               />
             </div>
           </div>
@@ -492,13 +636,14 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
                 disabled={selectedMembers.size === 0}
                 selectedIds={Array.from(selectedMembers)}
                 onRemoveMembers={handleRemoveMembers}
+                isDark={isDark}
               />
             )}
             {canManageMembers && (
               <div className="relative">
                 <button
                   onClick={() => setShowMemberColPicker((v) => !v)}
-                  className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50"
+                  className={cn("flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium shadow-sm transition-colors", isDark ? "border-[#3d4a3d]/40 bg-[#191f31] text-[#bccbb9] hover:bg-[#2e3447]" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50")}
                 >
                   <Table2 className="h-4 w-4" />
                   Columns
@@ -506,8 +651,8 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
                 {showMemberColPicker && (
                   <>
                     <div className="fixed inset-0" onClick={() => setShowMemberColPicker(false)} />
-                    <div className="absolute right-0 top-full z-20 mt-1 w-48 rounded-xl border border-slate-100 bg-white py-2 shadow-xl">
-                      <div className="px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                    <div className={cn("absolute right-0 top-full z-20 mt-1 w-48 rounded-xl border py-2 shadow-xl", t.dropdown)}>
+                      <div className={cn("px-3 py-1.5 text-xs font-semibold uppercase tracking-wider", t.dropdownHeader)}>
                         Show columns
                       </div>
                       {ALL_MEMBER_COLS.map((col) => (
@@ -515,12 +660,14 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
                           key={col.key}
                           onClick={() => toggleMemberCol(col.key)}
                           className={cn(
-                            "flex w-full items-center justify-between px-3 py-2 text-sm transition-colors hover:bg-slate-50",
-                            enabledCols.has(col.key) ? "text-slate-800" : "text-slate-400"
+                            "flex w-full items-center justify-between px-3 py-2 text-sm transition-colors",
+                            enabledCols.has(col.key)
+                              ? isDark ? "text-[#dce1fb] hover:bg-[#2e3447]" : "text-slate-800 hover:bg-slate-50"
+                              : isDark ? "text-[#bccbb9] hover:bg-[#2e3447]" : "text-slate-400 hover:bg-slate-50"
                           )}
                         >
                           {col.label}
-                          {enabledCols.has(col.key) && <Check className="h-3.5 w-3.5 text-blue-500" />}
+                          {enabledCols.has(col.key) && <Check className={cn("h-3.5 w-3.5", isDark ? "text-[#4be277]" : "text-blue-500")} />}
                         </button>
                       ))}
                     </div>
@@ -533,66 +680,82 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
 
         <div className="py-4" />
 
-        <AnimatePresence mode="wait">
-          {activeTab === "members" ? (
-            <motion.div
-              key="members"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.15 }}
-            >
-              <MembersTab
-                members={visibleMembers}
-                onRemoveMember={handleRemoveMember}
-                onPatchMember={handlePatchMember}
-                onNavigate={onNavigate}
-                enabledCols={effectiveEnabledCols}
-                selected={selectedMembers}
-                setSelected={setSelectedMembers}
-                search={search}
-                sortCol={sortCol}
-                sortDir={sortDir}
-                onSort={handleSort}
-                colOrder={colOrder}
-                draggedCol={draggedCol}
-                onDragStart={handleDragStart}
-                onDragOver={handleDragOver}
-                onDrop={handleDrop}
-                onDragEnd={handleDragEnd}
-                canManage={canManageMembers}
-                getRowAllowedEntries={rowAllowedEntriesFor}
-              />
-            </motion.div>
-          ) : (
-            <motion.div
-              key="invites"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.15 }}
-            >
-              <InvitesTab
-                invites={invites}
-                search={search}
-                selected={selectedMembers}
-                setSelected={setSelectedMembers}
-                onPatchInvite={handlePatchInvite}
-                onRemoveInvite={handleRemoveInvite}
-                onNavigate={onNavigate}
-                sortCol={inviteSortCol}
-                sortDir={inviteSortDir}
-                onSort={handleInviteSort}
-                colOrder={inviteColOrder}
-                draggedCol={draggedInviteCol}
-                onDragStart={handleInviteDragStart}
-                onDragOver={handleInviteDragOver}
-                onDrop={handleInviteDrop}
-                onDragEnd={handleInviteDragEnd}
-              />
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {isLoading ? (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.2 }}
+          >
+            {activeTab === "members" ? (
+              <MembersSkeleton isDark={isDark} rowCount={6} />
+            ) : (
+              <InvitesSkeleton isDark={isDark} rowCount={4} />
+            )}
+          </motion.div>
+        ) : (
+          <AnimatePresence mode="wait">
+            {activeTab === "members" ? (
+              <motion.div
+                key="members"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.15 }}
+              >
+                <MembersTab
+                  members={visibleMembers}
+                  onRemoveMember={handleRemoveMember}
+                  onPatchMember={handlePatchMember}
+                  onNavigate={onNavigate}
+                  enabledCols={effectiveEnabledCols}
+                  selected={selectedMembers}
+                  setSelected={setSelectedMembers}
+                  search={search}
+                  sortCol={sortCol}
+                  sortDir={sortDir}
+                  onSort={handleSort}
+                  colOrder={colOrder}
+                  draggedCol={draggedCol}
+                  onDragStart={handleDragStart}
+                  onDragOver={handleDragOver}
+                  onDrop={handleDrop}
+                  onDragEnd={handleDragEnd}
+                  canManage={canManageMembers}
+                  getRowAllowedEntries={rowAllowedEntriesFor}
+                  isDark={isDark}
+                />
+              </motion.div>
+            ) : (
+              <motion.div
+                key="invites"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.15 }}
+              >
+                <InvitesTab
+                  invites={visibleInvites}
+                  search={search}
+                  selected={selectedMembers}
+                  setSelected={setSelectedMembers}
+                  onPatchInvite={handlePatchInvite}
+                  onRemoveInvite={handleRemoveInvite}
+                  onNavigate={onNavigate}
+                  sortCol={inviteSortCol}
+                  sortDir={inviteSortDir}
+                  onSort={handleInviteSort}
+                  colOrder={inviteColOrder}
+                  draggedCol={draggedInviteCol}
+                  onDragStart={handleInviteDragStart}
+                  onDragOver={handleInviteDragOver}
+                  onDrop={handleInviteDrop}
+                  onDragEnd={handleInviteDragEnd}
+                  isDark={isDark}
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        )}
       </div>
 
       <AnimatePresence>

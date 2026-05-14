@@ -5,7 +5,7 @@ import { upsertProfileFromUserRecord } from "./profile-sync.js";
 import { patchProfileSettings } from "./profile-settings.js";
 import { clearProfileAvatar, setProfileAvatarFromUpload, stripBase64DataUrl } from "./profile-avatar.js";
 import { promotePendingMemberCore } from "../members/member-invites.routes.js";
-import { ensureMemberRowForUserRecord } from "../members/ensure-member-from-auth.js";
+import { ensureMemberLinkedRecordsForUserRecord } from "../members/ensure-member-linked-records.js";
 
 /**
  * @param {import("node:http").IncomingMessage} req
@@ -91,9 +91,9 @@ export async function routeAuth(req, res, url, origin) {
         if (db) {
           profile = await upsertProfileFromUserRecord(db, userRecord);
           try {
-            await ensureMemberRowForUserRecord(db, userRecord);
+            await ensureMemberLinkedRecordsForUserRecord(db, userRecord);
           } catch (memberErr) {
-            console.warn("[auth/verify] ensure member row failed:", memberErr instanceof Error ? memberErr.message : memberErr);
+            console.warn("[auth/verify] ensure member-linked records failed:", memberErr instanceof Error ? memberErr.message : memberErr);
           }
         }
       } catch (syncErr) {
@@ -136,11 +136,9 @@ export async function routeAuth(req, res, url, origin) {
     try {
       const decoded = await auth.verifyIdToken(idToken);
       const userRecord = await auth.getUser(decoded.uid);
+      await ensureMemberLinkedRecordsForUserRecord(db, userRecord);
       let q = await db.collection("members").where("firebase_uid", "==", decoded.uid).limit(1).get();
-      if (q.empty) {
-        await ensureMemberRowForUserRecord(db, userRecord);
-        q = await db.collection("members").where("firebase_uid", "==", decoded.uid).limit(1).get();
-      }
+      if (q.empty) q = await db.collection("members").where("firebase_uid", "==", decoded.uid).limit(1).get();
       if (q.empty) {
         sendJson(res, origin, 404, { success: false, error: "No member record for this user." });
         return true;
@@ -334,6 +332,40 @@ export async function routeAuth(req, res, url, origin) {
         return true;
       }
       const msg = e instanceof Error ? e.message : "Lookup failed";
+      sendJson(res, origin, 500, { success: false, error: msg });
+    }
+    return true;
+  }
+
+  if (url.pathname === "/api/auth/check-email" && req.method === "POST") {
+    const db = getDb();
+    if (!db) {
+      sendJson(res, origin, 503, { success: false, error: "Database is not configured" });
+      return true;
+    }
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (e) {
+      sendJson(res, origin, 400, { success: false, error: e instanceof Error ? e.message : "Invalid body" });
+      return true;
+    }
+    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    if (!email || !email.includes("@")) {
+      sendJson(res, origin, 400, { success: false, error: "A valid email is required." });
+      return true;
+    }
+    try {
+      // Check if email exists in members collection
+      const membersSnapshot = await db.collection("members")
+        .where("email", "==", email)
+        .limit(1)
+        .get();
+      
+      const exists = !membersSnapshot.empty;
+      sendJson(res, origin, 200, { success: true, exists });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Check failed";
       sendJson(res, origin, 500, { success: false, error: msg });
     }
     return true;

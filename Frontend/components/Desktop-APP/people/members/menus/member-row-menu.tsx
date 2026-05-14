@@ -17,6 +17,7 @@ export function MemberRowMenu({
   onNavigate,
   allowedEntries,
   contextRequest,
+  isDark = false,
 }: {
   member: Member
   onPatchMember: (id: string, body: MemberPatchBody) => Promise<Member | undefined>
@@ -24,6 +25,7 @@ export function MemberRowMenu({
   onNavigate?: (id: string) => void
   allowedEntries?: MemberEntryAction[]
   contextRequest?: { x: number; y: number; nonce: number } | null
+  isDark?: boolean
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [manageOpen, setManageOpen] = useState(false)
@@ -86,7 +88,7 @@ export function MemberRowMenu({
             computeMenuPosition()
             setMenuOpen(true)
           }}
-          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-500 transition-colors hover:text-slate-700"
+          className={cn("inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors", isDark ? "text-[#bccbb9] hover:text-[#dce1fb]" : "text-slate-500 hover:text-slate-700")}
           title="Row actions"
         >
           <MoreHorizontal className="h-4 w-4" />
@@ -101,7 +103,7 @@ export function MemberRowMenu({
             <div className={cn("fixed inset-0", PORTAL_DROPDOWN_BACKDROP_Z)} aria-hidden onClick={() => setMenuOpen(false)} />
             <div
               role="menu"
-              className={cn("fixed rounded-xl border border-slate-100 bg-white py-1 shadow-lg", PORTAL_DROPDOWN_MENU_Z)}
+              className={cn("fixed rounded-xl border py-1 shadow-lg", isDark ? "border-[#3d4a3d]/40 bg-[#191f31]" : "border-slate-100 bg-white", PORTAL_DROPDOWN_MENU_Z)}
               style={{ top: menuPos.top, left: menuPos.left, width: menuPos.width }}
             >
               {visibleEntries.map((item) => (
@@ -116,8 +118,10 @@ export function MemberRowMenu({
                     setManageOpen(true)
                   }}
                   className={cn(
-                    "flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs transition-colors hover:bg-slate-50",
-                    item.danger ? "text-red-500 hover:bg-red-50" : "text-slate-600",
+                    "flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs transition-colors",
+                    item.danger
+                      ? isDark ? "text-red-400 hover:bg-red-400/10" : "text-red-500 hover:bg-red-50"
+                      : isDark ? "text-[#dce1fb] hover:bg-[#2e3447]" : "text-slate-600 hover:bg-slate-50",
                   )}
                 >
                   {item.icon}
