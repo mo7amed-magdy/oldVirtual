@@ -34,12 +34,11 @@ const MEMBERS_BANNER_DISMISSED_KEY = "vt-members-banner-dismissed-v1"
 export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void } = {}) {
   const { isDark } = useTheme()
   const t = isDark ? dark : light
-  const { user, loading: authLoading } = useAuth()
+  const { user } = useAuth()
   const [activeTab, setActiveTab] = useState<"members" | "invites">("members")
   const fetchingRef = useRef(false)
   const lastFetchRef = useRef<number>(0)
   const [isLoading, setIsLoading] = useState(true)
-  const [hasLoadedOnce, setHasLoadedOnce] = useState(false)
   const [showBanner, setShowBanner] = useState(true)
   const [showAdd, setShowAdd] = useState(false)
   const [showFilters, setShowFilters] = useState(false)
@@ -276,73 +275,32 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
   }
 
   useEffect(() => {
-    // Wait for auth to be ready before fetching
-    if (authLoading) return
-
     const startedAt = Date.now()
     const now = Date.now()
     if (fetchingRef.current || now - lastFetchRef.current < 2000) return
     fetchingRef.current = true
     lastFetchRef.current = now
     setIsLoading(true)
-    
     const ac = new AbortController()
-    let retryCount = 0
-    const maxRetries = 3
-
-    async function fetchWithRetry() {
-      try {
-        const [membersResult, invitesResult] = await Promise.allSettled([
-          getMembers({ signal: ac.signal }),
-          getInvites({ signal: ac.signal }),
-        ])
-
-        const membersSuccess = membersResult.status === "fulfilled"
-        const invitesSuccess = invitesResult.status === "fulfilled"
-
-        if (membersSuccess) {
-          setMembers(membersResult.value as Member[])
-        }
-        if (invitesSuccess) {
-          setInvites(invitesResult.value as Invite[])
-        }
-
-        // If both succeeded, we're done
-        if (membersSuccess && invitesSuccess) {
-          setHasLoadedOnce(true)
-          setIsLoading(false)
-          fetchingRef.current = false
-          return
-        }
-
-        // If we haven't loaded successfully yet and have retries left, retry
-        if (!hasLoadedOnce && retryCount < maxRetries) {
-          retryCount++
-          const delay = Math.min(1000 * Math.pow(2, retryCount), 5000) // Exponential backoff, max 5s
-          setTimeout(() => fetchWithRetry(), delay)
-        } else {
-          // No more retries or already loaded once, just show what we have
-          setHasLoadedOnce(true)
-          setIsLoading(false)
-          fetchingRef.current = false
-        }
-      } catch (error) {
-        // Network error or abort
-        if (!hasLoadedOnce && retryCount < maxRetries) {
-          retryCount++
-          const delay = Math.min(1000 * Math.pow(2, retryCount), 5000)
-          setTimeout(() => fetchWithRetry(), delay)
-        } else {
-          setHasLoadedOnce(true)
-          setIsLoading(false)
-          fetchingRef.current = false
-        }
-      }
-    }
-
-    fetchWithRetry()
+    Promise.allSettled([
+      getMembers({ signal: ac.signal })
+        .then((next) => {
+          setMembers(next as Member[])
+        })
+        .catch(() => {}),
+      getInvites({ signal: ac.signal })
+        .then((next) => {
+          setInvites(next as Invite[])
+        })
+        .catch(() => {}),
+    ]).finally(() => {
+      fetchingRef.current = false
+      const elapsed = Date.now() - startedAt
+      const remaining = Math.max(0, 900 - elapsed)
+      setTimeout(() => setIsLoading(false), remaining)
+    })
     return () => ac.abort()
-  }, [authLoading, hasLoadedOnce])
+  }, [])
 
   useEffect(() => {
     function refetch() {
