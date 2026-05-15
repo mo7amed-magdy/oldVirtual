@@ -27,19 +27,28 @@ interface EnrichedTeam extends TeamWithRelations {
   projectCount: number
 }
 
+// Global cache to prevent loading skeleton flashes on tab switches
+let globalTeamsCache: EnrichedTeam[] | null = null
+let globalLastFetchTime = 0
+let globalFetchPromise: Promise<void> | null = null
+
 export function TeamsPage() {
   const { isDark } = useTheme()
   const t = isDark ? dark : light
   const { user, profile } = useAuth()
-  const [teams, setTeams] = useState<EnrichedTeam[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const fetchingRef = useRef(false)
-  const lastFetchRef = useRef<number>(0)
+  const [teams, setTeams] = useState<EnrichedTeam[]>(globalTeamsCache || [])
+  const [isLoading, setIsLoading] = useState(!globalTeamsCache)
+  const isMountedRef = useRef(true)
   const [search, setSearch] = useState("")
   const [showBanner, setShowBanner] = useState(true)
   const [dontShow, setDontShow] = useState(false)
   const [showModal, setShowModal] = useState(false)
   const [currentMemberRole, setCurrentMemberRole] = useState<string>("")
+
+  useEffect(() => {
+    isMountedRef.current = true
+    return () => { isMountedRef.current = false }
+  }, [])
 
   // Fetch current user's role from members
   useEffect(() => {
@@ -74,24 +83,36 @@ export function TeamsPage() {
   }, [])
 
   // Fetch teams from backend. Initial load and explicit refreshes use skeletons.
-  const fetchTeams = useCallback(async (options?: { showLoading?: boolean }) => {
+  const fetchTeams = useCallback((options?: { showLoading?: boolean; forceRefetch?: boolean }) => {
     const showLoading = options?.showLoading ?? false
+    const forceRefetch = options?.forceRefetch ?? false
     const startedAt = Date.now()
     const now = Date.now()
-    if (fetchingRef.current || now - lastFetchRef.current < 2000) return
-    fetchingRef.current = true
-    lastFetchRef.current = now
-    if (showLoading) setIsLoading(true)
 
-    try {
-      const [teamsData, teamMembersData, teamProjectsData, membersData, projectsData] = await Promise.all([
-        getTeams(),
-        getTeamMembers(),
-        getTeamProjects(),
-        getMembers(),
-        getProjects(),
-      ])
+    if (!forceRefetch && (globalFetchPromise || now - globalLastFetchTime < 2000)) {
+      if (globalFetchPromise) {
+        globalFetchPromise.then(() => {
+          if (!isMountedRef.current) return
+          setTeams(globalTeamsCache || [])
+          if (showLoading && globalTeamsCache) setIsLoading(false)
+        })
+      } else {
+        if (showLoading && globalTeamsCache && isMountedRef.current) setIsLoading(false)
+      }
+      return Promise.resolve()
+    }
 
+    if (showLoading && !globalTeamsCache && isMountedRef.current) {
+      setIsLoading(true)
+    }
+
+    const fetchTask = Promise.all([
+      getTeams(),
+      getTeamMembers(),
+      getTeamProjects(),
+      getMembers(),
+      getProjects(),
+    ]).then(([teamsData, teamMembersData, teamProjectsData, membersData, projectsData]) => {
       // Enrich teams with member and project data
       const enriched: EnrichedTeam[] = teamsData.map((team) => {
         const memberRelations = teamMembersData.filter((tm) => tm.team_id === team.id)
@@ -127,18 +148,36 @@ export function TeamsPage() {
           projectCount: projects.length,
         }
       })
-
-      setTeams(enriched)
-    } catch (err) {
+      globalTeamsCache = enriched
+    }).catch(err => {
       console.error("Failed to fetch teams:", err)
-    } finally {
-      fetchingRef.current = false
+    }).finally(() => {
+      globalLastFetchTime = Date.now()
+      globalFetchPromise = null
+    })
+
+    globalFetchPromise = fetchTask
+
+    return fetchTask.then(() => {
+      if (!isMountedRef.current) return
+      setTeams(globalTeamsCache || [])
+      
+      // If fetch failed, keep skeleton
+      if (!globalTeamsCache) {
+        setIsLoading(true)
+        return
+      }
+
       if (showLoading) {
         const elapsed = Date.now() - startedAt
         const remaining = Math.max(0, 900 - elapsed)
-        setTimeout(() => setIsLoading(false), remaining)
+        setTimeout(() => {
+          if (isMountedRef.current) setIsLoading(false)
+        }, remaining)
+      } else {
+        setIsLoading(false)
       }
-    }
+    })
   }, [])
 
   useEffect(() => {
@@ -171,7 +210,7 @@ export function TeamsPage() {
   async function addTeam(teamData: { name: string; schedule_weekly_report?: boolean }) {
     try {
       await createTeam(teamData)
-      await fetchTeams({ showLoading: true })
+      await fetchTeams({ showLoading: true, forceRefetch: true })
       setShowModal(false)
     } catch (err) {
       console.error("Failed to create team:", err)

@@ -31,20 +31,24 @@ import { MembersSkeleton, InvitesSkeleton } from "../skeletons/members-skeleton"
 
 const MEMBERS_BANNER_DISMISSED_KEY = "vt-members-banner-dismissed-v1"
 
+// Global cache to prevent loading skeleton flashes on tab switches
+let globalMembersCache: Member[] | null = null
+let globalInvitesCache: Invite[] | null = null
+let globalLastFetchTime = 0
+let globalFetchPromise: Promise<void> | null = null
+
 export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void } = {}) {
   const { isDark } = useTheme()
   const t = isDark ? dark : light
   const { user } = useAuth()
   const [activeTab, setActiveTab] = useState<"members" | "invites">("members")
-  const fetchingRef = useRef(false)
-  const lastFetchRef = useRef<number>(0)
-  const [isLoading, setIsLoading] = useState(true)
+  const [isLoading, setIsLoading] = useState(!globalMembersCache)
   const [showBanner, setShowBanner] = useState(true)
   const [showAdd, setShowAdd] = useState(false)
   const [showFilters, setShowFilters] = useState(false)
   const [showOnboarding, setShowOnboarding] = useState(false)
-  const [invites, setInvites] = useState<Invite[]>([])
-  const [members, setMembers] = useState<Member[]>([])
+  const [invites, setInvites] = useState<Invite[]>(globalInvitesCache || [])
+  const [members, setMembers] = useState<Member[]>(globalMembersCache || [])
   const [treeMemberIds, setTreeMemberIds] = useState<Set<string>>(new Set())
   const memberImportInputRef = useRef<HTMLInputElement>(null)
   const [showMemberColPicker, setShowMemberColPicker] = useState(false)
@@ -275,47 +279,94 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
   }
 
   useEffect(() => {
+    let isMounted = true
     const startedAt = Date.now()
     const now = Date.now()
-    if (fetchingRef.current || now - lastFetchRef.current < 2000) return
-    fetchingRef.current = true
-    lastFetchRef.current = now
-    setIsLoading(true)
-    const ac = new AbortController()
-    Promise.allSettled([
-      getMembers({ signal: ac.signal })
+
+    // If currently fetching or fetched very recently
+    if (globalFetchPromise || now - globalLastFetchTime < 2000) {
+      if (globalMembersCache && !globalFetchPromise && isMounted) {
+        setIsLoading(false)
+      }
+      if (globalFetchPromise) {
+        globalFetchPromise.then(() => {
+          if (!isMounted) return
+          setMembers(globalMembersCache || [])
+          setInvites(globalInvitesCache || [])
+          setIsLoading(false)
+        })
+      }
+      return
+    }
+
+    const isStale = now - globalLastFetchTime > 60000 // 1 minute cache for showing loader
+    if (isStale || !globalMembersCache) {
+      setIsLoading(true)
+    }
+
+    const fetchTask = Promise.allSettled([
+      getMembers()
         .then((next) => {
-          setMembers(next as Member[])
+          globalMembersCache = next as Member[]
         })
         .catch(() => {}),
-      getInvites({ signal: ac.signal })
+      getInvites()
         .then((next) => {
-          setInvites(next as Invite[])
+          globalInvitesCache = next as Invite[]
         })
         .catch(() => {}),
-    ]).finally(() => {
-      fetchingRef.current = false
-      const elapsed = Date.now() - startedAt
-      const remaining = Math.max(0, 900 - elapsed)
-      setTimeout(() => setIsLoading(false), remaining)
+    ]).then(() => {
+      globalLastFetchTime = Date.now()
+      globalFetchPromise = null
     })
-    return () => ac.abort()
+
+    globalFetchPromise = fetchTask
+
+    fetchTask.then(() => {
+      if (!isMounted) return
+      setMembers(globalMembersCache || [])
+      setInvites(globalInvitesCache || [])
+      
+      // If the fetch failed, globalMembersCache will still be null.
+      // In that case, keep showing the skeleton loader instead of an empty state,
+      // as the background polling will keep trying to fetch it.
+      if (!globalMembersCache) {
+        setIsLoading(true)
+        return
+      }
+
+      if (isStale) {
+        const elapsed = Date.now() - startedAt
+        const remaining = Math.max(0, 900 - elapsed)
+        setTimeout(() => {
+          if (isMounted) setIsLoading(false)
+        }, remaining)
+      } else {
+        setIsLoading(false)
+      }
+    })
+
+    return () => { isMounted = false }
   }, [])
 
   useEffect(() => {
     function refetch() {
       const now = Date.now()
-      if (fetchingRef.current || now - lastFetchRef.current < 2000) return
-      fetchingRef.current = true
-      lastFetchRef.current = now
-      getMembers()
-        .then((next) => {
-          setMembers(next as Member[])
-        })
-        .catch(() => {})
-        .finally(() => {
-          fetchingRef.current = false
-        })
+      if (globalFetchPromise || now - globalLastFetchTime < 2000) return
+      
+      const fetchTask = Promise.allSettled([
+        getMembers()
+          .then((next) => {
+            globalMembersCache = next as Member[]
+            setMembers(next as Member[])
+          })
+          .catch(() => {})
+      ]).then(() => {
+        globalLastFetchTime = Date.now()
+        globalFetchPromise = null
+      })
+
+      globalFetchPromise = fetchTask
     }
     const onPresencePing = () => {
       void refetch()

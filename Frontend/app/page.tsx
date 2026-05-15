@@ -56,6 +56,7 @@ import { ManagePayrollPage } from "@/components/Desktop-APP/financial/manage-pay
 import { FinancialsOverviewPage } from "@/components/Desktop-APP/financial/financials-overview-page"
 import { SHIFT_STYLE_HUB_REPORTS } from "@/constants/reports/hub-shift-style-reports"
 import { ProjectBudgetsReport } from "@/components/Desktop-APP/reports/project-budgets/project-budgets-report"
+import { ShapeLoader, useDelayedLoading } from "@/components/Desktop-APP/ui/loading-carousel"
 
 function Placeholder({ title }: { title: string }) {
   const { isDark } = useTheme()
@@ -218,7 +219,8 @@ function HomeClient() {
   const [activeItem, setActiveItem] = useState("general")
   const [currentMemberRole, setCurrentMemberRole] = useState<string>("")
   const { isDark } = useTheme()
-  const { isLoggedIn, loading: authLoading, profile, user } = useAuth()
+  const { isLoggedIn, loading: rawAuthLoading, profile, user } = useAuth()
+  const authLoading = useDelayedLoading(rawAuthLoading)
 
   // Fetch user role and set default page
   useEffect(() => {
@@ -266,18 +268,8 @@ function HomeClient() {
     router.replace("/")
   }, [isLoggedIn, inviteToken, router])
 
-  /** Wait for Firebase + redirect handoff; avoids treating the user as signed out while `getRedirectResult` runs. */
   if (authLoading) {
-    return (
-      <div
-        className={cn(
-          "flex min-h-dvh items-center justify-center transition-colors duration-300",
-          isDark ? "bg-[#151b2d]" : "bg-[#f0f4f8]",
-        )}
-      >
-        <p className={cn("text-sm font-medium", isDark ? "text-[#bccbb9]" : "text-slate-500")}>Loading session…</p>
-      </div>
-    )
+    return <ShapeLoader isDark={isDark} />
   }
 
   if (!isLoggedIn) {
@@ -341,16 +333,7 @@ function HomeClient() {
 
 function HomeLoading() {
   const { isDark } = useTheme()
-  return (
-    <div
-      className={cn(
-        "flex min-h-dvh items-center justify-center transition-colors duration-300",
-        isDark ? "bg-[#151b2d]" : "bg-[#f0f4f8]",
-      )}
-    >
-      <p className={cn("text-sm font-medium", isDark ? "text-[#bccbb9]" : "text-slate-500")}>Loading…</p>
-    </div>
-  )
+  return <ShapeLoader isDark={isDark} />
 }
 
 export default function Home() {
