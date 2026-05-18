@@ -732,6 +732,7 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
                   canManage={canManageMembers}
                   getRowAllowedEntries={rowAllowedEntriesFor}
                   isDark={isDark}
+                  currentUserMemberId={currentMemberRecord?.id}
                 />
               </motion.div>
             ) : (

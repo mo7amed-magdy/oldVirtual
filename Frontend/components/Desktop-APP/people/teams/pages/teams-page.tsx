@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useEffect, useCallback, useRef } from "react"
 import { motion, AnimatePresence } from "framer-motion"
-import { Search, Plus, X, Users, Check } from "lucide-react"
+import { Search, Plus, X, Users, Check, ChevronLeft, ChevronRight } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/Desktop-APP/theme-context"
 import { useAuth } from "@/components/Desktop-APP/auth-context"
@@ -207,6 +207,19 @@ export function TeamsPage() {
     [teams, search]
   )
 
+  const [currentPage, setCurrentPage] = useState(1)
+  const rowsPerPage = 5
+  const totalPages = Math.ceil(filtered.length / rowsPerPage)
+
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [search])
+
+  const paginatedTeams = useMemo(() => {
+    const start = (currentPage - 1) * rowsPerPage
+    return filtered.slice(start, start + rowsPerPage)
+  }, [filtered, currentPage, rowsPerPage])
+
   async function addTeam(teamData: { name: string; schedule_weekly_report?: boolean }) {
     try {
       await createTeam(teamData)
@@ -362,9 +375,56 @@ export function TeamsPage() {
                 </tr>
               </thead>
               <tbody className={cn("divide-y", t.tableBorder)}>
-                <TeamsTable teams={filtered} search={search} onDelete={deleteTeam} onAdd={() => setShowModal(true)} isDark={isDark} />
+                <TeamsTable teams={paginatedTeams} search={search} onDelete={deleteTeam} onAdd={() => setShowModal(true)} isDark={isDark} />
               </tbody>
             </table>
+
+            {/* Pagination */}
+            {!isLoading && totalPages > 1 && (
+              <div className={cn("flex items-center justify-between px-5 py-3 border-t", t.tableBorder)}>
+                <div className={cn("text-sm", isDark ? "text-[#bccbb9]" : "text-slate-500")}>
+                  Showing {(currentPage - 1) * rowsPerPage + 1}–{Math.min(currentPage * rowsPerPage, filtered.length)} of {filtered.length}
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={(e) => { e.preventDefault(); setCurrentPage((p) => Math.max(1, p - 1)) }}
+                    disabled={currentPage === 1}
+                    className={cn("p-1 rounded transition-colors disabled:opacity-50 disabled:pointer-events-none", isDark ? "text-[#bccbb9] hover:bg-[#2e3447]" : "text-slate-500 hover:bg-slate-100")}
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+
+                  {(() => {
+                    const items = []
+                    for (let i = 1; i <= totalPages; i++) {
+                      items.push(
+                        <button
+                          key={i}
+                          onClick={(e) => { e.preventDefault(); setCurrentPage(i) }}
+                          className={cn(
+                            "min-w-[28px] h-7 px-1 text-sm rounded transition-colors flex items-center justify-center",
+                            currentPage === i 
+                              ? (isDark ? "bg-[#4be277] text-[#0c1324]" : "bg-blue-500 text-white")
+                              : (isDark ? "text-[#bccbb9] hover:bg-[#2e3447]" : "text-slate-600 hover:bg-slate-100")
+                          )}
+                        >
+                          {i}
+                        </button>
+                      )
+                    }
+                    return items
+                  })()}
+
+                  <button
+                    onClick={(e) => { e.preventDefault(); setCurrentPage((p) => Math.min(totalPages, p + 1)) }}
+                    disabled={currentPage === totalPages}
+                    className={cn("p-1 rounded transition-colors disabled:opacity-50 disabled:pointer-events-none", isDark ? "text-[#bccbb9] hover:bg-[#2e3447]" : "text-slate-500 hover:bg-slate-100")}
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

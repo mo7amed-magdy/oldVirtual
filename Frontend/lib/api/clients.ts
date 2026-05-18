@@ -94,7 +94,26 @@ export async function getClients(): Promise<Client[]> {
   if (!res.ok) throw new Error(`Failed to fetch clients: ${res.status}`)
   const json = await res.json()
   if (!json.success) throw new Error(json.error || "Failed to fetch clients")
-  return json.data.map(mapApiClientToClient)
+  
+  const clients = json.data
+  const budgets = await getClientBudgets()
+  const invoicingMap = new Map<string, ApiClientInvoicing>()
+  
+  // Fetch invoicing for each client
+  for (const client of clients) {
+    try {
+      const invoicing = await getClientInvoicing(client.id)
+      if (invoicing) {
+        invoicingMap.set(client.id, invoicing)
+      }
+    } catch {
+      // Ignore invoicing errors
+    }
+  }
+  
+  return clients.map((apiClient: ApiClient) => 
+    mapApiClientToClient(apiClient, budgets, invoicingMap.get(apiClient.id))
+  )
 }
 
 export async function getClient(id: string): Promise<Client> {
@@ -102,7 +121,11 @@ export async function getClient(id: string): Promise<Client> {
   if (!res.ok) throw new Error(`Failed to fetch client: ${res.status}`)
   const json = await res.json()
   if (!json.success) throw new Error(json.error || "Failed to fetch client")
-  return mapApiClientToClient(json.data)
+  
+  const budgets = await getClientBudgets(id)
+  const invoicing = await getClientInvoicing(id)
+  
+  return mapApiClientToClient(json.data, budgets, invoicing)
 }
 
 export async function createClient(data: Partial<Client>, userId?: string): Promise<Client> {
@@ -126,7 +149,7 @@ export async function createClient(data: Partial<Client>, userId?: string): Prom
   if (!res.ok) throw new Error(`Failed to create client: ${res.status}`)
   const json = await res.json()
   if (!json.success) throw new Error(json.error || "Failed to create client")
-  return mapApiClientToClient(json.data)
+  return mapApiClientToClient(json.data, [], null)
 }
 
 export async function updateClient(id: string, data: Partial<Client>, userId?: string): Promise<Client> {
@@ -146,7 +169,11 @@ export async function updateClient(id: string, data: Partial<Client>, userId?: s
   if (!res.ok) throw new Error(`Failed to update client: ${res.status}`)
   const json = await res.json()
   if (!json.success) throw new Error(json.error || "Failed to update client")
-  return mapApiClientToClient(json.data)
+  
+  const budgets = await getClientBudgets(id)
+  const invoicing = await getClientInvoicing(id)
+  
+  return mapApiClientToClient(json.data, budgets, invoicing)
 }
 
 export async function deleteClient(id: string): Promise<void> {
@@ -227,7 +254,13 @@ export async function updateClientInvoicing(id: string, data: Partial<ApiClientI
 }
 
 // Mappers
-function mapApiClientToClient(apiClient: ApiClient): Client {
+function mapApiClientToClient(
+  apiClient: ApiClient, 
+  budgets: ApiClientBudget[] = [], 
+  invoicing: ApiClientInvoicing | null = null
+): Client {
+  const clientBudget = budgets.find(b => b.clientId === apiClient.id)
+  
   return {
     id: apiClient.id,
     status: (apiClient as any).status === "archived" ? "archived" : "active",
@@ -239,8 +272,29 @@ function mapApiClientToClient(apiClient: ApiClient): Client {
     email: apiClient.emailAddresses,
     clientMember: apiClient.memberId,
     projects: [],
-    budget: null,
-    invoicing: {
+    budget: clientBudget ? {
+      type: clientBudget.type as "hourly" | "fixed" | "retainer" | "none",
+      basedOn: clientBudget.basedOn as "per_person" | "per_project" | "total",
+      cost: clientBudget.cost,
+      notifyAt: clientBudget.notifyAtPct,
+      resets: clientBudget.resets as "monthly" | "quarterly" | "yearly" | "never",
+      startDate: clientBudget.startDate,
+    } : null,
+    invoicing: invoicing ? {
+      custom: invoicing.customForClient,
+      notes: invoicing.notes,
+      netTerms: invoicing.netTermsDays,
+      taxRate: invoicing.taxRate,
+      autoInvoicing: invoicing.autoInvoicing,
+      autoAmountBasis: invoicing.autoInvoiceAmountBasedOn as "hourly" | "fixed",
+      autoFixedAmount: 0,
+      autoFrequency: invoicing.autoInvoiceFrequency as "weekly" | "biweekly" | "monthly",
+      autoDelaySending: invoicing.autoInvoiceDelayDays,
+      autoReminderDays: invoicing.autoInvoiceReminderDays,
+      autoLineItems: invoicing.autoInvoiceLineItems,
+      autoIncludeNonBillable: invoicing.includeNonBillableTime,
+      autoIncludeExpenses: invoicing.includeExpenses,
+    } : {
       custom: false,
       notes: "",
       netTerms: 30,

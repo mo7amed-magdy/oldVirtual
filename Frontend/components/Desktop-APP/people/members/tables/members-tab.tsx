@@ -1,8 +1,8 @@
 "use client"
 
-import { useMemo, type Dispatch, type SetStateAction } from "react"
+import { useMemo, useState, useEffect, type Dispatch, type SetStateAction } from "react"
 import { motion } from "framer-motion"
-import { ChevronUp, ChevronDown } from "lucide-react"
+import { ChevronUp, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { Member, MemberPatchBody, MemberEntryAction } from "@/types/people/members"
 import { Avatar, StatusDot, Checkbox } from "../primitives"
@@ -29,6 +29,7 @@ export function MembersTab({
   canManage = true,
   getRowAllowedEntries,
   isDark = false,
+  currentUserMemberId,
 }: {
   members: Member[]
   onRemoveMember: (id: string) => void | Promise<void>
@@ -50,6 +51,7 @@ export function MembersTab({
   canManage?: boolean
   getRowAllowedEntries?: (member: Member) => MemberEntryAction[]
   isDark?: boolean
+  currentUserMemberId?: string
 }) {
   const showActionsColumn = canManage
   const filtered = useMemo(() => {
@@ -110,8 +112,17 @@ export function MembersTab({
         return 0
       })
     }
+    
+    if (currentUserMemberId) {
+      const currentUserIndex = result.findIndex(m => m.id === currentUserMemberId)
+      if (currentUserIndex > 0) {
+        const [currentUser] = result.splice(currentUserIndex, 1)
+        result.unshift(currentUser)
+      }
+    }
+    
     return result
-  }, [members, search, sortCol, sortDir])
+  }, [members, search, sortCol, sortDir, currentUserMemberId])
 
   const colConfig = [
     { key: "status", label: "Status" },
@@ -123,7 +134,20 @@ export function MembersTab({
     { key: "teams", label: "Teams" },
     { key: "email", label: "Email" },
   ]
-  const visibleRows = filtered.slice(0, 5)
+
+  const [currentPage, setCurrentPage] = useState(1)
+  const rowsPerPage = 5
+  const totalPages = Math.ceil(filtered.length / rowsPerPage)
+
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [search])
+
+  const visibleRows = useMemo(() => {
+    const start = (currentPage - 1) * rowsPerPage
+    return filtered.slice(start, start + rowsPerPage)
+  }, [filtered, currentPage, rowsPerPage])
+
   const allSelected = canManage && visibleRows.length > 0 && visibleRows.every(m => selected.has(m.id))
 
   function toggleAll() {
@@ -238,6 +262,53 @@ export function MembersTab({
             </tbody>
           </table>
         </div>
+        
+        {/* Pagination */}
+        {totalPages > 1 && (
+          <div className={cn("flex items-center justify-between px-5 py-3 border-t", isDark ? "border-[#3d4a3d]/40" : "border-slate-100")}>
+            <div className={cn("text-sm", isDark ? "text-[#bccbb9]" : "text-slate-500")}>
+              Showing {(currentPage - 1) * rowsPerPage + 1}–{Math.min(currentPage * rowsPerPage, filtered.length)} of {filtered.length}
+            </div>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={(e) => { e.preventDefault(); setCurrentPage((p) => Math.max(1, p - 1)) }}
+                disabled={currentPage === 1}
+                className={cn("p-1 rounded transition-colors disabled:opacity-50 disabled:pointer-events-none", isDark ? "text-[#bccbb9] hover:bg-[#2e3447]" : "text-slate-500 hover:bg-slate-100")}
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+
+              {(() => {
+                const items = []
+                for (let i = 1; i <= totalPages; i++) {
+                  items.push(
+                    <button
+                      key={i}
+                      onClick={(e) => { e.preventDefault(); setCurrentPage(i) }}
+                      className={cn(
+                        "min-w-[28px] h-7 px-1 text-sm rounded transition-colors flex items-center justify-center",
+                        currentPage === i 
+                          ? (isDark ? "bg-[#4be277] text-[#0c1324]" : "bg-blue-500 text-white")
+                          : (isDark ? "text-[#bccbb9] hover:bg-[#2e3447]" : "text-slate-600 hover:bg-slate-100")
+                      )}
+                    >
+                      {i}
+                    </button>
+                  )
+                }
+                return items
+              })()}
+
+              <button
+                onClick={(e) => { e.preventDefault(); setCurrentPage((p) => Math.min(totalPages, p + 1)) }}
+                disabled={currentPage === totalPages}
+                className={cn("p-1 rounded transition-colors disabled:opacity-50 disabled:pointer-events-none", isDark ? "text-[#bccbb9] hover:bg-[#2e3447]" : "text-slate-500 hover:bg-slate-100")}
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )

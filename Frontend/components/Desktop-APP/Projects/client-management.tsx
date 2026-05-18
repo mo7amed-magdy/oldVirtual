@@ -10,6 +10,8 @@ import {
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { createClient, deleteClient, getClients, updateClient } from "@/lib/api"
+import { getMembers } from "@/lib/api/members"
+import type { Member } from "@/types/people/members"
 
 type ClientStatus = "active" | "archived"
 type BudgetType = "hourly" | "fixed" | "retainer" | "none"
@@ -53,14 +55,6 @@ interface Client {
 const PROJECTS = [
   "Frontend Architecture", "API Development", "UI/UX Design System",
   "Mobile App", "Backend Services", "Data Pipeline",
-]
-
-const CLIENT_MEMBERS = [
-  { id: "m1", name: "Sarah Johnson", email: "sarah@acme.com", avatar: "SJ", color: "#6366f1" },
-  { id: "m2", name: "Mike Chen", email: "mike@acme.com", avatar: "MC", color: "#22c55e" },
-  { id: "m3", name: "Emily Davis", email: "emily@acme.com", avatar: "ED", color: "#f59e0b" },
-  { id: "m4", name: "Alex Thompson", email: "alex@acme.com", avatar: "AT", color: "#ec4899" },
-  { id: "m5", name: "Lisa Wang", email: "lisa@acme.com", avatar: "LW", color: "#14b8a6" },
 ]
 
 const INITIAL_CLIENTS: Client[] = [
@@ -227,9 +221,9 @@ function ProjectsSelector({ selected, onChange }: { selected: string[]; onChange
   )
 }
 
-function ClientMemberSelector({ selected, onChange }: { selected: string; onChange: (v: string) => void }) {
+function ClientMemberSelector({ selected, onChange, members }: { selected: string; onChange: (v: string) => void; members: Member[] }) {
   const [open, setOpen] = useState(false)
-  const selectedMember = CLIENT_MEMBERS.find(m => m.id === selected)
+  const selectedMember = members.find(m => m.id === selected)
 
   return (
     <div className="space-y-2">
@@ -250,7 +244,7 @@ function ClientMemberSelector({ selected, onChange }: { selected: string; onChan
         >
           {selectedMember ? (
             <div className="flex items-center gap-2">
-              <div className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold text-white" style={{ backgroundColor: selectedMember.color }}>
+              <div className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold text-white" style={{ backgroundColor: selectedMember.avatarColor }}>
                 {selectedMember.avatar}
               </div>
               <span>{selectedMember.name}</span>
@@ -271,14 +265,14 @@ function ClientMemberSelector({ selected, onChange }: { selected: string; onChan
                 transition={{ duration: 0.12 }}
                 className="absolute left-0 top-full mt-1 z-20 w-full bg-white rounded-xl border border-slate-100 shadow-lg py-1 max-h-48 overflow-y-auto"
               >
-                {CLIENT_MEMBERS.map((member) => (
+                {members.map((member) => (
                   <button
                     key={member.id}
                     type="button"
                     onClick={() => { onChange(member.id); setOpen(false) }}
                     className={cn("w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-slate-50 transition-colors", selected === member.id && "bg-[#22C55E]/5")}
                   >
-                    <div className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold text-white shrink-0" style={{ backgroundColor: member.color }}>
+                    <div className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold text-white shrink-0" style={{ backgroundColor: member.avatarColor }}>
                       {member.avatar}
                     </div>
                     <div className="text-left min-w-0">
@@ -391,7 +385,7 @@ function emptyClient(): Omit<Client, "id" | "status"> {
   }
 }
 
-function ClientModal({ onClose, onSave }: { onClose: () => void; onSave: (c: Omit<Client, "id" | "status">) => void }) {
+function ClientModal({ onClose, onSave, members }: { onClose: () => void; onSave: (c: Omit<Client, "id" | "status">) => void; members: Member[] }) {
   const [tab, setTab] = useState<ModalTab>("General")
   const [form, setForm] = useState(emptyClient())
   const [addressExpanded, setAddressExpanded] = useState(false)
@@ -477,7 +471,7 @@ function ClientModal({ onClose, onSave }: { onClose: () => void; onSave: (c: Omi
                     <FieldLabel required>Name</FieldLabel>
                     <Input value={form.name} onChange={(v) => set("name", v)} placeholder="Client or company name" />
                   </div>
-                  <ClientMemberSelector selected={form.clientMember} onChange={(v) => set("clientMember", v)} />
+                  <ClientMemberSelector selected={form.clientMember} onChange={(v) => set("clientMember", v)} members={members} />
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
                       <FieldLabel>Address</FieldLabel>
@@ -882,15 +876,27 @@ export function Clients() {
   const [tab, setTab] = useState<ClientStatus>("active")
   const [search, setSearch] = useState("")
   const [showModal, setShowModal] = useState(false)
-  const [clients, setClients] = useState<Client[]>(INITIAL_CLIENTS)
+  const [clients, setClients] = useState<Client[]>([])
+  const [members, setMembers] = useState<Member[]>([])
+  const [loading, setLoading] = useState(true)
   useEffect(() => {
     let cancelled = false
-    getClients()
-      .then((rows) => {
-        if (cancelled || !rows?.length) return
-        setClients(rows as unknown as Client[])
+    setLoading(true)
+    Promise.all([getClients(), getMembers()])
+      .then(([clientRows, memberRows]) => {
+        if (cancelled) return
+        setClients(clientRows as unknown as Client[])
+        setMembers(memberRows)
       })
-      .catch(() => {})
+      .catch((err) => {
+        console.error("Failed to fetch data:", err)
+        if (!cancelled) {
+          setClients(INITIAL_CLIENTS)
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
     return () => {
       cancelled = true
     }
@@ -1117,7 +1123,7 @@ export function Clients() {
 
       {/* Modal */}
       <AnimatePresence>
-        {showModal && <ClientModal onClose={() => setShowModal(false)} onSave={(c) => void addClient(c)} />}
+        {showModal && <ClientModal onClose={() => setShowModal(false)} onSave={(c) => void addClient(c)} members={members} />}
       </AnimatePresence>
     </div>
   )
