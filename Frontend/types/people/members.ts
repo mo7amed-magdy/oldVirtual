@@ -17,6 +17,12 @@ export interface Member {
   createdByUid?: string
   name: string
   email: string
+  /** Work email from members row; personal email when stored separately. */
+  personalEmail?: string
+  /** Phone / mobile from members row or member field data. */
+  phone?: string
+  /** Profile photo URL (Firebase Auth / Storage) when available. */
+  avatarUrl?: string
   /** Last IP observed for this member (client-reported via save). */
   lastIp?: string
   avatar: string

@@ -2,70 +2,54 @@
 
 import { Users } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { AvatarStack } from "../primitives"
-import { TeamRowMenu } from "../menus"
+import { peopleTableCellClass, peopleTableRowStyle } from "../../shared/ui"
+import { AvatarStack } from "../primitives/avatar-stack"
+import { TeamRowMenu } from "../menus/team-row-menu"
 import type { TeamWithRelations } from "../types"
 
-interface TeamsTableProps {
+type TeamsTableProps = {
   teams: TeamWithRelations[]
-  search: string
   onDelete: (id: string) => void
-  onAdd: () => void
   isDark?: boolean
+  distributedRowHeight?: number
 }
 
-export function TeamsTable({ teams, search, onDelete, onAdd, isDark = false }: TeamsTableProps) {
-  if (teams.length === 0) {
-    return (
-      <tr>
-        <td colSpan={4} className="px-4 py-8 text-center">
-          <div className="flex flex-col items-center gap-2">
-            <div className={cn("w-10 h-10 rounded-full flex items-center justify-center", isDark ? "bg-[#191f31]" : "bg-slate-100")}>
-              <Users className={cn("w-5 h-5", isDark ? "text-[#3d4a3d]" : "text-slate-300")} />
-            </div>
-            <p className={cn("text-sm", isDark ? "text-[#bccbb9]" : "text-slate-500")}>
-              {search ? `No teams matching "${search}"` : "No teams yet. Create your first team."}
-            </p>
-            {!search && (
-              <button onClick={onAdd} className={cn("text-sm font-medium hover:underline", isDark ? "text-[#4be277]" : "text-blue-500")}>
-                + Add team
-              </button>
-            )}
-          </div>
-        </td>
-      </tr>
-    )
-  }
-
+export function TeamsTable({ teams, onDelete, isDark = false, distributedRowHeight }: TeamsTableProps) {
   return (
     <>
       {teams.map((team) => (
         <tr
           key={team.id}
+          style={peopleTableRowStyle(distributedRowHeight)}
           className={cn("transition-colors", isDark ? "hover:bg-[#191f31]/60" : "hover:bg-slate-50")}
         >
-          <td className="px-4 py-3">
+          <td className={peopleTableCellClass("px-4", distributedRowHeight)}>
             <div className="flex items-center gap-3">
-              <div className={cn("w-8 h-8 rounded-lg flex items-center justify-center shrink-0", isDark ? "bg-purple-500/20" : "bg-purple-100")}>
-                <Users className={cn("w-4 h-4", isDark ? "text-purple-400" : "text-purple-500")} />
+              <div
+                className={cn(
+                  "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg",
+                  isDark ? "bg-purple-500/20" : "bg-purple-100",
+                )}
+              >
+                <Users className={cn("h-4 w-4", isDark ? "text-purple-400" : "text-purple-500")} />
               </div>
               <div>
                 <p className={cn("text-sm font-medium", isDark ? "text-[#dce1fb]" : "text-slate-700")}>{team.name}</p>
                 {team.leads.length > 0 && (
-                  <p className={cn("text-xs", isDark ? "text-[#bccbb9]" : "text-slate-400")}>Lead: {team.leads.join(", ")}</p>
+                  <p className={cn("text-xs", isDark ? "text-[#bccbb9]" : "text-slate-400")}>
+                    Lead: {team.leads.join(", ")}
+                  </p>
                 )}
               </div>
             </div>
           </td>
-          <td className="px-4 py-3">
+          <td className={peopleTableCellClass("px-4", distributedRowHeight)}>
             <div className="flex items-center gap-2">
               <AvatarStack members={team.members} isDark={isDark} />
-              <span className={cn("text-sm", isDark ? "text-[#bccbb9]" : "text-slate-500")}>
-                {team.members.length}
-              </span>
+              <span className={cn("text-sm", isDark ? "text-[#bccbb9]" : "text-slate-500")}>{team.members.length}</span>
             </div>
           </td>
-          <td className="px-4 py-3">
+          <td className={peopleTableCellClass("px-4", distributedRowHeight)}>
             {team.projects.length === 0 ? (
               <span className={cn("text-sm", isDark ? "text-[#3d4a3d]" : "text-slate-400")}>-</span>
             ) : (
@@ -73,20 +57,28 @@ export function TeamsTable({ teams, search, onDelete, onAdd, isDark = false }: T
                 {team.projects.slice(0, 2).map((p) => (
                   <span
                     key={p.id}
-                    className={cn("px-2 py-0.5 rounded text-xs", isDark ? "bg-[#2e3447] text-[#dce1fb]" : "bg-slate-100 text-slate-600")}
+                    className={cn(
+                      "rounded px-2 py-0.5 text-xs",
+                      isDark ? "bg-[#2e3447] text-[#dce1fb]" : "bg-slate-100 text-slate-600",
+                    )}
                   >
                     {p.name}
                   </span>
                 ))}
                 {team.projects.length > 2 && (
-                  <span className={cn("px-2 py-0.5 rounded text-xs", isDark ? "bg-[#2e3447] text-[#bccbb9]" : "bg-slate-100 text-slate-500")}>
+                  <span
+                    className={cn(
+                      "rounded px-2 py-0.5 text-xs",
+                      isDark ? "bg-[#2e3447] text-[#bccbb9]" : "bg-slate-100 text-slate-500",
+                    )}
+                  >
                     +{team.projects.length - 2}
                   </span>
                 )}
               </div>
             )}
           </td>
-          <td className="px-2 py-3">
+          <td className={peopleTableCellClass("px-2", distributedRowHeight)}>
             <TeamRowMenu onEdit={() => {}} onDelete={() => onDelete(team.id)} isDark={isDark} />
           </td>
         </tr>

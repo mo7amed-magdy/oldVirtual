@@ -21,34 +21,48 @@ import {
 } from "@/lib/api"
 import { ALL_MEMBER_COLS } from "@/constants/people/members"
 import type { AddMembersSubmission, Invite, InvitePatchBody, Member, MemberEntryAction, MemberPatchBody } from "@/types/people/members"
-import { AddMembersModal } from "../modals/add-members"
-import { OnboardingModal } from "../modals/onboarding-modal"
-import { BatchActionsDropdown } from "../menus/batch-actions-dropdown"
-import { MembersTab } from "../tables/members-tab"
-import { InvitesTab } from "../tables/invites-tab"
+import { AddMembersModal, OnboardingModal } from "../modals"
+import { BatchActionsDropdown } from "../menus"
+import { MembersTab, InvitesTab } from "../tables"
 import { MemberFiltersPanel } from "../filters/member-filters-panel"
-import { MembersSkeleton, InvitesSkeleton } from "../skeletons/members-skeleton"
-
-const MEMBERS_BANNER_DISMISSED_KEY = "vt-members-banner-dismissed-v1"
-
-// Global cache to prevent loading skeleton flashes on tab switches
-let globalMembersCache: Member[] | null = null
-let globalInvitesCache: Invite[] | null = null
-let globalLastFetchTime = 0
-let globalFetchPromise: Promise<void> | null = null
+import { MembersSkeleton, InvitesSkeleton } from "../skeletons"
+import { MEMBERS_BANNER_DISMISSED_KEY, PEOPLE_TABLE_ROWS_PER_PAGE } from "../../shared/constants"
+import { useCachedMultiList } from "../../shared/hooks"
 
 export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void } = {}) {
   const { isDark } = useTheme()
   const t = isDark ? dark : light
   const { user } = useAuth()
   const [activeTab, setActiveTab] = useState<"members" | "invites">("members")
-  const [isLoading, setIsLoading] = useState(!globalMembersCache)
   const [showBanner, setShowBanner] = useState(true)
   const [showAdd, setShowAdd] = useState(false)
   const [showFilters, setShowFilters] = useState(false)
   const [showOnboarding, setShowOnboarding] = useState(false)
-  const [invites, setInvites] = useState<Invite[]>(globalInvitesCache || [])
-  const [members, setMembers] = useState<Member[]>(globalMembersCache || [])
+
+  const {
+    data: { members, invites },
+    setData: setMembersListData,
+    isLoading,
+  } = useCachedMultiList({
+    namespace: "people-members",
+    lists: {
+      members: { fetch: getMembers },
+      invites: { fetch: getInvites },
+    },
+    loadingKey: "members",
+    staleMs: 60_000,
+    refetchIntervalMs: 50_000,
+    refetchOnVisibility: true,
+    presencePingEvent: "vt-presence-ping",
+    backgroundRefetchKeys: ["members"],
+  })
+
+  const setMembers = (value: Member[] | ((prev: Member[]) => Member[])): void => {
+    setMembersListData("members", value)
+  }
+  const setInvites = (value: Invite[] | ((prev: Invite[]) => Invite[])): void => {
+    setMembersListData("invites", value)
+  }
   const [treeMemberIds, setTreeMemberIds] = useState<Set<string>>(new Set())
   const memberImportInputRef = useRef<HTMLInputElement>(null)
   const [showMemberColPicker, setShowMemberColPicker] = useState(false)
@@ -278,114 +292,6 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
     return isOwnRow ? ["edit-info"] : []
   }
 
-  useEffect(() => {
-    let isMounted = true
-    const startedAt = Date.now()
-    const now = Date.now()
-
-    // If currently fetching or fetched very recently
-    if (globalFetchPromise || now - globalLastFetchTime < 2000) {
-      if (globalMembersCache && !globalFetchPromise && isMounted) {
-        setIsLoading(false)
-      }
-      if (globalFetchPromise) {
-        globalFetchPromise.then(() => {
-          if (!isMounted) return
-          setMembers(globalMembersCache || [])
-          setInvites(globalInvitesCache || [])
-          setIsLoading(false)
-        })
-      }
-      return
-    }
-
-    const isStale = now - globalLastFetchTime > 60000 // 1 minute cache for showing loader
-    if (isStale || !globalMembersCache) {
-      setIsLoading(true)
-    }
-
-    const fetchTask = Promise.allSettled([
-      getMembers()
-        .then((next) => {
-          globalMembersCache = next as Member[]
-        })
-        .catch(() => {}),
-      getInvites()
-        .then((next) => {
-          globalInvitesCache = next as Invite[]
-        })
-        .catch(() => {}),
-    ]).then(() => {
-      globalLastFetchTime = Date.now()
-      globalFetchPromise = null
-    })
-
-    globalFetchPromise = fetchTask
-
-    fetchTask.then(() => {
-      if (!isMounted) return
-      setMembers(globalMembersCache || [])
-      setInvites(globalInvitesCache || [])
-      
-      // If the fetch failed, globalMembersCache will still be null.
-      // In that case, keep showing the skeleton loader instead of an empty state,
-      // as the background polling will keep trying to fetch it.
-      if (!globalMembersCache) {
-        setIsLoading(true)
-        return
-      }
-
-      if (isStale) {
-        const elapsed = Date.now() - startedAt
-        const remaining = Math.max(0, 900 - elapsed)
-        setTimeout(() => {
-          if (isMounted) setIsLoading(false)
-        }, remaining)
-      } else {
-        setIsLoading(false)
-      }
-    })
-
-    return () => { isMounted = false }
-  }, [])
-
-  useEffect(() => {
-    function refetch() {
-      const now = Date.now()
-      if (globalFetchPromise || now - globalLastFetchTime < 2000) return
-      
-      const fetchTask = Promise.allSettled([
-        getMembers()
-          .then((next) => {
-            globalMembersCache = next as Member[]
-            setMembers(next as Member[])
-          })
-          .catch(() => {})
-      ]).then(() => {
-        globalLastFetchTime = Date.now()
-        globalFetchPromise = null
-      })
-
-      globalFetchPromise = fetchTask
-    }
-    const onPresencePing = () => {
-      void refetch()
-    }
-    const id = setInterval(() => {
-      void refetch()
-    }, 50_000)
-    const onVis = () => {
-      if (document.visibilityState === "visible") void refetch()
-    }
-    document.addEventListener("visibilitychange", onVis)
-    window.addEventListener("vt-presence-ping", onPresencePing)
-    return () => {
-      clearInterval(id)
-      document.removeEventListener("visibilitychange", onVis)
-      window.removeEventListener("vt-presence-ping", onPresencePing)
-    }
-  }, [])
-
   async function handleAddMembers(payload: AddMembersSubmission) {
     if (payload.mode === "invites") {
       const created = await createInvitesBulk(
@@ -487,9 +393,9 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
   }
 
   return (
-    <div className="relative">
+    <motion.div className="flex h-full min-h-0 flex-col overflow-hidden">
       {showBanner && canManageMembers && (
-        <div className={cn("w-full mx-4 my-2 rounded-xl border bg-gradient-to-r", t.bannerBg, t.bannerBorder)}>
+        <motion.div className={cn("mx-4 mb-2 mt-1 shrink-0 rounded-xl border bg-gradient-to-r", t.bannerBg, t.bannerBorder)}>
           <div className="px-4 py-3">
             <div className="flex items-center justify-between gap-4">
               <p className={cn("text-sm", t.bannerText)}>
@@ -521,12 +427,12 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
               </div>
             </div>
           </div>
-        </div>
+        </motion.div>
       )}
 
-      <div className="px-4 py-6">
+      <motion.div className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-2">
         {canManageMembers && (
-          <div className="mb-6 flex items-center justify-between gap-4">
+          <div className="mb-4 flex shrink-0 items-center justify-between gap-4">
             <div className="flex items-center gap-2">
               <button
                 onClick={() => setActiveTab("members")}
@@ -614,9 +520,7 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
           </div>
         )}
 
-        <div className="py-4" />
-
-        <div className="mb-4 flex items-center justify-between gap-4">
+        <motion.div className="mb-3 flex shrink-0 items-center justify-between gap-4">
           <div className="flex flex-1 items-center gap-3">
             {!canManageMembers && (
               <button
@@ -685,32 +589,33 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
               </div>
             )}
           </div>
-        </div>
+        </motion.div>
 
-        <div className="py-4" />
-
-        {isLoading ? (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.2 }}
-          >
-            {activeTab === "members" ? (
-              <MembersSkeleton isDark={isDark} rowCount={6} />
-            ) : (
-              <InvitesSkeleton isDark={isDark} rowCount={4} />
-            )}
-          </motion.div>
-        ) : (
-          <AnimatePresence mode="wait">
-            {activeTab === "members" ? (
-              <motion.div
-                key="members"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.15 }}
-              >
+        <motion.div className="flex min-h-0 flex-1 flex-col">
+          {isLoading ? (
+            <motion.div
+              className="flex min-h-0 flex-1 flex-col"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.2 }}
+            >
+              {activeTab === "members" ? (
+                <MembersSkeleton isDark={isDark} rowCount={PEOPLE_TABLE_ROWS_PER_PAGE} fillHeight />
+              ) : (
+                <InvitesSkeleton isDark={isDark} rowCount={PEOPLE_TABLE_ROWS_PER_PAGE} fillHeight />
+              )}
+            </motion.div>
+          ) : (
+            <AnimatePresence mode="wait">
+              {activeTab === "members" ? (
+                <motion.div
+                  key="members"
+                  className="flex h-full min-h-0 flex-1 flex-col"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.15 }}
+                >
                 <MembersTab
                   members={visibleMembers}
                   onRemoveMember={handleRemoveMember}
@@ -733,18 +638,20 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
                   getRowAllowedEntries={rowAllowedEntriesFor}
                   isDark={isDark}
                   currentUserMemberId={currentMemberRecord?.id}
+                  rowsPerPage={PEOPLE_TABLE_ROWS_PER_PAGE}
                 />
-              </motion.div>
-            ) : (
-              <motion.div
-                key="invites"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.15 }}
-              >
-                <InvitesTab
-                  invites={visibleInvites}
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="invites"
+                  className="flex h-full min-h-0 flex-1 flex-col"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.15 }}
+                >
+                  <InvitesTab
+                    invites={visibleInvites}
                   search={search}
                   selected={selectedMembers}
                   setSelected={setSelectedMembers}
@@ -760,13 +667,15 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
                   onDragOver={handleInviteDragOver}
                   onDrop={handleInviteDrop}
                   onDragEnd={handleInviteDragEnd}
-                  isDark={isDark}
-                />
-              </motion.div>
-            )}
-          </AnimatePresence>
-        )}
-      </div>
+                    isDark={isDark}
+                    rowsPerPage={PEOPLE_TABLE_ROWS_PER_PAGE}
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          )}
+        </motion.div>
+      </motion.div>
 
       <AnimatePresence>
         {showAdd && (
@@ -778,6 +687,6 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
         {showOnboarding && <OnboardingModal onClose={() => setShowOnboarding(false)} />}
         {showFilters && <MemberFiltersPanel onClose={() => setShowFilters(false)} />}
       </AnimatePresence>
-    </div>
+    </motion.div>
   )
 }

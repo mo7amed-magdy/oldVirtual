@@ -2,7 +2,7 @@
 
 import { Info } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { ManageableFieldOptionsSelect } from "@/components/Desktop-APP/people/organization-field-select"
+import { ManageableFieldOptionsSelect } from "../../../../shared/organization-field-select"
 import {
   MODAL_INPUT,
   MODAL_LABEL,

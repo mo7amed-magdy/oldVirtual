@@ -1,0 +1,187 @@
+import type { BudgetBase, BudgetReset, BudgetType, Client } from "./types"
+
+export const PROJECT_OPTIONS = [
+  "Frontend Architecture",
+  "API Development",
+  "UI/UX Design System",
+  "Mobile App",
+  "Backend Services",
+  "Data Pipeline",
+]
+
+export const INITIAL_CLIENTS: Client[] = [
+  {
+    id: "c1",
+    status: "active",
+    name: "Acme Corporation",
+    address: "123 Business Ave, New York, NY 10001",
+    phone: "+1 (555) 123-4567",
+    email: "billing@acme.com",
+    clientMember: "m1",
+    projects: ["Frontend Architecture", "API Development"],
+    budget: {
+      type: "hourly",
+      basedOn: "per_project",
+      cost: 150,
+      notifyAt: 80,
+      resets: "monthly",
+      startDate: "2024-01-01",
+    },
+    invoicing: {
+      custom: true,
+      notes: "Net 30 payment terms",
+      netTerms: 30,
+      taxRate: 8.5,
+      autoInvoicing: true,
+      autoAmountBasis: "hourly",
+      autoFixedAmount: 0,
+      autoFrequency: "monthly",
+      autoDelaySending: 0,
+      autoReminderDays: 7,
+      autoLineItems: "detailed_project_user_date",
+      autoIncludeNonBillable: false,
+      autoIncludeExpenses: false,
+    },
+  },
+  {
+    id: "c2",
+    status: "active",
+    name: "TechStart Inc.",
+    address: "456 Innovation Dr, San Francisco, CA 94107",
+    phone: "+1 (555) 987-6543",
+    email: "accounts@techstart.io",
+    clientMember: "m2",
+    projects: ["Mobile App"],
+    budget: {
+      type: "fixed",
+      basedOn: "per_project",
+      cost: 12000,
+      notifyAt: 90,
+      resets: "never",
+      startDate: "2024-02-01",
+    },
+    invoicing: {
+      custom: false,
+      notes: "",
+      netTerms: 15,
+      taxRate: 0,
+      autoInvoicing: false,
+      autoAmountBasis: "hourly",
+      autoFixedAmount: 0,
+      autoFrequency: "monthly",
+      autoDelaySending: 0,
+      autoReminderDays: 7,
+      autoLineItems: "detailed_project_user_date",
+      autoIncludeNonBillable: false,
+      autoIncludeExpenses: false,
+    },
+  },
+  {
+    id: "c3",
+    status: "active",
+    name: "Global Retail Co.",
+    address: "789 Commerce St, Chicago, IL 60601",
+    phone: "+1 (555) 246-8135",
+    email: "finance@globalretail.com",
+    clientMember: "m3",
+    projects: ["UI/UX Design System", "Backend Services"],
+    budget: {
+      type: "retainer",
+      basedOn: "per_person",
+      cost: 8000,
+      notifyAt: 75,
+      resets: "monthly",
+      startDate: "2024-01-15",
+    },
+    invoicing: {
+      custom: true,
+      notes: "Include PO number on all invoices",
+      netTerms: 45,
+      taxRate: 7,
+      autoInvoicing: true,
+      autoAmountBasis: "hourly",
+      autoFixedAmount: 0,
+      autoFrequency: "monthly",
+      autoDelaySending: 0,
+      autoReminderDays: 7,
+      autoLineItems: "detailed_project_user_date",
+      autoIncludeNonBillable: false,
+      autoIncludeExpenses: false,
+    },
+  },
+  {
+    id: "c4",
+    status: "archived",
+    name: "Legacy Systems Ltd.",
+    address: "321 Old Way, Boston, MA 02101",
+    phone: "+1 (555) 111-2222",
+    email: "old@legacy.com",
+    clientMember: "",
+    projects: [],
+    budget: null,
+    invoicing: {
+      custom: false,
+      notes: "",
+      netTerms: 30,
+      taxRate: 5,
+      autoInvoicing: false,
+      autoAmountBasis: "hourly",
+      autoFixedAmount: 0,
+      autoFrequency: "monthly",
+      autoDelaySending: 0,
+      autoReminderDays: 7,
+      autoLineItems: "detailed_project_user_date",
+      autoIncludeNonBillable: false,
+      autoIncludeExpenses: false,
+    },
+  },
+]
+
+export const BUDGET_TYPES: { value: BudgetType; label: string }[] = [
+  { value: "hourly", label: "Hourly rate" },
+  { value: "fixed", label: "Fixed price" },
+  { value: "retainer", label: "Retainer" },
+  { value: "none", label: "No budget" },
+]
+
+export const BUDGET_BASES: { value: BudgetBase; label: string }[] = [
+  { value: "per_person", label: "Per person" },
+  { value: "per_project", label: "Per project" },
+  { value: "total", label: "Total" },
+]
+
+export const BUDGET_RESETS: { value: BudgetReset; label: string }[] = [
+  { value: "monthly", label: "Monthly" },
+  { value: "quarterly", label: "Quarterly" },
+  { value: "yearly", label: "Yearly" },
+  { value: "never", label: "Never" },
+]
+
+export const LINE_ITEM_GROUPS = [
+  {
+    group: "Detailed by project",
+    items: [
+      { value: "detailed_project_user_date", label: "By user, project, and date", example: "Jon Doe · Development (Thu, Jan 1, 2026)" },
+      { value: "detailed_project_date", label: "By project and date", example: "Development (Thu, Jan 1, 2026)" },
+      { value: "detailed_project_user", label: "By user and project", example: "Jon Doe · Development (Jan 1 – Jan 8, 2026)" },
+    ],
+  },
+  {
+    group: "Detailed by to-do",
+    items: [
+      { value: "detailed_todo_user_date", label: "By user, to-do, and date", example: "Jon Doe · Upgrade database (Thu, Jan 1, 2026)" },
+      { value: "detailed_todo_date", label: "By to-do and date", example: "Upgrade database (Thu, Jan 1, 2026)" },
+      { value: "detailed_todo_user", label: "By user and to-do", example: "Jon Doe · Upgrade database (Jan 1 – Jan 8, 2026)" },
+    ],
+  },
+  {
+    group: "Summary",
+    items: [
+      { value: "summary_user_date", label: "By user and date", example: "Jon Doe (Thu, Jan 1, 2026)" },
+      { value: "summary_user", label: "By user", example: "Jon Doe (Jan 1 – Jan 8, 2026)" },
+      { value: "summary_project", label: "By project", example: "Development (Jan 1 – Jan 8, 2026)" },
+      { value: "summary_todo", label: "By to-do", example: "Upgrade database (Jan 1 – Jan 8, 2026)" },
+      { value: "summary_date", label: "By date", example: "Thu, Jan 1, 2026" },
+    ],
+  },
+]

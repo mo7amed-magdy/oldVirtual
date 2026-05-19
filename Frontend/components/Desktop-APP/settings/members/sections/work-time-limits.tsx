@@ -4,7 +4,7 @@ import { useState } from "react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/Desktop-APP/theme-context"
 import { MEMBERS, PAGE_SIZE, SectionLabel, Toggle, MemberAvatar, NumberInput, UnitBadge, Paginator } from "../components/primitives"
-import { Toggle as PeopleMembersToggle } from "@/components/Desktop-APP/people/members/primitives"
+import { Toggle as PeopleMembersToggle } from "@/components/Desktop-APP/people"
 import { DAYS, DEFAULT_ACTIVE_DAYS, DEFAULT_EXPECTED_HRS } from "@/constants/settings/members/work-time-limits"
 
 export default function WorkTimeLimits() {

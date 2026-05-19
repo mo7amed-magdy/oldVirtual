@@ -6,11 +6,12 @@ import { cn } from "@/lib/utils"
 interface MembersSkeletonProps {
   isDark?: boolean
   rowCount?: number
+  fillHeight?: boolean
 }
 
-export function MembersSkeleton({ isDark = false, rowCount = 5 }: MembersSkeletonProps) {
+export function MembersSkeleton({ isDark = false, rowCount = 5, fillHeight = false }: MembersSkeletonProps) {
   return (
-    <div className={cn("rounded-lg border", isDark ? "border-[#3d4a3d]/40 bg-[#0c1324]" : "border-slate-200 bg-white")}>
+    <div className={cn("rounded-lg border", fillHeight && "flex min-h-0 flex-1 flex-col", isDark ? "border-[#3d4a3d]/40 bg-[#0c1324]" : "border-slate-200 bg-white")}>
       <div className={cn("border-b px-4 py-3", isDark ? "border-[#3d4a3d]/40" : "border-slate-200")}>
         <div className="flex items-center gap-4">
           <Skeleton className={cn("h-4 w-4 rounded", isDark ? "bg-[#2e3447]" : "bg-slate-200")} />
@@ -89,13 +90,14 @@ export function MembersSkeleton({ isDark = false, rowCount = 5 }: MembersSkeleto
           ))}
         </tbody>
       </table>
+      {fillHeight && <div className="min-h-0 flex-1" aria-hidden="true" />}
     </div>
   )
 }
 
-export function InvitesSkeleton({ isDark = false, rowCount = 3 }: MembersSkeletonProps) {
+export function InvitesSkeleton({ isDark = false, rowCount = 3, fillHeight = false }: MembersSkeletonProps) {
   return (
-    <div className={cn("rounded-lg border", isDark ? "border-[#3d4a3d]/40 bg-[#0c1324]" : "border-slate-200 bg-white")}>
+    <div className={cn("rounded-lg border", fillHeight && "flex min-h-0 flex-1 flex-col", isDark ? "border-[#3d4a3d]/40 bg-[#0c1324]" : "border-slate-200 bg-white")}>
       <table className="w-full">
         <thead className={cn("border-b", isDark ? "border-[#3d4a3d]/40" : "border-slate-200")}>
           <tr>
@@ -145,8 +147,7 @@ export function InvitesSkeleton({ isDark = false, rowCount = 3 }: MembersSkeleto
           ))}
         </tbody>
       </table>
+      {fillHeight && <div className="min-h-0 flex-1" aria-hidden="true" />}
     </div>
   )
 }
-
-export { MembersSkeleton as default }

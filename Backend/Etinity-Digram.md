@@ -136,6 +136,7 @@ erDiagram
     uuid id PK
     uuid member_id FK
     string name
+    string status
     string street_address
     string city
     string state
@@ -173,6 +174,7 @@ erDiagram
     decimal tax_rate
     boolean auto_invoicing
     string auto_invoice_amount_based_on
+    decimal auto_fixed_amount
     string auto_invoice_frequency
     int auto_invoice_delay_days
     int auto_invoice_reminder_days
@@ -410,3 +412,18 @@ erDiagram
   MEMBER_RELATIONSHIPS ||--o| MEMBERS : created_by
   MEMBERS ||--o| MEMBER_TREE_CACHE : cached_tree
   MEMBER_TREE_CACHE }o--|| MEMBERS : root_of
+
+## Add Client modal → entity fields
+
+| Modal tab | Form field | Entity table.column | Notes |
+|-----------|------------|---------------------|-------|
+| General | Client member | CLIENTS.member_id | Required selector |
+| General | Name | CLIENTS.name | Preview from member; saved on create |
+| General | Address | CLIENTS.street_address, city, state, zip, country | Expandable sub-fields map 1:1 |
+| Contact | Phone | CLIENTS.phone_number | Editable |
+| Contact | Email | CLIENTS.email_addresses | Preview from member profile |
+| Projects | Project list | CLIENT_PROJECTS.project_id | Many rows per client |
+| Budget | Type, based on, cost, notify %, resets, start date | CLIENT_BUDGETS.* | Optional when type is none |
+| Invoicing | Custom, notes, net terms, tax rate | CLIENT_INVOICING.* | When custom override enabled |
+| Invoicing | Auto invoicing + amount basis, fixed amount, frequency, delay, reminder, line items, toggles | CLIENT_INVOICING.* | Includes auto_fixed_amount |
+| (list) | Active / archived | CLIENTS.status | Not in modal; used on clients table |

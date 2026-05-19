@@ -40,13 +40,34 @@ function effectiveTrackingStatusFromDoc(doc) {
   return "offline";
 }
 
-function mapLegacyMember(doc) {
+function mapLegacyMember(doc, profilePhotoUrl = "") {
   const first = typeof doc.first_name === "string" ? doc.first_name : "";
   const last = typeof doc.last_name === "string" ? doc.last_name : "";
+  const name = `${first} ${last}`.trim() || "Unnamed member";
+  const avatarUrl =
+    profilePhotoUrl ||
+    (typeof doc.photo_url === "string" ? doc.photo_url : "") ||
+    (typeof doc.photoURL === "string" ? doc.photoURL : "") ||
+    (typeof doc.avatar_url === "string" ? doc.avatar_url : "");
+  const initials =
+    name
+      .split(/\s+/)
+      .map((p) => p[0])
+      .join("")
+      .slice(0, 2)
+      .toUpperCase() || "??";
   return {
     ...normalizeDoc(doc),
-    name: `${first} ${last}`.trim() || "Unnamed member",
-    email: doc.work_email || "",
+    name,
+    email: doc.work_email || doc.personal_email || "",
+    personalEmail: typeof doc.personal_email === "string" ? doc.personal_email : "",
+    phone:
+      (typeof doc.phone_number === "string" ? doc.phone_number : "") ||
+      (typeof doc.mobile === "string" ? doc.mobile : "") ||
+      (typeof doc.phone === "string" ? doc.phone : ""),
+    avatarUrl,
+    avatar: avatarUrl ? initials : initials,
+    avatarColor: typeof doc.avatar_color === "string" ? doc.avatar_color : "#3b82f6",
     lastIp: doc.ip_address || "",
     trackingStatus: effectiveTrackingStatusFromDoc(doc),
     role: doc.role || "User",
@@ -54,6 +75,32 @@ function mapLegacyMember(doc) {
     limits: doc.weekly_limit || null,
     dateAdded: formatDate(doc.date_added),
   };
+}
+
+async function mapMembersWithProfilePhotos(db, docs) {
+  const rows = docs.map((d) => ({ id: d.id, ...d.data() }));
+  const uids = [
+    ...new Set(
+      rows
+        .map((r) => (typeof r.firebase_uid === "string" ? r.firebase_uid : ""))
+        .filter(Boolean),
+    ),
+  ];
+  const photoByUid = new Map();
+  if (uids.length > 0) {
+    const { USER_PROFILES_COLLECTION } = await import("../auth/profile-collection-name.js");
+    const refs = uids.map((uid) => db.collection(USER_PROFILES_COLLECTION).doc(uid));
+    const snaps = await db.getAll(...refs);
+    for (const snap of snaps) {
+      if (!snap.exists) continue;
+      const photoURL = snap.data()?.photoURL;
+      if (typeof photoURL === "string" && photoURL) photoByUid.set(snap.id, photoURL);
+    }
+  }
+  return rows.map((row) => {
+    const uid = typeof row.firebase_uid === "string" ? row.firebase_uid : "";
+    return mapLegacyMember(row, uid ? photoByUid.get(uid) || "" : "");
+  });
 }
 
 export async function routeCompatibility(req, res, url, db, origin) {
@@ -75,7 +122,7 @@ export async function routeCompatibility(req, res, url, db, origin) {
   const membersRoot = url.pathname === "/api/members" || url.pathname === "/api/v1/members";
   if (membersRoot && req.method === "GET") {
     const snapshot = await db.collection("members").orderBy("date_added", "desc").limit(200).get();
-    const members = snapshot.docs.map((d) => mapLegacyMember({ id: d.id, ...d.data() }));
+    const members = await mapMembersWithProfilePhotos(db, snapshot.docs);
     sendJson(res, origin, 200, { success: true, data: members, members });
     return true;
   }
@@ -111,7 +158,8 @@ export async function routeCompatibility(req, res, url, db, origin) {
     if (id === "events" || id === "batch-delete") return false;
     const doc = await db.collection("members").doc(id).get();
     if (!doc.exists) return sendJson(res, origin, 404, { success: false, error: "Not found" }), true;
-    sendJson(res, origin, 200, { success: true, data: mapLegacyMember({ id: doc.id, ...doc.data() }) });
+    const [mapped] = await mapMembersWithProfilePhotos(db, [doc]);
+    sendJson(res, origin, 200, { success: true, data: mapped });
     return true;
   }
   if (membersMatch?.[1] && (req.method === "PUT" || req.method === "PATCH")) {

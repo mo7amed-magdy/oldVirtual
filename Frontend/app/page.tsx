@@ -8,14 +8,20 @@ import { useAuth } from "@/components/Desktop-APP/auth-context"
 import { getMembers } from "@/lib/api/members"
 import { CompleteRegistrationGate } from "@/components/Desktop-APP/auth/complete-registration-gate"
 import { useBodyScrollLock } from "@/components/Desktop-APP/auth/use-body-scroll-lock"
-import { InviteAcceptForm } from "@/components/Desktop-APP/people/invite-accept-form"
+import { InviteAcceptForm, MembersPage, MemberTreePage, TeamsPage } from "@/components/Desktop-APP/people"
 import DesktopAuthPage from "@/components/Desktop-APP/Auth-page/auth-webpage"
 import { cn } from "@/lib/utils"
 import { Sidebar } from "@/components/Desktop-APP/sidebar"
 import { Topbar } from "@/components/Desktop-APP/topbar"
 import { DashboardContainer } from "@/components/Desktop-APP/dashboard/dashboard-container/index"
 import { CommandCenter } from "@/components/Desktop-APP/dashboard/command-center/index"
-import { ProjectManagementOverview } from "@/components/Desktop-APP/Projects/Overview"
+import {
+  ProjectManagementOverview,
+  Projects,
+  Tasks,
+  Clients,
+  TimeOffRequestsPage,
+} from "@/components/Desktop-APP/Projects"
 import { SettingsAllPage } from "@/components/Desktop-APP/settings/settings-all"
 import OrganizationSettingsPage from "@/components/Desktop-APP/settings/organization/sections/main"
 import MembersSettings from "@/components/Desktop-APP/settings/members/sections/members"
@@ -31,19 +37,12 @@ import { TimesheetsApprovalsContent } from "@/components/Desktop-APP/timesheets/
 import { ActivityScreenshots } from "@/components/Desktop-APP/activity/screenshots"
 import { ActivityAppsContent } from "@/components/Desktop-APP/activity/apps"
 import { ActivityURLsContent } from "@/components/Desktop-APP/activity/urls"
-import { Projects } from "@/components/Desktop-APP/Projects/project-management"
-import { Tasks } from "@/components/Desktop-APP/Projects/task-management"
-import { Clients } from "@/components/Desktop-APP/Projects/client-management"
-import { TimeOffRequestsPage } from "@/components/Desktop-APP/Projects/time-off-requests-page"
 import { TimeAndActivityReport } from "@/components/Desktop-APP/reports/TimeAndActivity"
 import { AmountsOwedReport } from "@/components/Desktop-APP/reports/AmountsOwed"
 import { DailyTotalsReport } from "@/components/Desktop-APP/reports/DailyTotals"
 import { ReportsAllPage } from "@/components/Desktop-APP/reports/reports-all-page"
 import { WorkSessionsReport } from "@/components/Desktop-APP/reports/WorkSessions"
-import { MembersPage } from "@/components/Desktop-APP/people/members"
-import { MemberTreePage } from "@/components/Desktop-APP/people/members/pages/member-tree-page"
 import { ProfilePage } from "@/components/Desktop-APP/profile/profile-page"
-import { TeamsPage } from "@/components/Desktop-APP/people/teams"
 import { CreatePaymentsPage } from "@/components/Desktop-APP/financial/createpayments"
 import { PaymentRecordsPage } from "@/components/Desktop-APP/financial/payementsrecords"
 import { InvoicesPage } from "@/components/Desktop-APP/financial/invoices"
@@ -305,7 +304,10 @@ function HomeClient() {
         <main className="w-full flex-1 overflow-hidden p-8">
           <div
             className={cn(
-              "scrollbar-hide h-full w-full max-w-full overflow-y-auto rounded-3xl p-8 transition-colors duration-300",
+              "scrollbar-hide h-full w-full max-w-full rounded-3xl p-8 transition-colors duration-300",
+              activeItem === "people-members" || activeItem === "people-teams" || activeItem === "people-members-tree"
+                ? "overflow-hidden"
+                : "overflow-y-auto",
               isDark
                 ? "bg-[#101417] shadow-[0_8px_40px_0_rgba(75,226,119,0.04)]"
                 : "bg-[#ffffff] shadow-lg",

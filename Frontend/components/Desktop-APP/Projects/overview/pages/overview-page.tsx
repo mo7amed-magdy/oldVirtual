@@ -1,4 +1,5 @@
-//components/Projects/Overview.tsx
+"use client"
+
 "use client"
 
 import { useState, useMemo } from "react"

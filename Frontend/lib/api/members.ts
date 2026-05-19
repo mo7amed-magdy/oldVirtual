@@ -35,7 +35,17 @@ function normalizeMember(input: Partial<Member> & Record<string, unknown>): Memb
     asString(input.name) ||
     [asString(input.first_name), asString(input.last_name)].filter(Boolean).join(" ").trim() ||
     "Unknown Member"
-  const email = asString(input.email) || asString(input.work_email) || asString(input.personal_email) || ""
+  const email = asString(input.email) || asString(input.work_email) || ""
+  const personalEmail = asString(input.personalEmail || input.personal_email)
+  const phone = asString(input.phone || input.phone_number || input.phoneNumber || input.mobile || input.mobile_number)
+  const avatarUrl =
+    asString(input.avatarUrl || input.avatar_url || input.photoURL || input.photo_url) ||
+    (() => {
+      const raw = asString(input.avatar)
+      return raw.startsWith("http://") || raw.startsWith("https://") || raw.startsWith("data:image") ? raw : ""
+    })()
+  const initials =
+    name.split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase() || "??"
   return {
     id: asString(input.id),
     memberUid: asString(input.memberUid || input.member_uid || input.id),
@@ -43,10 +53,13 @@ function normalizeMember(input: Partial<Member> & Record<string, unknown>): Memb
     createdBy: asString(input.createdBy || input.created_by),
     createdByUid: asString(input.createdByUid || input.created_by_uid),
     name,
-    email,
+    email: email || personalEmail,
+    personalEmail,
+    phone,
+    avatarUrl,
     lastIp: asString(input.lastIp || input.ip_address || input.last_ip),
-    avatar: asString(input.avatar) || name.split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase() || "??",
-    avatarColor: asString(input.avatarColor) || "#3b82f6",
+    avatar: avatarUrl ? initials : asString(input.avatar) || initials,
+    avatarColor: asString(input.avatarColor || input.avatar_color) || "#3b82f6",
     status: (asString(input.status, "active") as MemberStatus),
     role: (asString(input.role, "User") as MemberRole),
     projects: asNumber(input.projects, 0),

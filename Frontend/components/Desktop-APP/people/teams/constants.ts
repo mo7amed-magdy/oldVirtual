@@ -7,6 +7,3 @@ export const TEAM_STEPS = [
 
 // LocalStorage key for banner dismissed state
 export const TEAM_BANNER_DISMISSED_KEY = "vt-teams-banner-dismissed-v1"
-
-// Session storage key for teams cache
-export const TEAMS_SESSION_KEY = "vt-teams-cache-v1"

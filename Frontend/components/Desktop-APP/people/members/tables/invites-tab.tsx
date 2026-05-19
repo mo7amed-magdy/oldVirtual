@@ -1,10 +1,19 @@
-"use client"
+﻿"use client"
 
 import { useMemo, type Dispatch, type SetStateAction } from "react"
 import { motion } from "framer-motion"
 import { ChevronUp, ChevronDown, Mail } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { Invite, InvitePatchBody } from "@/types/people/members"
+import { PEOPLE_TABLE_ROWS_PER_PAGE } from "../../shared/constants"
+import { usePaginatedTable } from "../../shared/hooks"
+import {
+  PaginatedTableShell,
+  PeopleTableScroll,
+  TablePagination,
+  peopleTableCellClass,
+  peopleTableRowStyle,
+} from "../../shared/ui"
 import { InviteRowActionsMenu } from "../menus/invite-row-actions-menu"
 import { Checkbox } from "../primitives"
 
@@ -26,6 +35,7 @@ export function InvitesTab({
   onDrop,
   onDragEnd,
   isDark = false,
+  rowsPerPage = PEOPLE_TABLE_ROWS_PER_PAGE,
 }: {
   invites: Invite[]
   search: string
@@ -44,6 +54,7 @@ export function InvitesTab({
   onDrop: (col: string) => void
   onDragEnd: () => void
   isDark?: boolean
+  rowsPerPage?: number
 }) {
   const filtered = useMemo(() => {
     const q = (search || "").toLowerCase()
@@ -103,12 +114,19 @@ export function InvitesTab({
     { key: "weeklyLimit", label: "Weekly limit" },
     { key: "status", label: "Status" },
   ]
-  const allSelected = filtered.length > 0 && filtered.every((i) => selected.has(i.id))
+
+  const { currentPage, setCurrentPage, totalPages, visibleRows, fillsRemaining } = usePaginatedTable(
+    filtered,
+    rowsPerPage,
+  )
+
+  const allSelected = visibleRows.length > 0 && visibleRows.every((i) => selected.has(i.id))
 
   function toggleAll() {
     if (allSelected) setSelected(new Set())
-    else setSelected(new Set(filtered.map((i) => i.id)))
+    else setSelected(new Set(visibleRows.map((i) => i.id)))
   }
+
   function toggleOne(id: string) {
     setSelected((prev) => {
       const s = new Set(prev)
@@ -118,17 +136,36 @@ export function InvitesTab({
   }
 
   return (
-    <div className="space-y-4">
-      <div className={cn("rounded-xl border shadow-sm overflow-hidden", isDark ? "bg-[#151b2d] border-[#3d4a3d]/40" : "bg-white border-slate-100")}>
-        <div className="overflow-x-auto scrollbar-hide" style={{ msOverflowStyle: "none", scrollbarWidth: "none" }}>
+    <div className="flex h-full min-h-0 w-full flex-1 flex-col">
+      <PaginatedTableShell
+        isDark={isDark}
+        fillsRemaining={fillsRemaining}
+        isEmpty={filtered.length === 0}
+        emptyContent="No invites found"
+        footer={
+          filtered.length > 0 ? (
+            <TablePagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              totalItems={filtered.length}
+              rowsPerPage={rowsPerPage}
+              onPageChange={setCurrentPage}
+              isDark={isDark}
+            />
+          ) : undefined
+        }
+      >
+        {filtered.length > 0 ? (
+          <PeopleTableScroll fillsRemaining={fillsRemaining} visibleRowCount={visibleRows.length}>
+            {(rowH) => (
           <table className="w-full">
             <thead>
               <tr className={cn("border-b", isDark ? "border-[#3d4a3d]/40" : "border-slate-100")}>
                 <th className="px-5 py-3 w-10">
                   <Checkbox checked={allSelected} onChange={toggleAll} isDark={isDark} />
                 </th>
-                {colOrder.map(key => {
-                  const config = colConfig.find(c => c.key === key)
+                {colOrder.map((key) => {
+                  const config = colConfig.find((c) => c.key === key)
                   if (!config) return null
                   return (
                     <th
@@ -158,69 +195,67 @@ export function InvitesTab({
               </tr>
             </thead>
             <tbody className={cn("divide-y", isDark ? "divide-[#3d4a3d]/40" : "divide-slate-50")}>
-              {filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={9} className={cn("px-5 py-12 text-center text-sm", isDark ? "text-[#bccbb9]" : "text-slate-400")}>
-                    No invites found
-                  </td>
-                </tr>
-              ) : (
-                filtered.map((invite, i) => (
+              {visibleRows.map((invite, i) => (
                   <motion.tr
                     key={invite.id}
                     initial={{ opacity: 0, y: 4 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: i * 0.03 }}
+                    style={peopleTableRowStyle(rowH)}
                     className={cn("group transition-colors", isDark ? "hover:bg-[#191f31]/60" : "hover:bg-slate-50/80", selected.has(invite.id) && (isDark ? "bg-[#4be277]/10" : "bg-blue-50/40"))}
                   >
-                    <td className="px-5 py-3.5">
+                    <td className={peopleTableCellClass("px-5 w-10", rowH)}>
                       <Checkbox checked={selected.has(invite.id)} onChange={() => toggleOne(invite.id)} isDark={isDark} />
                     </td>
-                    {colOrder.map(key => {
-                      if (key === "email") return (
-                        <td key="email" className="px-4 py-3.5">
-                          <div className="flex items-center gap-3">
-                            <div className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-full", isDark ? "bg-blue-500/20" : "bg-blue-100")}>
-                              <Mail className={cn("h-4 w-4", isDark ? "text-blue-400" : "text-blue-400")} />
+                    {colOrder.map((key) => {
+                      if (key === "email") {
+                        return (
+                          <td key="email" className={peopleTableCellClass("px-4", rowH)}>
+                            <div className="flex items-center gap-3">
+                              <div className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-full", isDark ? "bg-blue-500/20" : "bg-blue-100")}>
+                                <Mail className={cn("h-4 w-4", isDark ? "text-blue-400" : "text-blue-400")} />
+                              </div>
+                              <div>
+                                <p className={cn("text-sm font-semibold", isDark ? "text-[#dce1fb]" : "text-slate-700")}>{invite.email}</p>
+                                <p className={cn("text-xs", isDark ? "text-[#bccbb9]" : "text-slate-400")}>
+                                  {invite.listKind === "pending_account" ? "Pending account" : "Invite"}
+                                </p>
+                              </div>
                             </div>
-                            <div>
-                              <p className={cn("text-sm font-semibold", isDark ? "text-[#dce1fb]" : "text-slate-700")}>{invite.email}</p>
-                              <p className={cn("text-xs", isDark ? "text-[#bccbb9]" : "text-slate-400")}>
-                                {invite.listKind === "pending_account" ? "Pending account" : "Invite"}
-                              </p>
-                            </div>
-                          </div>
-                        </td>
-                      )
+                          </td>
+                        )
+                      }
                       if (key === "role") {
                         const displayRole = invite.role === "User" ? "Viewer" : invite.role
-                        return <td key="role" className={cn("px-4 py-3.5 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600")}>{displayRole}</td>
+                        return <td key="role" className={peopleTableCellClass(cn("px-4 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600"), rowH)}>{displayRole}</td>
                       }
-                      if (key === "teams") return <td key="teams" className={cn("px-4 py-3.5 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600")}>{invite.teams}</td>
-                      if (key === "projects") return <td key="projects" className={cn("px-4 py-3.5 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600")}>{invite.projects}</td>
-                      if (key === "payment") return <td key="payment" className={cn("px-4 py-3.5 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600")}>{invite.payment}</td>
-                      if (key === "weeklyLimit") return <td key="weeklyLimit" className={cn("px-4 py-3.5 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600")}>{invite.weeklyLimit}</td>
-                      if (key === "status") return (
-                        <td key="status" className="px-4 py-3.5">
-                          <span
-                            className={cn(
-                              "rounded-full px-2.5 py-0.5 text-xs font-semibold",
-                              invite.status === "Pending" && "bg-emerald-500 text-white",
-                              invite.status === "Pending sign-in" && "bg-amber-500 text-white",
-                              invite.status === "Awaiting signup" && "bg-sky-500 text-white",
-                              invite.status !== "Pending" &&
-                                invite.status !== "Pending sign-in" &&
-                                invite.status !== "Awaiting signup" &&
-                                "bg-slate-200 text-slate-600",
-                            )}
-                          >
-                            {invite.status}
-                          </span>
-                        </td>
-                      )
+                      if (key === "teams") return <td key="teams" className={peopleTableCellClass(cn("px-4 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600"), rowH)}>{invite.teams}</td>
+                      if (key === "projects") return <td key="projects" className={peopleTableCellClass(cn("px-4 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600"), rowH)}>{invite.projects}</td>
+                      if (key === "payment") return <td key="payment" className={peopleTableCellClass(cn("px-4 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600"), rowH)}>{invite.payment}</td>
+                      if (key === "weeklyLimit") return <td key="weeklyLimit" className={peopleTableCellClass(cn("px-4 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600"), rowH)}>{invite.weeklyLimit}</td>
+                      if (key === "status") {
+                        return (
+                          <td key="status" className={peopleTableCellClass("px-4", rowH)}>
+                            <span
+                              className={cn(
+                                "rounded-full px-2.5 py-0.5 text-xs font-semibold",
+                                invite.status === "Pending" && "bg-emerald-500 text-white",
+                                invite.status === "Pending sign-in" && "bg-amber-500 text-white",
+                                invite.status === "Awaiting signup" && "bg-sky-500 text-white",
+                                invite.status !== "Pending" &&
+                                  invite.status !== "Pending sign-in" &&
+                                  invite.status !== "Awaiting signup" &&
+                                  "bg-slate-200 text-slate-600",
+                              )}
+                            >
+                              {invite.status}
+                            </span>
+                          </td>
+                        )
+                      }
                       return null
                     })}
-                    <td className="px-4 py-3.5">
+                    <td className={peopleTableCellClass("px-4", rowH)}>
                       <InviteRowActionsMenu
                         invite={invite}
                         onPatchInvite={onPatchInvite}
@@ -230,12 +265,13 @@ export function InvitesTab({
                       />
                     </td>
                   </motion.tr>
-                ))
-              )}
+              ))}
             </tbody>
           </table>
-        </div>
-      </div>
+            )}
+          </PeopleTableScroll>
+        ) : null}
+      </PaginatedTableShell>
     </div>
   )
 }

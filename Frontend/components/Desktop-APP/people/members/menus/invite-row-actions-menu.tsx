@@ -5,7 +5,7 @@ import { createPortal } from "react-dom"
 import { ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { PORTAL_DROPDOWN_BACKDROP_Z, PORTAL_DROPDOWN_MENU_Z } from "@/constants/people/members"
-import { INVITE_ENTRY_ITEMS } from "../shared/entry-menu-items"
+import { INVITE_ENTRY_ITEMS } from "../config/entry-menu-items"
 import type { Invite, MemberEntryAction, InvitePatchBody } from "@/types/people/members"
 import { InviteManageModal } from "../modals/invite-manage-modal"
 

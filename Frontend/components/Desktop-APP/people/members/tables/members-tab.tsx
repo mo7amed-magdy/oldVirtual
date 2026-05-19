@@ -1,10 +1,19 @@
 "use client"
 
-import { useMemo, useState, useEffect, type Dispatch, type SetStateAction } from "react"
+import { useMemo, type Dispatch, type SetStateAction } from "react"
 import { motion } from "framer-motion"
-import { ChevronUp, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react"
+import { ChevronUp, ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { Member, MemberPatchBody, MemberEntryAction } from "@/types/people/members"
+import { PEOPLE_TABLE_ROWS_PER_PAGE } from "../../shared/constants"
+import { usePaginatedTable } from "../../shared/hooks"
+import {
+  PaginatedTableShell,
+  PeopleTableScroll,
+  TablePagination,
+  peopleTableCellClass,
+  peopleTableRowStyle,
+} from "../../shared/ui"
 import { Avatar, StatusDot, Checkbox } from "../primitives"
 import { MemberRowMenu } from "../menus/member-row-menu"
 
@@ -30,6 +39,7 @@ export function MembersTab({
   getRowAllowedEntries,
   isDark = false,
   currentUserMemberId,
+  rowsPerPage = PEOPLE_TABLE_ROWS_PER_PAGE,
 }: {
   members: Member[]
   onRemoveMember: (id: string) => void | Promise<void>
@@ -52,6 +62,7 @@ export function MembersTab({
   getRowAllowedEntries?: (member: Member) => MemberEntryAction[]
   isDark?: boolean
   currentUserMemberId?: string
+  rowsPerPage?: number
 }) {
   const showActionsColumn = canManage
   const filtered = useMemo(() => {
@@ -135,18 +146,10 @@ export function MembersTab({
     { key: "email", label: "Email" },
   ]
 
-  const [currentPage, setCurrentPage] = useState(1)
-  const rowsPerPage = 5
-  const totalPages = Math.ceil(filtered.length / rowsPerPage)
-
-  useEffect(() => {
-    setCurrentPage(1)
-  }, [search])
-
-  const visibleRows = useMemo(() => {
-    const start = (currentPage - 1) * rowsPerPage
-    return filtered.slice(start, start + rowsPerPage)
-  }, [filtered, currentPage, rowsPerPage])
+  const { currentPage, setCurrentPage, totalPages, visibleRows, fillsRemaining } = usePaginatedTable(
+    filtered,
+    rowsPerPage,
+  )
 
   const allSelected = canManage && visibleRows.length > 0 && visibleRows.every(m => selected.has(m.id))
 
@@ -157,10 +160,28 @@ export function MembersTab({
   function toggleOne(id: string) { setSelected(prev => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s }) }
 
   return (
-    <div className="space-y-4">
-      {/* Table */}
-      <div className={cn("rounded-xl border shadow-sm overflow-hidden", isDark ? "bg-[#151b2d] border-[#3d4a3d]/40" : "bg-white border-slate-100")}>
-        <div className="overflow-x-auto scrollbar-hide" style={{ msOverflowStyle: "none", scrollbarWidth: "none" }}>
+    <div className="flex h-full min-h-0 w-full flex-1 flex-col">
+      <PaginatedTableShell
+        isDark={isDark}
+        fillsRemaining={fillsRemaining}
+        isEmpty={filtered.length === 0}
+        emptyContent="No members found"
+        footer={
+          filtered.length > 0 ? (
+            <TablePagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              totalItems={filtered.length}
+              rowsPerPage={rowsPerPage}
+              onPageChange={setCurrentPage}
+              isDark={isDark}
+            />
+          ) : undefined
+        }
+      >
+        {filtered.length > 0 ? (
+          <PeopleTableScroll fillsRemaining={fillsRemaining} visibleRowCount={visibleRows.length}>
+            {(rowH) => (
           <table className="w-full">
             <thead>
               <tr className={cn("border-b", isDark ? "border-[#3d4a3d]/40" : "border-slate-100")}>
@@ -206,22 +227,16 @@ export function MembersTab({
               </tr>
             </thead>
             <tbody className={cn("divide-y", isDark ? "divide-[#3d4a3d]/40" : "divide-slate-50")}>
-              {filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={canManage ? 11 : 9} className={cn("px-5 py-12 text-center text-sm", isDark ? "text-[#bccbb9]" : "text-slate-400")}>
-                    No members found
-                  </td>
-                </tr>
-              ) : (
-                visibleRows.map((member, i) => (
+              {visibleRows.map((member, i) => (
                   <motion.tr key={member.id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.03 }}
+                    style={peopleTableRowStyle(rowH)}
                     className={cn("group transition-colors", isDark ? "hover:bg-[#191f31]/60" : "hover:bg-slate-50/80", selected.has(member.id) && (isDark ? "bg-[#4be277]/10" : "bg-blue-50/40"))}>
                     {canManage && (
-                      <td className="px-5 py-3.5">
+                      <td className={peopleTableCellClass("px-5 w-10", rowH)}>
                         <Checkbox checked={selected.has(member.id)} onChange={() => toggleOne(member.id)} isDark={isDark} />
                       </td>
                     )}
-                    <td className="px-4 py-3.5">
+                    <td className={peopleTableCellClass("px-4", rowH)}>
                       <div className="flex items-center gap-3">
                         <Avatar initials={member.avatar} color={member.avatarColor} isDark={isDark} />
                         <div>
@@ -231,21 +246,21 @@ export function MembersTab({
                       </div>
                     </td>
                     {colOrder.filter(key => enabledCols.has(key)).map(key => {
-                      if (key === "status") return <td key="status" className="px-4 py-3.5"><StatusDot status={member.trackingStatus} isDark={isDark} /></td>
+                      if (key === "status") return <td key="status" className={peopleTableCellClass("px-4", rowH)}><StatusDot status={member.trackingStatus} isDark={isDark} /></td>
                       if (key === "role") {
                         const displayRole = member.role === "User" ? "Viewer" : member.role
-                        return <td key="role" className={cn("px-4 py-3.5 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600")}>{displayRole}</td>
+                        return <td key="role" className={peopleTableCellClass(cn("px-4 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600"), rowH)}>{displayRole}</td>
                       }
-                      if (key === "projects") return <td key="projects" className={cn("px-4 py-3.5 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600")}>{member.projects}</td>
-                      if (key === "payment") return <td key="payment" className={cn("px-4 py-3.5 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600")}>{member.payment}</td>
-                      if (key === "limits") return <td key="limits" className={cn("px-4 py-3.5 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600")}>{member.limits}</td>
-                      if (key === "date_added") return <td key="date_added" className={cn("px-4 py-3.5 text-sm whitespace-nowrap", isDark ? "text-[#bccbb9]" : "text-slate-600")}>{member.dateAdded}</td>
-                      if (key === "teams") return <td key="teams" className={cn("px-4 py-3.5 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600")}>{(member.teams || []).join(", ")}</td>
-                      if (key === "email") return <td key="email" className={cn("px-4 py-3.5 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600")}>{member.email}</td>
+                      if (key === "projects") return <td key="projects" className={peopleTableCellClass(cn("px-4 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600"), rowH)}>{member.projects}</td>
+                      if (key === "payment") return <td key="payment" className={peopleTableCellClass(cn("px-4 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600"), rowH)}>{member.payment}</td>
+                      if (key === "limits") return <td key="limits" className={peopleTableCellClass(cn("px-4 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600"), rowH)}>{member.limits}</td>
+                      if (key === "date_added") return <td key="date_added" className={peopleTableCellClass(cn("px-4 text-sm whitespace-nowrap", isDark ? "text-[#bccbb9]" : "text-slate-600"), rowH)}>{member.dateAdded}</td>
+                      if (key === "teams") return <td key="teams" className={peopleTableCellClass(cn("px-4 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600"), rowH)}>{(member.teams || []).join(", ")}</td>
+                      if (key === "email") return <td key="email" className={peopleTableCellClass(cn("px-4 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600"), rowH)}>{member.email}</td>
                       return null
                     })}
                     {showActionsColumn && (
-                      <td className="px-4 py-3.5">
+                      <td className={peopleTableCellClass("px-4", rowH)}>
                         <MemberRowMenu
                           member={member}
                           onPatchMember={onPatchMember}
@@ -257,59 +272,14 @@ export function MembersTab({
                       </td>
                     )}
                   </motion.tr>
-                ))
-              )}
+              ))}
             </tbody>
           </table>
-        </div>
-        
-        {/* Pagination */}
-        {totalPages > 1 && (
-          <div className={cn("flex items-center justify-between px-5 py-3 border-t", isDark ? "border-[#3d4a3d]/40" : "border-slate-100")}>
-            <div className={cn("text-sm", isDark ? "text-[#bccbb9]" : "text-slate-500")}>
-              Showing {(currentPage - 1) * rowsPerPage + 1}–{Math.min(currentPage * rowsPerPage, filtered.length)} of {filtered.length}
-            </div>
-            <div className="flex items-center gap-1">
-              <button
-                onClick={(e) => { e.preventDefault(); setCurrentPage((p) => Math.max(1, p - 1)) }}
-                disabled={currentPage === 1}
-                className={cn("p-1 rounded transition-colors disabled:opacity-50 disabled:pointer-events-none", isDark ? "text-[#bccbb9] hover:bg-[#2e3447]" : "text-slate-500 hover:bg-slate-100")}
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-
-              {(() => {
-                const items = []
-                for (let i = 1; i <= totalPages; i++) {
-                  items.push(
-                    <button
-                      key={i}
-                      onClick={(e) => { e.preventDefault(); setCurrentPage(i) }}
-                      className={cn(
-                        "min-w-[28px] h-7 px-1 text-sm rounded transition-colors flex items-center justify-center",
-                        currentPage === i 
-                          ? (isDark ? "bg-[#4be277] text-[#0c1324]" : "bg-blue-500 text-white")
-                          : (isDark ? "text-[#bccbb9] hover:bg-[#2e3447]" : "text-slate-600 hover:bg-slate-100")
-                      )}
-                    >
-                      {i}
-                    </button>
-                  )
-                }
-                return items
-              })()}
-
-              <button
-                onClick={(e) => { e.preventDefault(); setCurrentPage((p) => Math.min(totalPages, p + 1)) }}
-                disabled={currentPage === totalPages}
-                className={cn("p-1 rounded transition-colors disabled:opacity-50 disabled:pointer-events-none", isDark ? "text-[#bccbb9] hover:bg-[#2e3447]" : "text-slate-500 hover:bg-slate-100")}
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
+            )}
+          </PeopleTableScroll>
+        ) : null}
+      </PaginatedTableShell>
     </div>
   )
 }
+

@@ -2,6 +2,12 @@ import { getApiBaseUrl } from "./url"
 
 const API_BASE = getApiBaseUrl()
 
+interface ApiClientProject {
+  id: string
+  clientId: string
+  projectId: string
+}
+
 // Types
 export interface Client {
   id: string
@@ -80,6 +86,7 @@ export interface ApiClientInvoicing {
   taxRate: number
   autoInvoicing: boolean
   autoInvoiceAmountBasedOn: string
+  autoFixedAmount: number
   autoInvoiceFrequency: string
   autoInvoiceDelayDays: number
   autoInvoiceReminderDays: number
@@ -88,32 +95,65 @@ export interface ApiClientInvoicing {
   includeExpenses: boolean
 }
 
+async function getClientProjectLinks(): Promise<ApiClientProject[]> {
+  const res = await fetch(`${API_BASE}/api/client-projects`)
+  if (!res.ok) return []
+  const json = await res.json()
+  if (!json.success) return []
+  return (json.data ?? []).map((row: Record<string, unknown>) => ({
+    id: String(row.id ?? ""),
+    clientId: String(row.clientId ?? row.client_id ?? ""),
+    projectId: String(row.projectId ?? row.project_id ?? ""),
+  }))
+}
+
+async function linkClientProjects(clientId: string, projectIds: string[], assignedBy?: string): Promise<void> {
+  await Promise.all(
+    projectIds.map((projectId) =>
+      fetch(`${API_BASE}/api/client-projects`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          client_id: clientId,
+          project_id: projectId,
+          assigned_by: assignedBy ?? "",
+        }),
+      }),
+    ),
+  )
+}
+
 // API Functions
 export async function getClients(): Promise<Client[]> {
   const res = await fetch(`${API_BASE}/api/clients`)
   if (!res.ok) throw new Error(`Failed to fetch clients: ${res.status}`)
   const json = await res.json()
   if (!json.success) throw new Error(json.error || "Failed to fetch clients")
-  
+
   const clients = json.data
-  const budgets = await getClientBudgets()
+  const [budgets, projectLinks] = await Promise.all([getClientBudgets(), getClientProjectLinks()])
   const invoicingMap = new Map<string, ApiClientInvoicing>()
-  
-  // Fetch invoicing for each client
+
   for (const client of clients) {
     try {
       const invoicing = await getClientInvoicing(client.id)
-      if (invoicing) {
-        invoicingMap.set(client.id, invoicing)
-      }
+      if (invoicing) invoicingMap.set(client.id, invoicing)
     } catch {
       // Ignore invoicing errors
     }
   }
-  
-  return clients.map((apiClient: ApiClient) => 
-    mapApiClientToClient(apiClient, budgets, invoicingMap.get(apiClient.id))
-  )
+
+  return clients.map((apiClient: ApiClient) => {
+    const projectIds = projectLinks
+      .filter((link) => link.clientId === apiClient.id)
+      .map((link) => link.projectId)
+    return mapApiClientToClient(
+      apiClient,
+      budgets,
+      invoicingMap.get(apiClient.id),
+      projectIds,
+    )
+  })
 }
 
 export async function getClient(id: string): Promise<Client> {
@@ -125,7 +165,9 @@ export async function getClient(id: string): Promise<Client> {
   const budgets = await getClientBudgets(id)
   const invoicing = await getClientInvoicing(id)
   
-  return mapApiClientToClient(json.data, budgets, invoicing)
+  const projectLinks = await getClientProjectLinks()
+  const projectIds = projectLinks.filter((l) => l.clientId === id).map((l) => l.projectId)
+  return mapApiClientToClient(json.data, budgets, invoicing, projectIds)
 }
 
 export async function createClient(data: Partial<Client>, userId?: string): Promise<Client> {
@@ -149,7 +191,52 @@ export async function createClient(data: Partial<Client>, userId?: string): Prom
   if (!res.ok) throw new Error(`Failed to create client: ${res.status}`)
   const json = await res.json()
   if (!json.success) throw new Error(json.error || "Failed to create client")
-  return mapApiClientToClient(json.data, [], null)
+  return mapApiClientToClient(json.data, [], null, data.projects ?? [])
+}
+
+/** Creates client row plus optional budget, invoicing, and project links. */
+export async function createClientWithDetails(
+  data: Omit<Client, "id" | "status">,
+  userId?: string,
+): Promise<Client> {
+  const created = await createClient(data, userId)
+
+  if (data.budget && data.budget.type !== "none") {
+    await createClientBudget({
+      clientId: created.id,
+      type: data.budget.type,
+      basedOn: data.budget.basedOn,
+      cost: data.budget.cost,
+      notifyAtPct: data.budget.notifyAt,
+      resets: data.budget.resets,
+      startDate: data.budget.startDate || undefined,
+    } as Partial<ApiClientBudget>, userId)
+  }
+
+  if (data.invoicing.custom || data.invoicing.autoInvoicing) {
+    await createClientInvoicing({
+      clientId: created.id,
+      customForClient: data.invoicing.custom,
+      notes: data.invoicing.notes,
+      netTermsDays: data.invoicing.netTerms,
+      taxRate: data.invoicing.taxRate,
+      autoInvoicing: data.invoicing.autoInvoicing,
+      autoInvoiceAmountBasedOn: data.invoicing.autoAmountBasis,
+      autoFixedAmount: data.invoicing.autoFixedAmount,
+      autoInvoiceFrequency: data.invoicing.autoFrequency,
+      autoInvoiceDelayDays: data.invoicing.autoDelaySending,
+      autoInvoiceReminderDays: data.invoicing.autoReminderDays,
+      autoInvoiceLineItems: data.invoicing.autoLineItems,
+      includeNonBillableTime: data.invoicing.autoIncludeNonBillable,
+      includeExpenses: data.invoicing.autoIncludeExpenses,
+    } as Partial<ApiClientInvoicing>, userId)
+  }
+
+  if (data.projects.length > 0) {
+    await linkClientProjects(created.id, data.projects, userId)
+  }
+
+  return getClient(created.id)
 }
 
 export async function updateClient(id: string, data: Partial<Client>, userId?: string): Promise<Client> {
@@ -255,9 +342,10 @@ export async function updateClientInvoicing(id: string, data: Partial<ApiClientI
 
 // Mappers
 function mapApiClientToClient(
-  apiClient: ApiClient, 
-  budgets: ApiClientBudget[] = [], 
-  invoicing: ApiClientInvoicing | null = null
+  apiClient: ApiClient,
+  budgets: ApiClientBudget[] = [],
+  invoicing: ApiClientInvoicing | null = null,
+  projectIds: string[] = [],
 ): Client {
   const clientBudget = budgets.find(b => b.clientId === apiClient.id)
   
@@ -271,7 +359,7 @@ function mapApiClientToClient(
     phone: apiClient.phoneNumber,
     email: apiClient.emailAddresses,
     clientMember: apiClient.memberId,
-    projects: [],
+    projects: projectIds,
     budget: clientBudget ? {
       type: clientBudget.type as "hourly" | "fixed" | "retainer" | "none",
       basedOn: clientBudget.basedOn as "per_person" | "per_project" | "total",

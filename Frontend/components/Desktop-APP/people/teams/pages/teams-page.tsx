@@ -1,54 +1,45 @@
 "use client"
 
-import { useMemo, useState, useEffect, useCallback, useRef } from "react"
+import { useMemo, useState, useEffect } from "react"
 import { motion, AnimatePresence } from "framer-motion"
-import { Search, Plus, X, Users, Check, ChevronLeft, ChevronRight } from "lucide-react"
+import { Search, Plus, X, Users, Check } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/Desktop-APP/theme-context"
 import { useAuth } from "@/components/Desktop-APP/auth-context"
 import { dark, light } from "@/constants/ui/people"
 import { TEAM_BANNER_DISMISSED_KEY } from "../constants"
+import { PEOPLE_TABLE_ROWS_PER_PAGE } from "../../shared/constants"
+import { useCachedList, usePaginatedTable } from "../../shared/hooks"
+import { PeopleTableScroll, TablePagination } from "../../shared/ui"
 import { TeamsTable } from "../tables"
 import { AddTeamModal } from "../modals"
-import type { TeamWithRelations } from "../types"
+import { fetchEnrichedTeams, type EnrichedTeam } from "../lib/enrich-teams"
 import { TeamsSkeleton } from "../skeletons/teams-skeleton"
-import {
-  getTeams,
-  createTeam,
-  deleteTeam as deleteTeamApi,
-  getTeamMembers,
-  getTeamProjects,
-} from "@/lib/api/teams"
+import { createTeam, deleteTeam as deleteTeamApi } from "@/lib/api/teams"
 import { getMembers } from "@/lib/api/members"
-import { getProjects } from "@/lib/api/projects"
-
-interface EnrichedTeam extends TeamWithRelations {
-  memberCount: number
-  projectCount: number
-}
-
-// Global cache to prevent loading skeleton flashes on tab switches
-let globalTeamsCache: EnrichedTeam[] | null = null
-let globalLastFetchTime = 0
-let globalFetchPromise: Promise<void> | null = null
 
 export function TeamsPage() {
   const { isDark } = useTheme()
   const t = isDark ? dark : light
-  const { user, profile } = useAuth()
-  const [teams, setTeams] = useState<EnrichedTeam[]>(globalTeamsCache || [])
-  const [isLoading, setIsLoading] = useState(!globalTeamsCache)
-  const isMountedRef = useRef(true)
+  const { user } = useAuth()
+  const {
+    data: teams,
+    setData: setTeams,
+    isLoading,
+    refetch: refetchTeams,
+  } = useCachedList<EnrichedTeam[]>({
+    cacheKey: "people:teams",
+    fetch: fetchEnrichedTeams,
+    onError: (err) => console.error("Failed to fetch teams:", err),
+    refetchIntervalMs: 50_000,
+    refetchOnVisibility: true,
+    backgroundRefetch: { showLoading: true },
+  })
   const [search, setSearch] = useState("")
   const [showBanner, setShowBanner] = useState(true)
   const [dontShow, setDontShow] = useState(false)
   const [showModal, setShowModal] = useState(false)
   const [currentMemberRole, setCurrentMemberRole] = useState<string>("")
-
-  useEffect(() => {
-    isMountedRef.current = true
-    return () => { isMountedRef.current = false }
-  }, [])
 
   // Fetch current user's role from members
   useEffect(() => {
@@ -82,148 +73,18 @@ export function TeamsPage() {
     }
   }, [])
 
-  // Fetch teams from backend. Initial load and explicit refreshes use skeletons.
-  const fetchTeams = useCallback((options?: { showLoading?: boolean; forceRefetch?: boolean }) => {
-    const showLoading = options?.showLoading ?? false
-    const forceRefetch = options?.forceRefetch ?? false
-    const startedAt = Date.now()
-    const now = Date.now()
-
-    if (!forceRefetch && (globalFetchPromise || now - globalLastFetchTime < 2000)) {
-      if (globalFetchPromise) {
-        globalFetchPromise.then(() => {
-          if (!isMountedRef.current) return
-          setTeams(globalTeamsCache || [])
-          if (showLoading && globalTeamsCache) setIsLoading(false)
-        })
-      } else {
-        if (showLoading && globalTeamsCache && isMountedRef.current) setIsLoading(false)
-      }
-      return Promise.resolve()
-    }
-
-    if (showLoading && !globalTeamsCache && isMountedRef.current) {
-      setIsLoading(true)
-    }
-
-    const fetchTask = Promise.all([
-      getTeams(),
-      getTeamMembers(),
-      getTeamProjects(),
-      getMembers(),
-      getProjects(),
-    ]).then(([teamsData, teamMembersData, teamProjectsData, membersData, projectsData]) => {
-      // Enrich teams with member and project data
-      const enriched: EnrichedTeam[] = teamsData.map((team) => {
-        const memberRelations = teamMembersData.filter((tm) => tm.team_id === team.id)
-        const projectRelations = teamProjectsData.filter((tp) => tp.team_id === team.id)
-
-        const members = memberRelations.map((mr) => {
-          const member = membersData.find((m) => m.id === mr.member_id)
-          return {
-            id: mr.member_id,
-            name: member?.name || "Unknown",
-            avatar: member?.avatar || member?.name?.slice(0, 2).toUpperCase() || "?",
-            color: member?.avatarColor || "#6366f1",
-            is_lead: mr.is_lead,
-          }
-        })
-
-        const leads = members.filter((m) => m.is_lead).map((m) => m.name)
-
-        const projects = projectRelations.map((pr) => {
-          const project = projectsData.find((p) => p.id === pr.project_id)
-          return {
-            id: pr.project_id,
-            name: project?.name || "Unknown Project",
-          }
-        })
-
-        return {
-          ...team,
-          members,
-          projects,
-          leads,
-          memberCount: members.length,
-          projectCount: projects.length,
-        }
-      })
-      globalTeamsCache = enriched
-    }).catch(err => {
-      console.error("Failed to fetch teams:", err)
-    }).finally(() => {
-      globalLastFetchTime = Date.now()
-      globalFetchPromise = null
-    })
-
-    globalFetchPromise = fetchTask
-
-    return fetchTask.then(() => {
-      if (!isMountedRef.current) return
-      setTeams(globalTeamsCache || [])
-      
-      // If fetch failed, keep skeleton
-      if (!globalTeamsCache) {
-        setIsLoading(true)
-        return
-      }
-
-      if (showLoading) {
-        const elapsed = Date.now() - startedAt
-        const remaining = Math.max(0, 900 - elapsed)
-        setTimeout(() => {
-          if (isMountedRef.current) setIsLoading(false)
-        }, remaining)
-      } else {
-        setIsLoading(false)
-      }
-    })
-  }, [])
-
-  useEffect(() => {
-    fetchTeams({ showLoading: true })
-  }, [fetchTeams])
-
-  // Periodic refetch
-  useEffect(() => {
-    function refetch() {
-      void fetchTeams({ showLoading: true })
-    }
-    const id = setInterval(() => {
-      void refetch()
-    }, 50_000)
-    const onVis = () => {
-      if (document.visibilityState === "visible") void refetch()
-    }
-    document.addEventListener("visibilitychange", onVis)
-    return () => {
-      clearInterval(id)
-      document.removeEventListener("visibilitychange", onVis)
-    }
-  }, [fetchTeams])
-
   const filtered = useMemo(
     () => teams.filter((t) => t.name.toLowerCase().includes(search.toLowerCase())),
     [teams, search]
   )
 
-  const [currentPage, setCurrentPage] = useState(1)
-  const rowsPerPage = 5
-  const totalPages = Math.ceil(filtered.length / rowsPerPage)
-
-  useEffect(() => {
-    setCurrentPage(1)
-  }, [search])
-
-  const paginatedTeams = useMemo(() => {
-    const start = (currentPage - 1) * rowsPerPage
-    return filtered.slice(start, start + rowsPerPage)
-  }, [filtered, currentPage, rowsPerPage])
+  const { currentPage, setCurrentPage, totalPages, visibleRows: paginatedTeams, fillsRemaining } =
+    usePaginatedTable(filtered, PEOPLE_TABLE_ROWS_PER_PAGE)
 
   async function addTeam(teamData: { name: string; schedule_weekly_report?: boolean }) {
     try {
       await createTeam(teamData)
-      await fetchTeams({ showLoading: true, forceRefetch: true })
+      await refetchTeams({ showLoading: true, forceRefetch: true })
       setShowModal(false)
     } catch (err) {
       console.error("Failed to create team:", err)
@@ -251,7 +112,7 @@ export function TeamsPage() {
   }
 
   return (
-    <div className="relative">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden">
       {/* Benefits banner - only for privileged roles */}
       <AnimatePresence>
         {showBanner && canManageTeams && (
@@ -260,7 +121,7 @@ export function TeamsPage() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, height: 0, marginBottom: 0 }}
             transition={{ duration: 0.2 }}
-            className={cn("relative rounded-2xl px-6 py-5 overflow-hidden mx-4 my-2", t.bannerBg, t.bannerBorder)}
+            className={cn("relative mx-4 mb-2 mt-1 shrink-0 overflow-hidden rounded-2xl px-6 py-5", t.bannerBg, t.bannerBorder)}
           >
             <button
               onClick={handleDismissBanner}
@@ -326,9 +187,8 @@ export function TeamsPage() {
         )}
       </AnimatePresence>
 
-      <div className="px-4 py-6">
-        {/* Tab + Search + Add row */}
-        <div className="mb-4 flex items-center justify-between gap-4">
+      <div className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-2">
+        <div className="mb-3 flex shrink-0 items-center justify-between gap-4">
           <div className="flex flex-1 items-center gap-3">
             <button className={cn("flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold", t.tabActive)}>
               <Users className="h-4 w-4" />
@@ -359,12 +219,35 @@ export function TeamsPage() {
           </div>
         </div>
 
-        <div className="py-4" />
-
-        {isLoading ? (
-          <TeamsSkeleton isDark={isDark} rowCount={4} />
-        ) : (
-          <div className={cn("rounded-lg border", t.tableBorder, t.tableBg)}>
+        <motion.div className="flex min-h-0 flex-1 flex-col">
+          {isLoading ? (
+            <TeamsSkeleton isDark={isDark} rowCount={PEOPLE_TABLE_ROWS_PER_PAGE} fillHeight />
+          ) : (
+            <motion.div
+              className={cn(
+                "flex min-h-0 flex-col overflow-hidden rounded-lg border",
+                fillsRemaining && "flex-1",
+                t.tableBorder,
+                t.tableBg,
+              )}
+            >
+            {filtered.length === 0 ? (
+              <motion.div className="flex flex-1 flex-col items-center justify-center px-4 py-16">
+                <motion.div className={cn("mb-2 flex h-10 w-10 items-center justify-center rounded-full", isDark ? "bg-[#191f31]" : "bg-slate-100")}>
+                  <Users className={cn("h-5 w-5", isDark ? "text-[#3d4a3d]" : "text-slate-300")} />
+                </motion.div>
+                <p className={cn("text-sm", isDark ? "text-[#bccbb9]" : "text-slate-500")}>
+                  {search ? `No teams matching "${search}"` : "No teams yet. Create your first team."}
+                </p>
+                {!search && canManageTeams && (
+                  <button onClick={() => setShowModal(true)} className={cn("mt-2 text-sm font-medium hover:underline", isDark ? "text-[#4be277]" : "text-blue-500")}>
+                    + Add team
+                  </button>
+                )}
+              </motion.div>
+            ) : (
+              <PeopleTableScroll fillsRemaining={fillsRemaining} visibleRowCount={paginatedTeams.length}>
+                {(rowH) => (
             <table className="w-full">
               <thead className={cn("border-b", t.tableBorder)}>
                 <tr className={t.tableHeader}>
@@ -375,58 +258,27 @@ export function TeamsPage() {
                 </tr>
               </thead>
               <tbody className={cn("divide-y", t.tableBorder)}>
-                <TeamsTable teams={paginatedTeams} search={search} onDelete={deleteTeam} onAdd={() => setShowModal(true)} isDark={isDark} />
+                <TeamsTable teams={paginatedTeams} onDelete={deleteTeam} isDark={isDark} distributedRowHeight={rowH} />
               </tbody>
             </table>
-
-            {/* Pagination */}
-            {!isLoading && totalPages > 1 && (
-              <div className={cn("flex items-center justify-between px-5 py-3 border-t", t.tableBorder)}>
-                <div className={cn("text-sm", isDark ? "text-[#bccbb9]" : "text-slate-500")}>
-                  Showing {(currentPage - 1) * rowsPerPage + 1}–{Math.min(currentPage * rowsPerPage, filtered.length)} of {filtered.length}
-                </div>
-                <div className="flex items-center gap-1">
-                  <button
-                    onClick={(e) => { e.preventDefault(); setCurrentPage((p) => Math.max(1, p - 1)) }}
-                    disabled={currentPage === 1}
-                    className={cn("p-1 rounded transition-colors disabled:opacity-50 disabled:pointer-events-none", isDark ? "text-[#bccbb9] hover:bg-[#2e3447]" : "text-slate-500 hover:bg-slate-100")}
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-
-                  {(() => {
-                    const items = []
-                    for (let i = 1; i <= totalPages; i++) {
-                      items.push(
-                        <button
-                          key={i}
-                          onClick={(e) => { e.preventDefault(); setCurrentPage(i) }}
-                          className={cn(
-                            "min-w-[28px] h-7 px-1 text-sm rounded transition-colors flex items-center justify-center",
-                            currentPage === i 
-                              ? (isDark ? "bg-[#4be277] text-[#0c1324]" : "bg-blue-500 text-white")
-                              : (isDark ? "text-[#bccbb9] hover:bg-[#2e3447]" : "text-slate-600 hover:bg-slate-100")
-                          )}
-                        >
-                          {i}
-                        </button>
-                      )
-                    }
-                    return items
-                  })()}
-
-                  <button
-                    onClick={(e) => { e.preventDefault(); setCurrentPage((p) => Math.min(totalPages, p + 1)) }}
-                    disabled={currentPage === totalPages}
-                    className={cn("p-1 rounded transition-colors disabled:opacity-50 disabled:pointer-events-none", isDark ? "text-[#bccbb9] hover:bg-[#2e3447]" : "text-slate-500 hover:bg-slate-100")}
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
+                )}
+              </PeopleTableScroll>
             )}
-          </div>
-        )}
+
+            {filtered.length > 0 && (
+              <TablePagination
+                currentPage={currentPage}
+                totalPages={totalPages}
+                totalItems={filtered.length}
+                rowsPerPage={PEOPLE_TABLE_ROWS_PER_PAGE}
+                onPageChange={setCurrentPage}
+                isDark={isDark}
+                borderClassName={t.tableBorder}
+              />
+            )}
+          </motion.div>
+          )}
+        </motion.div>
       </div>
 
       {/* Modal */}
