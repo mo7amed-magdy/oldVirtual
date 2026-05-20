@@ -1,5 +1,7 @@
 "use client"
 
+import { useClientFormTheme } from "../form-styles"
+
 export function Input({
   value,
   onChange,
@@ -11,13 +13,14 @@ export function Input({
   placeholder?: string
   type?: string
 }) {
+  const theme = useClientFormTheme()
   return (
     <input
       type={type}
       value={value}
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}
-      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#22C55E]/20 focus:border-[#22C55E] transition-colors"
+      className={theme.control}
     />
   )
 }

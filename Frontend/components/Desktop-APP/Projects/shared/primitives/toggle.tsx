@@ -1,6 +1,7 @@
 "use client"
 
 import { cn } from "@/lib/utils"
+import { useClientFormTheme } from "../form-styles"
 
 export function Toggle({
   checked,
@@ -11,6 +12,7 @@ export function Toggle({
   onChange: () => void
   label?: string
 }) {
+  const theme = useClientFormTheme()
   return (
     <label className="flex items-center gap-2.5 cursor-pointer select-none">
       <button
@@ -20,7 +22,7 @@ export function Toggle({
         onClick={onChange}
         className={cn(
           "relative inline-flex h-5 w-9 shrink-0 rounded-full border-2 border-transparent transition-colors duration-200",
-          checked ? "bg-[#22C55E]" : "bg-slate-200",
+          checked ? theme.toggle.on : theme.toggle.off,
         )}
       >
         <span
@@ -30,7 +32,7 @@ export function Toggle({
           )}
         />
       </button>
-      {label && <span className="text-sm text-slate-600">{label}</span>}
+      {label && <span className={cn("text-sm", theme.page.modalText)}>{label}</span>}
     </label>
   )
 }

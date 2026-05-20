@@ -6,6 +6,7 @@ export * from "./clients"
 
 // Projects API
 export * from "./projects"
+export * from "./project-details"
 
 // Tasks API
 export * from "./tasks"

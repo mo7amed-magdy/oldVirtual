@@ -1,18 +1,19 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import { Search, Upload, Plus, Users, Building2, DollarSign, FileText } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/Desktop-APP/theme-context"
 import { dark, light } from "@/constants/ui/people"
 import { createClientWithDetails, deleteClient, getClients, getProjects, updateClient } from "@/lib/api"
+import type { Project } from "@/lib/api/projects"
 import { getMembers } from "@/lib/api/members"
 import type { Member } from "@/types/people/members"
 import { PEOPLE_TABLE_ROWS_PER_PAGE } from "@/components/Desktop-APP/people/shared/constants"
-import { usePaginatedTable } from "@/components/Desktop-APP/people/shared/hooks"
+import { useCachedMultiList, usePaginatedTable } from "@/components/Desktop-APP/people/shared/hooks"
+import { readCache } from "@/components/Desktop-APP/people/shared/hooks/list-cache-registry"
 import { PeopleTableScroll, TablePagination, peopleTableCellClass, peopleTableRowStyle } from "@/components/Desktop-APP/people/shared/ui"
-import { INITIAL_CLIENTS } from "../constants"
 import type { Client, ClientFormData, ClientStatus } from "../types"
 import { exportClientsToExcel } from "../utils"
 import { AutoInvoicingBadge } from "../components/auto-invoicing-badge"
@@ -22,7 +23,12 @@ import { ClientModal } from "../modals/client-modal"
 import { UnlinkedClientMembersModal } from "../modals/unlinked-client-members-modal"
 import { PendingClientMembersBanner } from "../components/pending-client-members-banner"
 import { getUnlinkedClientMembers } from "../lib/unlinked-client-members"
-import { bannerEnterExit, fade, rowTransition, slideUp } from "../lib/motion"
+import { bannerEnterExit, rowTransition, slideUp } from "../lib/motion"
+import { ClientsSkeleton } from "../skeletons/clients-skeleton"
+
+async function fetchClientsForCache(): Promise<Client[]> {
+  return (await getClients()) as unknown as Client[]
+}
 
 export function ClientsPage() {
   const { isDark } = useTheme()
@@ -32,35 +38,41 @@ export function ClientsPage() {
   const [showModal, setShowModal] = useState(false)
   const [modalInitialMemberId, setModalInitialMemberId] = useState<string | undefined>()
   const [showUnlinkedModal, setShowUnlinkedModal] = useState(false)
-  const [clients, setClients] = useState<Client[]>([])
-  const [members, setMembers] = useState<Member[]>([])
-  const [projectNames, setProjectNames] = useState<Record<string, string>>({})
-  const [loading, setLoading] = useState(true)
 
-  useEffect(() => {
-    let cancelled = false
-    setLoading(true)
-    Promise.all([getClients(), getMembers(), getProjects()])
-      .then(([clientRows, memberRows, projectRows]) => {
-        if (cancelled) return
-        const nameMap = Object.fromEntries(projectRows.map((p) => [p.id, p.name]))
-        setProjectNames(nameMap)
-        setClients(clientRows as unknown as Client[])
-        setMembers(memberRows)
-      })
-      .catch((err) => {
-        console.error("Failed to fetch data:", err)
-        if (!cancelled) {
-          setClients(INITIAL_CLIENTS)
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [])
+  const {
+    data: { clients, members, projects },
+    setData: setClientsListData,
+    isLoading,
+  } = useCachedMultiList({
+    namespace: "pm-clients",
+    lists: {
+      clients: { fetch: fetchClientsForCache },
+      members: { fetch: getMembers },
+      projects: { fetch: getProjects },
+    },
+    loadingKey: "clients",
+    staleMs: 60_000,
+    refetchIntervalMs: 50_000,
+    refetchOnVisibility: true,
+    backgroundRefetchKeys: ["clients"],
+    initialData: {
+      members: readCache<Member[]>("people-members:members") ?? [],
+      projects: [] as Project[],
+      clients: [] as Client[],
+    },
+    onError: (err) => {
+      console.error("Failed to fetch clients data:", err)
+    },
+  })
+
+  const setClients = (value: Client[] | ((prev: Client[]) => Client[])): void => {
+    setClientsListData("clients", value)
+  }
+
+  const projectNames = useMemo(
+    () => Object.fromEntries(projects.map((p) => [p.id, p.name])),
+    [projects],
+  )
 
   const counts = useMemo(
     () => ({
@@ -123,7 +135,7 @@ export function ClientsPage() {
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       <AnimatePresence>
-        {!loading && unlinkedClientMembers.length > 0 && (
+        {!isLoading && unlinkedClientMembers.length > 0 && (
           <motion.div
             key="pending-banner"
             {...bannerEnterExit}
@@ -143,6 +155,17 @@ export function ClientsPage() {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.25, delay: 0.05 }}
       >
+        {isLoading ? (
+          <motion.div
+            className="flex min-h-0 flex-1 flex-col"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.2 }}
+          >
+            <ClientsSkeleton isDark={isDark} rowCount={PEOPLE_TABLE_ROWS_PER_PAGE} fillHeight />
+          </motion.div>
+        ) : (
+          <>
         <div className="mb-3 flex shrink-0 items-center justify-between gap-4">
           <div className="flex flex-1 items-center gap-3">
             {(["active", "archived"] as const).map((statusTab) => (
@@ -204,32 +227,17 @@ export function ClientsPage() {
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col">
-          <AnimatePresence mode="wait">
-            {loading ? (
-              <motion.div
-                key="loading"
-                {...fade}
-                className={cn(
-                  "flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border",
-                  t.tableBorder,
-                  t.tableBg,
-                )}
-              >
-                <div className={cn("flex flex-1 items-center justify-center text-sm", t.tableCellMuted)}>
-                  Loading clients…
-                </div>
-              </motion.div>
-            ) : (
-              <motion.div
-                key="loaded"
-                {...fade}
-                className={cn(
-                  "flex min-h-0 flex-col overflow-hidden rounded-lg border",
-                  fillsRemaining && "flex-1",
-                  t.tableBorder,
-                  t.tableBg,
-                )}
-              >
+            <motion.div
+              className={cn(
+                "flex min-h-0 flex-col overflow-hidden rounded-lg border",
+                fillsRemaining && "flex-1",
+                t.tableBorder,
+                t.tableBg,
+              )}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.15 }}
+            >
                 <AnimatePresence mode="wait">
                   {filtered.length === 0 ? (
                     <motion.div
@@ -383,10 +391,10 @@ export function ClientsPage() {
                     </motion.div>
                   )}
                 </AnimatePresence>
-              </motion.div>
-            )}
-          </AnimatePresence>
+            </motion.div>
         </div>
+          </>
+        )}
       </motion.div>
 
       <AnimatePresence>

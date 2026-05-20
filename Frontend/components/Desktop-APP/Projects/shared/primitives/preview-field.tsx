@@ -1,5 +1,7 @@
 "use client"
 
+import { useClientFormTheme } from "../form-styles"
+
 export function PreviewField({
   value,
   placeholder = "—",
@@ -7,9 +9,10 @@ export function PreviewField({
   value: string
   placeholder?: string
 }) {
+  const theme = useClientFormTheme()
   return (
-    <div className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-700">
-      {value.trim() ? value : <span className="text-slate-400">{placeholder}</span>}
+    <div className={`flex items-center ${theme.preview}`}>
+      {value.trim() ? value : <span className={theme.hint}>{placeholder}</span>}
     </div>
   )
 }

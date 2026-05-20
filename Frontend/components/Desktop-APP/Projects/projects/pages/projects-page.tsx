@@ -1,7 +1,5 @@
 "use client"
 
-"use client"
-
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import {
@@ -25,18 +23,36 @@ import {
   FolderArchive,
   Info,
   X,
-  Calendar,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { getProjects } from "@/lib/api"
+import {
+  archiveProject as archiveProjectApi,
+  createProjectWithDetails,
+  deleteProject as deleteProjectApi,
+  fetchEnrichedProjects,
+  type CreateProjectFormPayload,
+  type EnrichedProjectListContext,
+} from "@/lib/api"
 import type { Team } from "@/lib/api/teams"
 import { useAuth } from "@/components/Desktop-APP/auth-context"
-import { MultiSelect } from "@/components/Desktop-APP/people/teams/primitives"
+import { useTheme } from "@/components/Desktop-APP/theme-context"
+import { dark, light } from "@/constants/ui/people"
+import { PEOPLE_TABLE_ROWS_PER_PAGE } from "@/components/Desktop-APP/people/shared/constants"
+import { useCachedMultiList, usePaginatedTable } from "@/components/Desktop-APP/people/shared/hooks"
+import {
+  PeopleTableScroll,
+  TablePagination,
+  peopleTableCellClass,
+  peopleTableRowStyle,
+} from "@/components/Desktop-APP/people/shared/ui"
+import { FORM_SCROLL_HIDDEN } from "../../shared/form-styles"
+import { DatePickerField, MultiSelectField, SelectField } from "../../shared/primitives"
+import { ProjectNamesPreviewButton } from "../components/project-names-preview-button"
 import { fetchUserTeams } from "../lib/fetch-user-teams"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/Desktop-APP/ui/popover"
+import { rowTransition, slideUp, toolbarEnter } from "../lib/motion"
+import { ProjectsSkeleton } from "../skeletons"
 
-const MODAL_SCROLL_HIDDEN =
-  "min-h-0 flex-1 overflow-y-auto px-7 py-6 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+const MODAL_SCROLL_HIDDEN = cn("min-h-0 flex-1 px-7 py-6", FORM_SCROLL_HIDDEN)
 
 interface Project {
   id: string
@@ -91,57 +107,6 @@ const ADD_PROJECT_TABS = ["general", "members", "budget", "teams"] as const
 type AddProjectTab = (typeof ADD_PROJECT_TABS)[number]
 type BudgetLimitsTab = "project-budget" | "member-limits"
 
-const projects: Project[] = [
-  {
-    id: "1", name: "Frontend Architecture", color: "#6366f1", status: "active",
-    teams: ["Engineering"], members: 5, memberLimit: 8,
-    todos: { done: 12, total: 20 },
-    budget: { spent: 4200, total: 8000, currency: "$" },
-  },
-  {
-    id: "2", name: "API Development", color: "#22c55e", status: "active",
-    teams: ["Backend", "DevOps"], members: 3, memberLimit: null,
-    todos: { done: 8, total: 15 },
-    budget: { spent: 2100, total: 5000, currency: "$" },
-  },
-  {
-    id: "3", name: "UI/UX Design System", color: "#f59e0b", status: "active",
-    teams: ["Design"], members: 4, memberLimit: 4,
-    todos: { done: 22, total: 22 },
-    budget: { spent: 3600, total: 6000, currency: "$" },
-  },
-  {
-    id: "4", name: "Mobile App", color: "#ec4899", status: "active",
-    teams: ["Mobile", "Design"], members: 6, memberLimit: 10,
-    todos: { done: 5, total: 30 },
-    budget: null,
-  },
-  {
-    id: "5", name: "Backend Services", color: "#14b8a6", status: "active",
-    teams: ["Backend"], members: 2, memberLimit: null,
-    todos: { done: 18, total: 25 },
-    budget: { spent: 1800, total: 4000, currency: "$" },
-  },
-  {
-    id: "6", name: "Data Pipeline", color: "#8b5cf6", status: "active",
-    teams: ["Data", "Backend"], members: 3, memberLimit: 5,
-    todos: { done: 9, total: 18 },
-    budget: { spent: 900, total: 3000, currency: "$" },
-  },
-  {
-    id: "7", name: "Legacy Migration", color: "#64748b", status: "archived",
-    teams: ["Engineering"], members: 4, memberLimit: null,
-    todos: { done: 40, total: 40 },
-    budget: { spent: 12000, total: 12000, currency: "$" },
-  },
-  {
-    id: "8", name: "v1 Marketing Site", color: "#64748b", status: "archived",
-    teams: ["Design", "Marketing"], members: 2, memberLimit: null,
-    todos: { done: 15, total: 15 },
-    budget: { spent: 2400, total: 2400, currency: "$" },
-  },
-]
-
 function formatBudget(n: number) {
   if (n >= 1000) return `$${(n / 1000).toFixed(1)}k`
   return `$${n}`
@@ -160,32 +125,53 @@ function BudgetBar({ spent, total }: { spent: number; total: number }) {
   )
 }
 
-function TodoProgress({ done, total }: { done: number; total: number }) {
+function TodoProgress({ done, total, isDark }: { done: number; total: number; isDark: boolean }) {
   const pct = total === 0 ? 0 : Math.round((done / total) * 100)
   const all = pct === 100
   return (
     <div className="flex items-center gap-2">
-      <span className={cn("text-xs font-medium", all ? "text-emerald-600" : "text-slate-600")}>
-        {done}<span className="text-slate-300 font-normal">/{total}</span>
+      <span
+        className={cn(
+          "text-xs font-medium",
+          all ? (isDark ? "text-[#4be277]" : "text-emerald-600") : isDark ? "text-[#dce1fb]" : "text-slate-600",
+        )}
+      >
+        {done}
+        <span className={cn("font-normal", isDark ? "text-[#3d4a3d]" : "text-slate-300")}>/{total}</span>
       </span>
-      {all && <span className="text-[10px] bg-emerald-50 text-emerald-600 px-1.5 py-0.5 rounded-full font-medium">Done</span>}
+      {all ? (
+        <span
+          className={cn(
+            "rounded-full px-1.5 py-0.5 text-[10px] font-medium",
+            isDark ? "bg-[#4be277]/15 text-[#4be277]" : "bg-emerald-50 text-emerald-600",
+          )}
+        >
+          Done
+        </span>
+      ) : null}
     </div>
   )
 }
 
-function MemberLimit({ members, limit }: { members: number; limit: number | null }) {
-  if (limit === null) return <span className="text-xs text-slate-400">—</span>
+function MemberLimit({ members, limit, isDark }: { members: number; limit: number | null; isDark: boolean }) {
+  if (limit === null) return <span className={cn("text-xs", isDark ? "text-[#3d4a3d]" : "text-slate-400")}>—</span>
   const atLimit = members >= limit
   return (
-    <span className={cn("text-xs font-medium", atLimit ? "text-red-500" : "text-slate-600")}>
-      {members}<span className="text-slate-300">/{limit}</span>
+    <span className={cn("text-xs font-medium", atLimit ? "text-red-500" : isDark ? "text-[#dce1fb]" : "text-slate-600")}>
+      {members}
+      <span className={isDark ? "text-[#3d4a3d]" : "text-slate-300"}>/{limit}</span>
     </span>
   )
 }
 
-function TeamBadge({ name }: { name: string }) {
+function TeamBadge({ name, isDark }: { name: string; isDark: boolean }) {
   return (
-    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-500">
+    <span
+      className={cn(
+        "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium",
+        isDark ? "bg-[#2e3447] text-[#bccbb9]" : "bg-slate-100 text-slate-500",
+      )}
+    >
       {name}
     </span>
   )
@@ -232,38 +218,39 @@ function ModalTextInput({
   )
 }
 
-function ModalSelect({
+function toSelectOptions(items: string[], placeholder = "Select") {
+  return [{ value: "", label: placeholder }, ...items.map((item) => ({ value: item, label: item }))]
+}
+
+function ProjectModalSelect({
   value,
   onChange,
   options,
-  placeholder,
-  className,
+  placeholder = "Select",
 }: {
   value: string
   onChange: (value: string) => void
   options: string[]
   placeholder?: string
-  className?: string
+}) {
+  return <SelectField value={value} onChange={onChange} options={toSelectOptions(options, placeholder)} />
+}
+
+function ProjectModalDateField({
+  label,
+  withInfo,
+  value,
+  onChange,
+}: {
+  label: string
+  withInfo?: boolean
+  value: string
+  onChange: (date: string) => void
 }) {
   return (
-    <div className="relative">
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={cn(
-          "w-full appearance-none rounded-md border border-slate-300 bg-white px-4 py-2.5 pr-10 text-base text-slate-800 focus:border-[#2CA3EA] focus:outline-none",
-          value ? "" : "text-slate-400",
-          className
-        )}
-      >
-        <option value="">{placeholder ?? "Select an option"}</option>
-        {options.map((option) => (
-          <option key={option} value={option}>
-            {option}
-          </option>
-        ))}
-      </select>
-      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+    <div className="min-w-0">
+      <ModalLabel withInfo={withInfo}>{label}</ModalLabel>
+      <DatePickerField value={value} onChange={onChange} placeholder="Select date" />
     </div>
   )
 }
@@ -309,85 +296,25 @@ function ModalBudgetToggleRow({
   children: ReactNode
 }) {
   return (
-    <div className="flex items-center justify-center gap-2.5 text-sm text-slate-700">
+    <div className="flex items-center gap-3 text-sm text-slate-700">
       <ToggleSwitch checked={checked} onChange={onChange} />
       {children}
     </div>
   )
 }
 
-function ModalCalendarPanel({ onSelect }: { onSelect: (date: string) => void }) {
-  return (
-    <div className="w-[240px] overflow-hidden rounded-md border border-slate-300 bg-white shadow-lg">
-      <div className="flex items-center justify-between bg-[#2CA3EA] px-3 py-2 text-white">
-        <ChevronLeft className="h-4 w-4" />
-        <span className="text-sm font-semibold">Apr 2026</span>
-        <ChevronRight className="h-4 w-4" />
-      </div>
-      <div className="grid grid-cols-7 gap-y-1 px-2 py-2 text-center text-xs text-slate-500">
-        {["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((d) => (
-          <span key={d} className="py-0.5 font-medium">
-            {d}
-          </span>
-        ))}
-        {Array.from({ length: 35 }).map((_, i) => (
-          <button
-            key={i}
-            type="button"
-            onClick={() => onSelect("2026-04-16")}
-            className={cn(
-              "mx-auto h-7 w-7 rounded text-slate-700 hover:bg-slate-100",
-              i === 17 && "bg-[#2CA3EA] text-white hover:bg-[#2CA3EA]"
-            )}
-          >
-            {i < 2 ? "" : i - 1}
-          </button>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function ModalDateField({
-  label,
-  withInfo,
-  value,
-  onChange,
+function RowMenu({
+  project,
+  onArchive,
+  onDelete,
+  isDark,
 }: {
-  label: string
-  withInfo?: boolean
-  value: string
-  onChange: (date: string) => void
+  project: Project
+  onArchive: () => void
+  onDelete: () => void
+  isDark: boolean
 }) {
-  const [open, setOpen] = useState(false)
-
-  return (
-    <div className="min-w-0">
-      <ModalLabel withInfo={withInfo}>{label}</ModalLabel>
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            className="flex w-full items-center justify-between rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700"
-          >
-            <span className="truncate">{value || "Select date"}</span>
-            <Calendar className="h-3.5 w-3.5 shrink-0 text-[#2CA3EA]" />
-          </button>
-        </PopoverTrigger>
-        <PopoverContent className="z-110 w-auto border-0 bg-transparent p-0 shadow-none" align="start" sideOffset={4}>
-          <ModalCalendarPanel
-            onSelect={(date) => {
-              onChange(date)
-              setOpen(false)
-            }}
-          />
-        </PopoverContent>
-      </Popover>
-    </div>
-  )
-}
-
-function RowMenu({ project, onArchive, onDelete }: { project: Project; onArchive: () => void; onDelete: () => void }) {
+  const t = isDark ? dark : light
   const [open, setOpen] = useState(false)
   const items = [
     { icon: <Pencil className="w-3.5 h-3.5" />, label: "Edit", action: () => setOpen(false) },
@@ -398,10 +325,17 @@ function RowMenu({ project, onArchive, onDelete }: { project: Project; onArchive
   return (
     <div className="relative">
       <button
-        onClick={(e) => { e.stopPropagation(); setOpen((v) => !v) }}
-        className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation()
+          setOpen((v) => !v)
+        }}
+        className={cn(
+          "rounded-lg p-1.5 opacity-0 transition-all group-hover:opacity-100",
+          isDark ? "hover:bg-[#2e3447]" : "hover:bg-slate-100",
+        )}
       >
-        <MoreHorizontal className="w-4 h-4 text-slate-400" />
+        <MoreHorizontal className={cn("h-4 w-4", isDark ? "text-[#bccbb9]" : "text-slate-400")} />
       </button>
       <AnimatePresence>
         {open && (
@@ -412,15 +346,19 @@ function RowMenu({ project, onArchive, onDelete }: { project: Project; onArchive
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: -4 }}
               transition={{ duration: 0.12 }}
-              className="absolute right-0 top-8 z-20 bg-white rounded-xl border border-slate-100 shadow-lg py-1 w-40"
+              className={cn("absolute right-0 top-8 z-20 w-40 rounded-xl border py-1 shadow-lg", t.menuBg)}
             >
               {items.map((item) => (
                 <button
                   key={item.label}
-                  onClick={(e) => { e.stopPropagation(); item.action() }}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    item.action()
+                  }}
                   className={cn(
-                    "w-full flex items-center gap-2.5 px-3 py-2 text-xs hover:bg-slate-50 transition-colors text-left",
-                    item.danger ? "text-red-500" : "text-slate-600"
+                    "flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs transition-colors",
+                    item.danger ? t.menuItemDanger : t.menuItem,
                   )}
                 >
                   {item.icon}
@@ -435,40 +373,116 @@ function RowMenu({ project, onArchive, onDelete }: { project: Project; onArchive
   )
 }
 
+function mapApiProject(
+  p: {
+    id: string
+    name: string
+    status: string
+  },
+  idx: number,
+  ctx: EnrichedProjectListContext,
+): Project {
+  const id = p.id || `project-${idx}`
+  const budgetRow = ctx.budgetsByProject.get(id)
+  const teams = ctx.teamNamesByProject.get(id) ?? []
+  const members = ctx.memberCountByProject.get(id) ?? 0
+  const memberLimit = ctx.memberLimitByProject.get(id) ?? null
+
+  return {
+    id,
+    name: p.name || `Project ${idx + 1}`,
+    color: PROJECT_COLOR_POOL[idx % PROJECT_COLOR_POOL.length]!,
+    status: p.status === "archived" ? "archived" : "active",
+    teams,
+    members: members > 0 ? members : 1,
+    memberLimit,
+    todos: { done: 0, total: 0 },
+    budget: budgetRow
+      ? {
+          spent: 0,
+          total: budgetRow.cost,
+          currency: "$",
+        }
+      : null,
+  }
+}
+
+async function fetchProjectsForPage(): Promise<Project[]> {
+  const { projects: rows, context } = await fetchEnrichedProjects()
+  return rows.map((p, idx) => mapApiProject(p, idx, context))
+}
+
+function formStateToPayload(
+  addForm: AddProjectFormState,
+  name: string,
+): CreateProjectFormPayload {
+  return {
+    name,
+    billable: addForm.billable,
+    disableActivity: addForm.disableActivity,
+    allowProjectTracking: addForm.allowProjectTracking,
+    disableIdleTime: addForm.disableIdleTime,
+    clientName: addForm.client,
+    teamIds: addForm.teams,
+    managersNotes: addForm.managers,
+    usersNotes: addForm.users,
+    viewersNotes: addForm.viewers,
+    hasBudget: addForm.hasBudget,
+    budgetType: addForm.budgetType,
+    budgetBasedOn: addForm.budgetBasedOn,
+    budgetTotal: addForm.budgetTotal,
+    budgetResets: addForm.budgetResets,
+    budgetNotifyAt: addForm.budgetNotifyAt,
+    budgetWhoToNotify: addForm.budgetWhoToNotify,
+    budgetStopTimersAt: addForm.budgetStopTimersAt,
+    budgetStartDate: addForm.budgetStartDate,
+    budgetIncludeNonBillable: addForm.budgetIncludeNonBillable,
+    budgetNotifyMembers: addForm.budgetNotifyMembers,
+    memberLimitType: addForm.memberLimitType,
+    memberLimitBasedOn: addForm.memberLimitBasedOn,
+    memberLimitResets: addForm.memberLimitResets,
+    memberLimitStartDate: addForm.memberLimitStartDate,
+    memberLimitNotifyAt: addForm.memberLimitNotifyAt,
+    memberLimitNotifyMembers: addForm.memberLimitNotifyMembers,
+    memberLimitMembers: addForm.memberLimitMembers,
+    budgetSpent: addForm.budgetSpent,
+  }
+}
+
 export function ProjectsPage() {
+  const { isDark } = useTheme()
+  const t = isDark ? dark : light
   const { user } = useAuth()
   const [tab, setTab] = useState<"active" | "archived">("active")
   const [search, setSearch] = useState("")
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [batchOpen, setBatchOpen] = useState(false)
-  const [data, setData] = useState<Project[]>(projects)
-  useEffect(() => {
-    const ac = new AbortController()
-    let cancelled = false
-    getProjects({ signal: ac.signal })
-      .then((rows) => {
-        if (cancelled) return
-        const mapped = (rows ?? []).map((p: any, idx: number) => ({
-          id: p.id,
-          name: p.name ?? `Project ${idx + 1}`,
-          color: PROJECT_COLOR_POOL[idx % PROJECT_COLOR_POOL.length]!,
-          status: p.status === "archived" ? "archived" : "active",
-          teams: Array.isArray(p.teams) ? p.teams : [],
-          members: typeof p.members === "number" ? p.members : 0,
-          memberLimit: typeof p.memberLimit === "number" ? p.memberLimit : null,
-          todos: { done: 0, total: 0 },
-          budget: null,
-        })) as Project[]
-        if (mapped.length > 0) setData(mapped)
-      })
-      .catch(() => {})
-    return () => {
-      cancelled = true
-      ac.abort()
-    }
-  }, [])
+
+  const {
+    data: { projects: data },
+    setData: setProjectsListData,
+    isLoading,
+    refetch: refetchProjects,
+  } = useCachedMultiList({
+    namespace: "pm-projects",
+    lists: {
+      projects: { fetch: fetchProjectsForPage },
+    },
+    loadingKey: "projects",
+    staleMs: 60_000,
+    refetchIntervalMs: 50_000,
+    refetchOnVisibility: true,
+    backgroundRefetchKeys: ["projects"],
+    initialData: { projects: [] },
+  })
+
+  const setData = (value: Project[] | ((prev: Project[]) => Project[])): void => {
+    setProjectsListData("projects", value)
+  }
 
   const [isAddOpen, setIsAddOpen] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
   const [availableTeams, setAvailableTeams] = useState<Team[]>([])
   const [teamsLoading, setTeamsLoading] = useState(false)
   const [teamsLoadError, setTeamsLoadError] = useState<string | null>(null)
@@ -557,14 +571,35 @@ export function ProjectsPage() {
     setSelected((prev) => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s })
   }
 
-  function archiveProject(id: string) {
-    setData((prev) => prev.map((p) => p.id === id ? { ...p, status: p.status === "active" ? "archived" : "active" } : p))
-    setSelected((prev) => { const s = new Set(prev); s.delete(id); return s })
+  async function archiveProject(id: string) {
+    const project = data.find((p) => p.id === id)
+    if (!project) return
+    const nextArchived = project.status === "active"
+    try {
+      await archiveProjectApi(id, nextArchived, user?.uid)
+      await refetchProjects()
+      setSelected((prev) => {
+        const s = new Set(prev)
+        s.delete(id)
+        return s
+      })
+    } catch (err) {
+      console.error(err)
+    }
   }
 
-  function deleteProject(id: string) {
-    setData((prev) => prev.filter((p) => p.id !== id))
-    setSelected((prev) => { const s = new Set(prev); s.delete(id); return s })
+  async function deleteProject(id: string) {
+    try {
+      await deleteProjectApi(id)
+      await refetchProjects()
+      setSelected((prev) => {
+        const s = new Set(prev)
+        s.delete(id)
+        return s
+      })
+    } catch (err) {
+      console.error(err)
+    }
   }
 
   async function handleExportProjects() {
@@ -616,356 +651,419 @@ export function ProjectsPage() {
     URL.revokeObjectURL(url)
   }
 
-  function handleSubmitAddProject(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    const firstProjectName = addForm.projectNames
-      .split("\n")
-      .map((name) => name.trim())
-      .find(Boolean)
-    if (!firstProjectName) return
-    const teams = addForm.teams
-      .map((teamId) => availableTeams.find((t) => t.id === teamId)?.name)
-      .filter((name): name is string => Boolean(name))
-    const color = PROJECT_COLOR_POOL[Math.floor(Math.random() * PROJECT_COLOR_POOL.length)]!
-    const next: Project = {
-      id: `${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
-      name: firstProjectName,
-      color,
-      status: "active",
-      teams,
-      members: Math.max(addForm.members, 1),
-      memberLimit:
-        addForm.memberLimit.trim() === "" ? null : Math.max(Number(addForm.memberLimit) || 1, 1),
-      todos: { done: 0, total: 0 },
-      budget: addForm.hasBudget
-        ? {
-            spent: Math.max(addForm.budgetSpent, 0),
-            total:
-              addForm.budgetTotal.trim() === ""
-                ? null
-                : Math.max(Number(addForm.budgetTotal) || 0, 0),
-            currency: "$",
-          }
-        : null,
+  function parseProjectNamesFromInput(raw: string): string[] {
+    const seen = new Set<string>()
+    const names: string[] = []
+    for (const line of raw.split("\n")) {
+      const name = line.trim()
+      if (!name) continue
+      const key = name.toLowerCase()
+      if (seen.has(key)) continue
+      seen.add(key)
+      names.push(name)
     }
-    setData((prev) => [next, ...prev])
-    setIsAddOpen(false)
-    setAddProjectTab("general")
-    setBudgetLimitsTab("project-budget")
-    setAddForm({
-      projectNames: "",
-      billable: true,
-      disableActivity: false,
-      allowProjectTracking: true,
-      disableIdleTime: false,
-      client: "",
-      teams: [],
-      managers: "",
-      users: "",
-      viewers: "",
-      members: 1,
-      memberLimit: "",
-      hasBudget: true,
-      budgetType: "",
-      budgetBasedOn: "",
-      budgetResets: "Never",
-      budgetNotifyAt: "",
-      budgetWhoToNotify: "",
-      budgetStopTimersAt: "",
-      budgetStartDate: "",
-      budgetIncludeNonBillable: true,
-      budgetNotifyMembers: false,
-      memberLimitNotifyAt: "80",
-      memberLimitNotifyMembers: true,
-      memberLimitMembers: "",
-      memberLimitType: "",
-      memberLimitBasedOn: "",
-      memberLimitResets: "Never",
-      memberLimitStartDate: "",
-      includeNonBillableTime: true,
-      budgetSpent: 0,
-      budgetTotal: "5000",
-    })
+    return names
   }
+
+  async function handleSubmitAddProject(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const projectNames = parseProjectNamesFromInput(addForm.projectNames)
+    if (projectNames.length === 0) return
+    setIsSubmitting(true)
+    setSubmitError(null)
+    try {
+      for (const name of projectNames) {
+        await createProjectWithDetails(formStateToPayload(addForm, name), user?.uid)
+      }
+      await refetchProjects()
+      setIsAddOpen(false)
+      setAddProjectTab("general")
+      setBudgetLimitsTab("project-budget")
+      setAddForm({
+        projectNames: "",
+        billable: true,
+        disableActivity: false,
+        allowProjectTracking: true,
+        disableIdleTime: false,
+        client: "",
+        teams: [],
+        managers: "",
+        users: "",
+        viewers: "",
+        members: 1,
+        memberLimit: "",
+        hasBudget: true,
+        budgetType: "",
+        budgetBasedOn: "",
+        budgetResets: "Never",
+        budgetNotifyAt: "",
+        budgetWhoToNotify: "",
+        budgetStopTimersAt: "",
+        budgetStartDate: "",
+        budgetIncludeNonBillable: true,
+        budgetNotifyMembers: false,
+        memberLimitNotifyAt: "80",
+        memberLimitNotifyMembers: true,
+        memberLimitMembers: "",
+        memberLimitType: "",
+        memberLimitBasedOn: "",
+        memberLimitResets: "Never",
+        memberLimitStartDate: "",
+        includeNonBillableTime: true,
+        budgetSpent: 0,
+        budgetTotal: "5000",
+      })
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : "Failed to create project")
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const previewProjectNames = useMemo(
+    () => parseProjectNamesFromInput(addForm.projectNames),
+    [addForm.projectNames],
+  )
 
   const selectedInView = filtered.filter((p) => selected.has(p.id)).length
 
+  const { currentPage, setCurrentPage, totalPages, visibleRows: paginatedProjects, fillsRemaining } =
+    usePaginatedTable(filtered, PEOPLE_TABLE_ROWS_PER_PAGE)
+
+  const tableContentKey = `${tab}-${search}-${currentPage}`
+  const checkboxClass = cn(
+    "h-4 w-4 cursor-pointer rounded border",
+    isDark ? "border-[#3d4a3d]/60 accent-[#4be277]" : "border-slate-300 accent-blue-500",
+  )
+
   return (
-    <div className="p-6 space-y-5">
-      {/* Header */}
-      <motion.div
-        initial={{ opacity: 0, y: -16 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="flex flex-col gap-1"
-      >
-        <h1 className="text-2xl font-bold text-slate-800">Projects</h1>
-        <p className="text-slate-500 text-sm">Manage and track all your team projects</p>
-      </motion.div>
-
-      {/* Tab Switch */}
-      <motion.div
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.05 }}
-        className="inline-flex bg-slate-100 rounded-xl p-1 gap-1"
-      >
-        {(["active", "archived"] as const).map((t) => (
-          <button
-            key={t}
-            onClick={() => { setTab(t); setSelected(new Set()) }}
-            className={cn(
-              "flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all",
-              tab === t ? "bg-white shadow-sm text-slate-800" : "text-slate-500 hover:text-slate-700"
-            )}
+    <motion.div className="flex h-full min-h-0 flex-col overflow-hidden">
+      <motion.div className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-2" {...toolbarEnter}>
+        {isLoading ? (
+          <motion.div
+            className="flex min-h-0 flex-1 flex-col"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.2 }}
           >
-            {t === "active" ? <FolderOpen className="w-4 h-4" /> : <FolderArchive className="w-4 h-4" />}
-            {t.charAt(0).toUpperCase() + t.slice(1)}
-            <span className={cn(
-              "text-[11px] font-semibold px-1.5 py-0.5 rounded-full",
-              tab === t ? "bg-[#22C55E]/10 text-[#22C55E]" : "bg-slate-200 text-slate-400"
-            )}>
-              {counts[t]}
-            </span>
-          </button>
-        ))}
-      </motion.div>
-
-      {/* Search + Actions Row */}
-      <motion.div
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.1 }}
-        className="flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between"
-      >
-        <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search projects..."
-            className="w-full pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#22C55E]/20 focus:border-[#22C55E]"
-          />
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            onClick={handleExportProjects}
-            className="flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors"
-          >
-            <Upload className="w-4 h-4" />
-            Export projects
-          </button>
-          <button
-            onClick={() => setIsAddOpen(true)}
-            className="flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-white bg-[#22C55E] rounded-lg hover:bg-[#16a34a] transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            Add project
-          </button>
-        </div>
-      </motion.div>
-
-      {/* Batch Actions Row */}
-      <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.13 }}
-        className="flex items-center gap-3"
-      >
-        <div className="relative">
-          <button
-            onClick={() => setBatchOpen((v) => !v)}
-            disabled={selectedInView === 0}
-            className={cn(
-              "flex items-center gap-2 px-3.5 py-2 text-sm font-medium border rounded-lg transition-colors",
-              selectedInView > 0
-                ? "text-slate-700 bg-white border-slate-200 hover:bg-slate-50"
-                : "text-slate-300 bg-slate-50 border-slate-100 cursor-not-allowed"
-            )}
-          >
-            Batch actions
-            <ChevronDown className="w-4 h-4" />
-          </button>
-          <AnimatePresence>
-            {batchOpen && selectedInView > 0 && (
-              <>
-                <div className="fixed inset-0 z-10" onClick={() => setBatchOpen(false)} />
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.95, y: -4 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.95, y: -4 }}
-                  transition={{ duration: 0.12 }}
-                  className="absolute left-0 top-10 z-20 bg-white rounded-xl border border-slate-100 shadow-lg py-1 w-44"
-                >
-                  {BATCH_ACTIONS.map((action) => (
-                    <button
-                      key={action}
-                      onClick={() => setBatchOpen(false)}
-                      className={cn(
-                        "w-full text-left px-3 py-2 text-xs hover:bg-slate-50 transition-colors",
-                        action.includes("Delete") ? "text-red-500" : "text-slate-600"
-                      )}
-                    >
-                      {action}
-                    </button>
-                  ))}
-                </motion.div>
-              </>
-            )}
-          </AnimatePresence>
-        </div>
-        <span className="text-sm text-slate-400">
-          <span className={cn("font-semibold", selectedInView > 0 ? "text-slate-700" : "text-slate-400")}>
-            {selectedInView}
-          </span>
-          /{filtered.length} selected
-        </span>
-      </motion.div>
-
-      {/* Table */}
-      <motion.div
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.16 }}
-        className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden"
-      >
-        <table className="w-full">
-          <thead>
-            <tr className="bg-slate-50 border-b border-slate-100">
-              <th className="px-5 py-3 w-10">
-                <input
-                  type="checkbox"
-                  checked={allSelected}
-                  onChange={toggleAll}
-                  className="w-4 h-4 rounded border-slate-300 accent-[#22C55E] cursor-pointer"
-                />
-              </th>
-              {[
-                { label: "Name", icon: <FolderOpen className="w-3.5 h-3.5" /> },
-                { label: "Teams", icon: <Users className="w-3.5 h-3.5" /> },
-                { label: "Members", icon: <User className="w-3.5 h-3.5" /> },
-                { label: "To-dos", icon: <CheckSquare className="w-3.5 h-3.5" /> },
-                { label: "Budget", icon: <DollarSign className="w-3.5 h-3.5" /> },
-                { label: "Member limits", icon: <UserCog className="w-3.5 h-3.5" /> },
-              ].map((col) => (
-                <th
-                  key={col.label}
-                  className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider"
-                >
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-slate-300">{col.icon}</span>
-                    {col.label}
-                  </div>
-                </th>
-              ))}
-              <th className="px-4 py-3 w-10" />
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-50">
-            <AnimatePresence>
-              {filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="px-5 py-16 text-center">
-                    <div className="flex flex-col items-center gap-2">
-                      <FolderOpen className="w-8 h-8 text-slate-200" />
-                      <p className="text-sm text-slate-400">No {tab} projects found</p>
-                    </div>
-                  </td>
-                </tr>
-              ) : (
-                filtered.map((project, index) => (
-                  <motion.tr
-                    key={project.id}
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, x: -20 }}
-                    transition={{ delay: index * 0.04 }}
+            <ProjectsSkeleton isDark={isDark} rowCount={PEOPLE_TABLE_ROWS_PER_PAGE} fillHeight />
+          </motion.div>
+        ) : (
+          <>
+            <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3">
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
+                {(["active", "archived"] as const).map((statusTab) => (
+                  <button
+                    key={statusTab}
+                    type="button"
+                    onClick={() => {
+                      setTab(statusTab)
+                      setSelected(new Set())
+                      setSearch("")
+                    }}
                     className={cn(
-                      "group hover:bg-slate-50/80 transition-colors",
-                      selected.has(project.id) && "bg-[#22C55E]/5"
+                      "flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors",
+                      tab === statusTab ? t.tabActive : t.tabInactive,
                     )}
                   >
-                    {/* Checkbox */}
-                    <td className="px-5 py-3.5">
-                      <input
-                        type="checkbox"
-                        checked={selected.has(project.id)}
-                        onChange={() => toggleOne(project.id)}
-                        className="w-4 h-4 rounded border-slate-300 accent-[#22C55E] cursor-pointer"
+                    {statusTab === "active" ? (
+                      <FolderOpen className="h-4 w-4" />
+                    ) : (
+                      <FolderArchive className="h-4 w-4" />
+                    )}
+                    {statusTab.charAt(0).toUpperCase() + statusTab.slice(1)}
+                    <motion.span
+                      key={`${statusTab}-${counts[statusTab]}`}
+                      initial={{ scale: 0.85, opacity: 0.6 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      transition={{ type: "spring", stiffness: 400, damping: 22 }}
+                      className={cn("ml-1 rounded-full px-2 py-0.5 text-xs", t.tabBadge)}
+                    >
+                      {counts[statusTab]}
+                    </motion.span>
+                  </button>
+                ))}
+                <div className={cn("relative max-w-md min-w-[12rem] flex-1 rounded-lg border", t.searchWrap)}>
+                  <Search className={cn("absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2", t.searchIcon)} />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Search projects..."
+                    className={cn("w-full bg-transparent py-2 pl-10 pr-4 text-sm focus:outline-none", t.searchInput)}
+                  />
+                </div>
+              </div>
+
+              <motion.div className="flex flex-wrap items-center gap-2" layout>
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setBatchOpen((v) => !v)}
+                    disabled={selectedInView === 0}
+                    className={cn(
+                      "flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors",
+                      selectedInView > 0
+                        ? isDark
+                          ? "border-[#3d4a3d]/40 bg-[#191f31] text-[#dce1fb] hover:bg-[#2e3447]"
+                          : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                        : isDark
+                          ? "cursor-not-allowed border-[#3d4a3d]/20 bg-[#151b2d] text-[#3d4a3d]"
+                          : "cursor-not-allowed border-slate-100 bg-slate-50 text-slate-300",
+                    )}
+                  >
+                    Batch actions
+                    <ChevronDown className="h-4 w-4" />
+                  </button>
+                  <AnimatePresence>
+                    {batchOpen && selectedInView > 0 ? (
+                      <>
+                        <div className="fixed inset-0 z-10" onClick={() => setBatchOpen(false)} />
+                        <motion.div
+                          initial={{ opacity: 0, scale: 0.95, y: -4 }}
+                          animate={{ opacity: 1, scale: 1, y: 0 }}
+                          exit={{ opacity: 0, scale: 0.95, y: -4 }}
+                          transition={{ duration: 0.12 }}
+                          className={cn("absolute left-0 top-10 z-20 w-44 rounded-xl border py-1 shadow-lg", t.dropdown)}
+                        >
+                          {BATCH_ACTIONS.map((action) => (
+                            <button
+                              key={action}
+                              type="button"
+                              onClick={() => setBatchOpen(false)}
+                              className={cn(
+                                "w-full px-3 py-2 text-left text-xs transition-colors",
+                                action.includes("Delete") ? t.menuItemDanger : t.dropdownItem,
+                              )}
+                            >
+                              {action}
+                            </button>
+                          ))}
+                        </motion.div>
+                      </>
+                    ) : null}
+                  </AnimatePresence>
+                </div>
+                <span className={cn("text-xs", t.tableCellMuted)}>
+                  <span className={cn("font-semibold", selectedInView > 0 ? t.tableCell : t.tableCellMuted)}>
+                    {selectedInView}
+                  </span>
+                  /{filtered.length} selected
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void handleExportProjects()}
+                  className={cn("flex items-center gap-2 px-3 py-2 text-sm font-medium transition-colors", t.btnSecondary)}
+                >
+                  <Upload className="h-4 w-4" />
+                  Export projects
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsAddOpen(true)}
+                  className={cn("flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors", t.btnPrimary)}
+                >
+                  <Plus className="h-4 w-4" />
+                  Add project
+                </button>
+              </motion.div>
+            </div>
+
+            <div className="flex min-h-0 flex-1 flex-col">
+              <motion.div
+                className={cn(
+                  "flex min-h-0 flex-col overflow-hidden rounded-lg border",
+                  fillsRemaining && "flex-1",
+                  t.tableBorder,
+                  t.tableBg,
+                )}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.15 }}
+              >
+                <AnimatePresence mode="wait">
+                  {filtered.length === 0 ? (
+                    <motion.div
+                      key={`empty-${tab}-${search}`}
+                      {...slideUp}
+                      className="flex flex-1 flex-col items-center justify-center px-4 py-16"
+                    >
+                      <motion.div
+                        initial={{ scale: 0.9, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        transition={{ delay: 0.06, duration: 0.2 }}
+                        className={cn(
+                          "mb-2 flex h-10 w-10 items-center justify-center rounded-full",
+                          isDark ? "bg-[#191f31]" : "bg-slate-100",
+                        )}
+                      >
+                        <FolderOpen className={cn("h-5 w-5", isDark ? "text-[#3d4a3d]" : "text-slate-300")} />
+                      </motion.div>
+                      <p className={cn("text-sm", isDark ? "text-[#bccbb9]" : "text-slate-500")}>
+                        {search ? `No ${tab} projects matching "${search}"` : `No ${tab} projects yet`}
+                      </p>
+                      {!search && tab === "active" ? (
+                        <motion.button
+                          type="button"
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          transition={{ delay: 0.12 }}
+                          onClick={() => setIsAddOpen(true)}
+                          className={cn("mt-2 text-sm font-medium hover:underline", isDark ? "text-[#4be277]" : "text-blue-500")}
+                        >
+                          + Add project
+                        </motion.button>
+                      ) : null}
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key={tableContentKey}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.15 }}
+                      className={cn("flex min-h-0 flex-col", fillsRemaining && "flex-1")}
+                    >
+                      <PeopleTableScroll fillsRemaining={fillsRemaining} visibleRowCount={paginatedProjects.length}>
+                        {(rowH) => (
+                          <table className="w-full">
+                            <thead className={cn("border-b", t.tableBorder)}>
+                              <tr className={t.tableHeader}>
+                                <th className="w-10 px-4 py-3">
+                                  <input type="checkbox" checked={allSelected} onChange={toggleAll} className={checkboxClass} />
+                                </th>
+                                {[
+                                  { label: "Name", icon: <FolderOpen className="h-3.5 w-3.5" /> },
+                                  { label: "Teams", icon: <Users className="h-3.5 w-3.5" /> },
+                                  { label: "Members", icon: <User className="h-3.5 w-3.5" /> },
+                                  { label: "To-dos", icon: <CheckSquare className="h-3.5 w-3.5" /> },
+                                  { label: "Budget", icon: <DollarSign className="h-3.5 w-3.5" /> },
+                                  { label: "Member limits", icon: <UserCog className="h-3.5 w-3.5" /> },
+                                ].map((col) => (
+                                  <th key={col.label} className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">
+                                    <motion.div
+                                      className="flex items-center gap-1.5"
+                                      initial={{ opacity: 0, y: -4 }}
+                                      animate={{ opacity: 1, y: 0 }}
+                                      transition={{ duration: 0.15 }}
+                                    >
+                                      <span className={isDark ? "text-[#3d4a3d]" : "text-slate-300"}>{col.icon}</span>
+                                      {col.label}
+                                    </motion.div>
+                                  </th>
+                                ))}
+                                <th className="w-10 px-2" />
+                              </tr>
+                            </thead>
+                            <tbody className={cn("divide-y", t.tableBorder)}>
+                              <AnimatePresence initial={false}>
+                                {paginatedProjects.map((project, index) => (
+                                  <motion.tr
+                                    key={project.id}
+                                    layout
+                                    initial={{ opacity: 0, y: 8 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    exit={{ opacity: 0, x: -12 }}
+                                    transition={rowTransition(index)}
+                                    style={peopleTableRowStyle(rowH)}
+                                    className={cn(
+                                      "group transition-colors",
+                                      t.tableRowHover,
+                                      selected.has(project.id) && (isDark ? "bg-[#4be277]/10" : "bg-blue-50/80"),
+                                    )}
+                                  >
+                                    <td className={peopleTableCellClass("px-4", rowH)}>
+                                      <input
+                                        type="checkbox"
+                                        checked={selected.has(project.id)}
+                                        onChange={() => toggleOne(project.id)}
+                                        className={checkboxClass}
+                                      />
+                                    </td>
+                                    <td className={peopleTableCellClass("px-4", rowH)}>
+                                      <motion.div layout className="flex items-center gap-3">
+                                        <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: project.color }} />
+                                        <span className={cn("text-sm font-semibold", t.tableCell)}>{project.name}</span>
+                                      </motion.div>
+                                    </td>
+                                    <td className={peopleTableCellClass("px-4", rowH)}>
+                                      <div className="flex flex-wrap gap-1">
+                                        {project.teams.map((team) => (
+                                          <TeamBadge key={team} name={team} isDark={isDark} />
+                                        ))}
+                                      </div>
+                                    </td>
+                                    <td className={peopleTableCellClass("px-4", rowH)}>
+                                      <motion.div layout className="flex items-center gap-1.5">
+                                        <User className={cn("h-3.5 w-3.5", isDark ? "text-[#3d4a3d]" : "text-slate-300")} />
+                                        <span className={cn("text-sm", t.tableCell)}>{project.members}</span>
+                                      </motion.div>
+                                    </td>
+                                    <td className={peopleTableCellClass("px-4", rowH)}>
+                                      <TodoProgress done={project.todos.done} total={project.todos.total} isDark={isDark} />
+                                    </td>
+                                    <td className={peopleTableCellClass("px-4", rowH)}>
+                                      {project.budget ? (
+                                        project.budget.total ? (
+                                          <BudgetBar spent={project.budget.spent} total={project.budget.total} />
+                                        ) : (
+                                          <span className={cn("text-xs", t.tableCellMuted)}>
+                                            {formatBudget(project.budget.spent)}
+                                          </span>
+                                        )
+                                      ) : (
+                                        <span className={cn("text-xs", isDark ? "text-[#3d4a3d]" : "text-slate-300")}>—</span>
+                                      )}
+                                    </td>
+                                    <td className={peopleTableCellClass("px-4", rowH)}>
+                                      <MemberLimit members={project.members} limit={project.memberLimit} isDark={isDark} />
+                                    </td>
+                                    <td className={peopleTableCellClass("px-2", rowH)}>
+                                      <RowMenu
+                                        project={project}
+                                        onArchive={() => archiveProject(project.id)}
+                                        onDelete={() => deleteProject(project.id)}
+                                        isDark={isDark}
+                                      />
+                                    </td>
+                                  </motion.tr>
+                                ))}
+                              </AnimatePresence>
+                            </tbody>
+                          </table>
+                        )}
+                      </PeopleTableScroll>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                <AnimatePresence>
+                  {filtered.length > 0 ? (
+                    <motion.div
+                      key="pagination"
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.15 }}
+                    >
+                      <TablePagination
+                        currentPage={currentPage}
+                        totalPages={totalPages}
+                        totalItems={filtered.length}
+                        rowsPerPage={PEOPLE_TABLE_ROWS_PER_PAGE}
+                        onPageChange={setCurrentPage}
+                        isDark={isDark}
+                        borderClassName={t.tableBorder}
                       />
-                    </td>
-
-                    {/* Name */}
-                    <td className="px-4 py-3.5">
-                      <div className="flex items-center gap-3">
-                        <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: project.color }} />
-                        <span className="text-sm font-medium text-slate-700">{project.name}</span>
-                      </div>
-                    </td>
-
-                    {/* Teams */}
-                    <td className="px-4 py-3.5">
-                      <div className="flex flex-wrap gap-1">
-                        {project.teams.map((t) => <TeamBadge key={t} name={t} />)}
-                      </div>
-                    </td>
-
-                    {/* Members */}
-                    <td className="px-4 py-3.5">
-                      <div className="flex items-center gap-1.5">
-                        <User className="w-3.5 h-3.5 text-slate-300" />
-                        <span className="text-sm text-slate-600">{project.members}</span>
-                      </div>
-                    </td>
-
-                    {/* To-dos */}
-                    <td className="px-4 py-3.5">
-                      <TodoProgress done={project.todos.done} total={project.todos.total} />
-                    </td>
-
-                    {/* Budget */}
-                    <td className="px-4 py-3.5">
-                      {project.budget ? (
-                        project.budget.total ? (
-                          <BudgetBar spent={project.budget.spent} total={project.budget.total} />
-                        ) : (
-                          <span className="text-xs text-slate-500">{formatBudget(project.budget.spent)}</span>
-                        )
-                      ) : (
-                        <span className="text-xs text-slate-300">—</span>
-                      )}
-                    </td>
-
-                    {/* Member limits */}
-                    <td className="px-4 py-3.5">
-                      <MemberLimit members={project.members} limit={project.memberLimit} />
-                    </td>
-
-                    {/* Row actions */}
-                    <td className="px-4 py-3.5">
-                      <RowMenu
-                        project={project}
-                        onArchive={() => archiveProject(project.id)}
-                        onDelete={() => deleteProject(project.id)}
-                      />
-                    </td>
-                  </motion.tr>
-                ))
-              )}
-            </AnimatePresence>
-          </tbody>
-        </table>
-
-        {/* Footer */}
-        {filtered.length > 0 && (
-          <div className="px-5 py-3 border-t border-slate-50 flex items-center justify-between">
-            <span className="text-xs text-slate-400">{filtered.length} project{filtered.length !== 1 ? "s" : ""}</span>
-            <span className="text-xs text-slate-300">
-              {tab === "active" ? "Showing all active projects" : "Showing all archived projects"}
-            </span>
-          </div>
+                    </motion.div>
+                  ) : null}
+                </AnimatePresence>
+              </motion.div>
+            </div>
+          </>
         )}
       </motion.div>
+
 
       <AnimatePresence>
         {isAddOpen ? (
@@ -979,7 +1077,7 @@ export function ProjectsPage() {
               initial={{ y: 14, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 14, opacity: 0 }}
-              className="flex h-[min(680px,calc(100vh-2rem))] w-full max-w-2xl flex-col rounded-xl border border-slate-200 bg-white shadow-xl"
+              className="flex h-[min(680px,calc(100vh-2rem))] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"
             >
               <form onSubmit={handleSubmitAddProject} className="flex min-h-0 flex-1 flex-col">
                 <div className="shrink-0 flex items-center justify-between px-7 pb-3 pt-6">
@@ -1023,16 +1121,21 @@ export function ProjectsPage() {
                   {addProjectTab === "general" ? (
                     <div className="space-y-5">
                       <label className="block">
-                        <ModalLabel required withInfo>Project names</ModalLabel>
+                        <ModalLabel required>Project names</ModalLabel>
                         <textarea
                           required
                           value={addForm.projectNames}
                           onChange={(e) => setAddForm((p) => ({ ...p, projectNames: e.target.value }))}
                           rows={3}
                           placeholder="Add project names separated by new lines"
-                          className="w-full resize-none rounded-md border border-slate-300 px-4 py-3 text-base text-slate-800 placeholder:text-slate-400 focus:border-[#2CA3EA] focus:outline-none"
+                          className="w-full resize-none rounded-md border border-slate-300 px-4 py-3 text-base text-slate-800 placeholder:text-slate-400 focus:border-[#2CA3EA] focus:outline-none scrollbar-hide [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
                         />
-                        <p className="mt-1 text-xs text-slate-500">Create multiple projects by adding project names on separate lines.</p>
+                        <motion.div className="mt-1.5 flex flex-wrap items-start justify-between gap-2">
+                          <p className="text-xs text-slate-500">
+                            Create multiple projects by adding project names on separate lines.
+                          </p>
+                          <ProjectNamesPreviewButton names={previewProjectNames} />
+                        </motion.div>
                       </label>
 
                       <div className="space-y-4">
@@ -1063,10 +1166,6 @@ export function ProjectsPage() {
 
                   {addProjectTab === "members" ? (
                     <div className="space-y-5">
-                      <div className="rounded border border-[#2CA3EA] bg-[#F5FBFF] px-4 py-3 text-base text-slate-700">
-                        Moving Project viewers to Users or Managers will move them from a free seat to a paid seat.
-                        <span className="ml-1 text-[#2CA3EA]">Learn more</span>
-                      </div>
                       <label className="block">
                         <ModalLabel>Managers</ModalLabel>
                         <p className="mb-1 text-base text-slate-500">Oversees and manages the project</p>
@@ -1087,6 +1186,7 @@ export function ProjectsPage() {
 
                   {addProjectTab === "budget" ? (
                     <div className="space-y-4">
+                      <div className="flex justify-center">
                       <div className="inline-flex w-full max-w-sm rounded-full bg-slate-100 p-0.5 text-sm">
                         <button
                           type="button"
@@ -1109,28 +1209,27 @@ export function ProjectsPage() {
                           Member limits
                         </button>
                       </div>
+                      </div>
 
                       {budgetLimitsTab === "project-budget" ? (
                         <div className="space-y-4">
                           <div className="grid grid-cols-2 gap-3">
                             <label className="block min-w-0">
                               <ModalLabel required>Type</ModalLabel>
-                              <ModalSelect
+                              <ProjectModalSelect
                                 value={addForm.budgetType}
                                 onChange={(value) => setAddForm((p) => ({ ...p, budgetType: value }))}
                                 placeholder="Select a type"
                                 options={["Total cost", "Hours limit", "Amount limit"]}
-                                className="px-3 py-2 pr-9 text-sm"
                               />
                             </label>
                             <label className="block min-w-0">
                               <ModalLabel required>Based on</ModalLabel>
-                              <ModalSelect
+                              <ProjectModalSelect
                                 value={addForm.budgetBasedOn}
                                 onChange={(value) => setAddForm((p) => ({ ...p, budgetBasedOn: value }))}
                                 placeholder="Select a rate"
                                 options={["Bill rate", "Pay rate"]}
-                                className="px-3 py-2 pr-9 text-sm"
                               />
                             </label>
                             <label className="col-span-2 block min-w-0">
@@ -1172,12 +1271,11 @@ export function ProjectsPage() {
                             </label>
                             <label className="block min-w-0">
                               <ModalLabel>Who to notify</ModalLabel>
-                              <ModalSelect
+                              <ProjectModalSelect
                                 value={addForm.budgetWhoToNotify}
                                 onChange={(value) => setAddForm((p) => ({ ...p, budgetWhoToNotify: value }))}
                                 placeholder="Select a type"
                                 options={["Org management", "All members"]}
-                                className="px-3 py-2 pr-9 text-sm"
                               />
                             </label>
                           </div>
@@ -1204,14 +1302,13 @@ export function ProjectsPage() {
                           <div className="grid grid-cols-2 gap-3">
                             <label className="block min-w-0">
                               <ModalLabel required>Resets</ModalLabel>
-                              <ModalSelect
+                              <ProjectModalSelect
                                 value={addForm.budgetResets}
                                 onChange={(value) => setAddForm((p) => ({ ...p, budgetResets: value }))}
                                 options={["Never", "Weekly", "Monthly"]}
-                                className="px-3 py-2 pr-9 text-sm"
                               />
                             </label>
-                            <ModalDateField
+                            <ProjectModalDateField
                               label="Start date"
                               withInfo
                               value={addForm.budgetStartDate}
@@ -1255,28 +1352,25 @@ export function ProjectsPage() {
                                 value={addForm.memberLimitMembers}
                                 onChange={(value) => setAddForm((p) => ({ ...p, memberLimitMembers: value }))}
                                 placeholder="Select members"
-                                className="px-3 py-2 text-sm"
                               />
                             </label>
                             <div className="mt-3 grid grid-cols-2 gap-3">
                               <label className="block min-w-0">
                                 <ModalLabel required>Type</ModalLabel>
-                                <ModalSelect
+                                <ProjectModalSelect
                                   value={addForm.memberLimitType}
                                   onChange={(value) => setAddForm((p) => ({ ...p, memberLimitType: value }))}
                                   placeholder="Select a type"
                                   options={["Total cost", "Hours limit", "Amount limit"]}
-                                  className="px-3 py-2 pr-9 text-sm"
                                 />
                               </label>
                               <label className="block min-w-0">
                                 <ModalLabel required>Based on</ModalLabel>
-                                <ModalSelect
+                                <ProjectModalSelect
                                   value={addForm.memberLimitBasedOn}
                                   onChange={(value) => setAddForm((p) => ({ ...p, memberLimitBasedOn: value }))}
                                   placeholder="Select a rate"
                                   options={["Bill rate", "Pay rate"]}
-                                  className="px-3 py-2 pr-9 text-sm"
                                 />
                               </label>
                               <label className="col-span-2 block min-w-0">
@@ -1296,14 +1390,13 @@ export function ProjectsPage() {
                             <div className="mt-3 grid grid-cols-2 gap-3">
                               <label className="block min-w-0">
                                 <ModalLabel required>Resets</ModalLabel>
-                                <ModalSelect
+                                <ProjectModalSelect
                                   value={addForm.memberLimitResets}
                                   onChange={(value) => setAddForm((p) => ({ ...p, memberLimitResets: value }))}
                                   options={["Never", "Weekly", "Monthly"]}
-                                  className="px-3 py-2 pr-9 text-sm"
                                 />
                               </label>
-                              <ModalDateField
+                              <ProjectModalDateField
                                 label="Start date"
                                 withInfo
                                 value={addForm.memberLimitStartDate}
@@ -1327,7 +1420,7 @@ export function ProjectsPage() {
                       ) : teamsLoadError ? (
                         <p className="text-sm text-red-500">{teamsLoadError}</p>
                       ) : (
-                        <MultiSelect
+                        <MultiSelectField
                           placeholder={availableTeams.length === 0 ? "No teams available" : "Select teams"}
                           options={availableTeams.map((team) => ({ label: team.name, value: team.id }))}
                           selected={addForm.teams}
@@ -1338,27 +1431,32 @@ export function ProjectsPage() {
                   ) : null}
                 </div>
 
-                <div className="flex shrink-0 justify-end gap-3 border-t border-slate-200 px-7 py-4">
+                <div className="flex shrink-0 flex-col gap-2 border-t border-slate-200 px-7 py-4">
+                  {submitError ? <p className="text-sm text-red-500">{submitError}</p> : null}
+                  <div className="flex justify-end gap-3">
                   <button
                     type="button"
                     onClick={() => setIsAddOpen(false)}
-                    className="rounded-lg border border-slate-300 px-6 py-2 text-base font-medium text-slate-700 hover:bg-slate-50"
+                    disabled={isSubmitting}
+                    className="rounded-lg border border-slate-300 px-6 py-2 text-base font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="rounded-lg bg-[#2CA3EA] px-7 py-2 text-base font-semibold text-white hover:bg-[#1f8fd3]"
+                    disabled={isSubmitting}
+                    className="rounded-lg bg-[#2CA3EA] px-7 py-2 text-base font-semibold text-white hover:bg-[#1f8fd3] disabled:opacity-50"
                   >
-                    Save
+                    {isSubmitting ? "Saving…" : "Save"}
                   </button>
+                  </div>
                 </div>
               </form>
             </motion.div>
           </motion.div>
         ) : null}
       </AnimatePresence>
-    </div>
+    </motion.div>
   )
 }
 

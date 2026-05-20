@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useEffect, useRef, useCallback, type JSX } from "react"
+import React, { useState, useEffect, useRef, useCallback, useMemo, type JSX } from "react"
 import Image from "next/image"
 import Autoplay from "embla-carousel-autoplay"
 import { ChevronRight } from "lucide-react"
@@ -121,6 +121,10 @@ const aspectRatioClasses = {
   wide: "aspect-[2/1]",
 }
 
+/** White floating card — matches the “Connecting securely” pill at top-right */
+const LOADING_FLOAT_CARD =
+  "bg-white shadow-[0px_10px_30px_rgba(0,0,0,0.2)]"
+
 type TextScrambleProps = {
   children: string
   duration?: number
@@ -146,8 +150,10 @@ function TextScramble({
   onScrambleComplete,
   ...props
 }: TextScrambleProps) {
-  // We use motion(Element) instead of motion.create for framer-motion compatibility
-  const MotionComponent = motion(Element as any) as any
+  const MotionComponent = useMemo(
+    () => motion.create(Element as keyof JSX.IntrinsicElements),
+    [Element],
+  )
   const [displayText, setDisplayText] = useState(children)
   const [isAnimating, setIsAnimating] = useState(false)
   const text = children
@@ -372,10 +378,10 @@ export function ShapeLoader({
               loop: true,
             }}
           >
-            <CarouselContent className="h-full">
+            <CarouselContent className="-ml-0 h-screen">
               <AnimatePresence initial={false} custom={direction}>
                 {(displayTips || []).map((tip, index) => (
-                  <CarouselItem key={index} className="h-full">
+                  <CarouselItem key={index} className="h-screen basis-full pl-0">
                     <motion.div
                       variants={carouselVariants}
                       initial="enter"
@@ -383,7 +389,7 @@ export function ShapeLoader({
                       exit="exit"
                       custom={direction}
                       transition={{ duration: 0.8, ease: "easeInOut" }}
-                      className="relative w-full h-full overflow-hidden"
+                      className="relative h-screen w-full overflow-hidden"
                     >
                       <Image
                         src={tip.image}
@@ -409,10 +415,14 @@ export function ShapeLoader({
             )}
           </Carousel>
           
-          <div className="absolute bottom-0 left-0 right-0 p-8 md:p-12 flex flex-col md:flex-row items-start md:items-end justify-between gap-6 z-20 pointer-events-none">
-            <div className="flex flex-col gap-4 flex-1 pointer-events-auto">
-              {/* Text scramble area */}
-              <div className={cn("text-xl md:text-2xl font-semibold tracking-tight min-h-[60px]", isDark ? "text-slate-200" : "text-slate-800")}>
+          <div className="absolute bottom-0 left-0 right-0 z-20 p-8 md:p-12 pointer-events-none">
+            <div
+              className={cn(
+                "pointer-events-auto flex max-w-2xl flex-col gap-4 rounded-3xl px-6 py-5 md:px-8 md:py-6",
+                LOADING_FLOAT_CARD,
+              )}
+            >
+              <div className="min-h-[60px] text-xl font-semibold tracking-tight text-slate-800 md:text-2xl">
                   {animateText ? (
                     <TextScramble
                       key={displayTips[current]?.text}
@@ -426,18 +436,18 @@ export function ShapeLoader({
                   )}
               </div>
               
-              {showIndicators && (
-                <div className="flex space-x-2 overflow-x-auto pb-2 sm:pb-0 w-full sm:w-auto">
+              {showIndicators ? (
+                <div className="flex w-full space-x-2 overflow-x-auto pb-0.5 sm:w-auto">
                   {(displayTips || []).map((_, index) => (
                     <motion.button
                       key={index}
-                      className={`h-1.5 w-8 flex-shrink-0 rounded-full ${
-                        index === current ? "bg-blue-500" : (isDark ? "bg-slate-700" : "bg-slate-200")
-                      }`}
+                      className={cn(
+                        "h-1.5 w-8 shrink-0 rounded-full",
+                        index === current ? "bg-blue-500" : "bg-slate-200",
+                      )}
                       initial={false}
                       animate={{
-                        backgroundColor:
-                          index === current ? "#3b82f6" : (isDark ? "#334155" : "#e2e8f0"),
+                        backgroundColor: index === current ? "#3b82f6" : "#e2e8f0",
                       }}
                       transition={{ duration: 0.5 }}
                       onClick={() => handleSelect(index)}
@@ -445,15 +455,14 @@ export function ShapeLoader({
                     />
                   ))}
                 </div>
-              )}
+              ) : null}
             </div>
-            
           </div>
         </div>
         
         {/* "Top Right" Element */}
         <div className="absolute top-8 right-8 z-30 pointer-events-none">
-          <div className="flex items-center gap-2 bg-white px-5 py-2.5 rounded-full shadow-[0px_10px_30px_rgba(0,0,0,0.2)]">
+          <div className={cn("flex items-center gap-2 rounded-full px-5 py-2.5", LOADING_FLOAT_CARD)}>
              <div className="flex items-center justify-center w-10 h-10 -ml-2">
                 <div className="goo-container scale-[0.4] origin-center">
                   <div className="dot dot-1" />

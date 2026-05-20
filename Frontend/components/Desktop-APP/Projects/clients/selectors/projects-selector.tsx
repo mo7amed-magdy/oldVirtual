@@ -3,6 +3,7 @@
 import { Check } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { FieldLabel } from "../../shared/primitives"
+import { useClientFormTheme } from "../../shared/form-styles"
 
 export type ProjectOption = { id: string; name: string }
 
@@ -21,6 +22,7 @@ export function ProjectsSelector({
     onChange(selected.includes(projectId) ? selected.filter((x) => x !== projectId) : [...selected, projectId])
   }
   const allSelected = projects.length > 0 && selected.length === projects.length
+  const theme = useClientFormTheme()
 
   return (
     <div className={cn("flex flex-col", fillHeight && "h-full min-h-0")}>
@@ -29,7 +31,7 @@ export function ProjectsSelector({
         <button
           type="button"
           onClick={() => onChange(allSelected ? [] : projects.map((p) => p.id))}
-          className="text-xs font-medium text-[#22C55E] hover:text-[#16a34a] transition-colors"
+          className={cn("text-xs font-medium transition-colors", theme.accent.link)}
           disabled={projects.length === 0}
         >
           {allSelected ? "Deselect all" : "Select all"}
@@ -57,7 +59,13 @@ export function ProjectsSelector({
                 onClick={() => toggle(p.id)}
                 className={cn(
                   "w-4 h-4 rounded border-2 flex items-center justify-center shrink-0 transition-colors cursor-pointer",
-                  selected.includes(p.id) ? "bg-[#22C55E] border-[#22C55E]" : "border-slate-300",
+                  selected.includes(p.id)
+                    ? theme.isDark
+                      ? "border-[#4be277] bg-[#4be277]"
+                      : "border-blue-500 bg-blue-500"
+                    : theme.isDark
+                      ? "border-[#3d4a3d]/60"
+                      : "border-slate-300",
                 )}
               >
                 {selected.includes(p.id) && <Check className="w-2.5 h-2.5 text-white" />}

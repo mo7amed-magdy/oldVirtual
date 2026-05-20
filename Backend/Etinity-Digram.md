@@ -203,10 +203,14 @@ erDiagram
     boolean allow_project_tracking
     boolean disable_idle_time
     uuid client_id FK
+    text managers_notes
+    text users_notes
+    text viewers_notes
     string status
     timestamp created_at
     uuid created_by FK
     uuid updated_by FK
+    timestamp updated_at
     uuid archived_by FK
     timestamp archived_at
   }

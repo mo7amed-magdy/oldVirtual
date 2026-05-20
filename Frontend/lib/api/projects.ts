@@ -4,116 +4,138 @@ import { extractApiError, fetchJsonWithRetry, type RequestOptions } from "./http
 const API_BASE = getApiBaseUrl()
 type Envelope<T> = { success?: boolean; error?: string; data?: T }
 
-function toProject(input: any): Project {
+function toProject(input: Record<string, unknown>): Project {
   return {
-    id: input.id,
-    name: input.name ?? "",
-    description: input.description ?? "",
-    clientId: input.clientId ?? input.client_id ?? "",
-    status: input.status ?? "active",
+    id: String(input.id ?? ""),
+    name: String(input.name ?? ""),
+    clientId: String(input.clientId ?? input.client_id ?? ""),
+    status: (String(input.status ?? "active").toLowerCase() as Project["status"]) || "active",
     billable: Boolean(input.billable),
-    billableType: input.billableType ?? input.billable_type ?? "hourly",
-    billableRate: Number(input.billableRate ?? input.billable_rate ?? 0),
-    access: input.access ?? "everyone",
-    managerId: input.managerId ?? input.manager_id ?? "",
-    code: input.code ?? "",
-    startDate: input.startDate ?? input.start_date ?? "",
-    endDate: input.endDate ?? input.end_date ?? null,
-    createdAt: input.createdAt ?? input.created_at ?? "",
-    createdBy: input.createdBy ?? input.created_by ?? "",
-    updatedBy: input.updatedBy ?? input.updated_by ?? "",
+    disableActivity: Boolean(input.disable_activity ?? input.disableActivity),
+    allowProjectTracking: Boolean(
+      input.allow_project_tracking ?? input.allowProjectTracking ?? true,
+    ),
+    disableIdleTime: Boolean(input.disable_idle_time ?? input.disableIdleTime),
+    managersNotes: String(input.managers_notes ?? input.managersNotes ?? ""),
+    usersNotes: String(input.users_notes ?? input.usersNotes ?? ""),
+    viewersNotes: String(input.viewers_notes ?? input.viewersNotes ?? ""),
+    createdAt: String(input.createdAt ?? input.created_at ?? ""),
+    createdBy: String(input.createdBy ?? input.created_by ?? ""),
+    updatedBy: String(input.updatedBy ?? input.updated_by ?? ""),
+    updatedAt: String(input.updatedAt ?? input.updated_at ?? ""),
+    archivedBy: String(input.archivedBy ?? input.archived_by ?? ""),
+    archivedAt: String(input.archivedAt ?? input.archived_at ?? ""),
   }
 }
 
-function toProjectPayload(input: CreateProjectInput | UpdateProjectInput): Record<string, unknown> {
-  return {
-    ...input,
-    client_id: input.clientId,
-    billable_type: input.billableType,
-    billable_rate: input.billableRate,
-    manager_id: input.managerId,
-    start_date: input.startDate,
-    end_date: input.endDate,
-    created_by: (input as CreateProjectInput).createdBy,
-    updated_by: (input as UpdateProjectInput).updatedBy,
+function toProjectPayload(
+  input: CreateProjectInput | UpdateProjectInput,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  if ("name" in input && input.name !== undefined) out.name = input.name
+  if (input.status !== undefined) out.status = input.status
+  if (input.billable !== undefined) out.billable = input.billable
+  if (input.disableActivity !== undefined) out.disable_activity = input.disableActivity
+  if (input.allowProjectTracking !== undefined) out.allow_project_tracking = input.allowProjectTracking
+  if (input.disableIdleTime !== undefined) out.disable_idle_time = input.disableIdleTime
+  if (input.clientId !== undefined) out.client_id = input.clientId || null
+  if (input.managersNotes !== undefined) out.managers_notes = input.managersNotes
+  if (input.usersNotes !== undefined) out.users_notes = input.usersNotes
+  if (input.viewersNotes !== undefined) out.viewers_notes = input.viewersNotes
+  if ((input as CreateProjectInput).createdBy !== undefined) {
+    out.created_by = (input as CreateProjectInput).createdBy
   }
+  if ((input as UpdateProjectInput).updatedBy !== undefined) {
+    out.updated_by = (input as UpdateProjectInput).updatedBy
+  }
+  if ((input as UpdateProjectInput).archivedBy !== undefined) {
+    out.archived_by = (input as UpdateProjectInput).archivedBy
+  }
+  if ((input as UpdateProjectInput).archivedAt !== undefined) {
+    out.archived_at = (input as UpdateProjectInput).archivedAt
+  }
+  return out
 }
 
-// Types
 export interface Project {
   id: string
   name: string
-  description: string
   clientId: string
   status: "active" | "archived" | "completed"
   billable: boolean
-  billableType: "hourly" | "fixed"
-  billableRate: number
-  access: "everyone" | "specific"
-  managerId: string
-  code: string
-  startDate: string
-  endDate: string | null
+  disableActivity: boolean
+  allowProjectTracking: boolean
+  disableIdleTime: boolean
+  managersNotes: string
+  usersNotes: string
+  viewersNotes: string
   createdAt: string
   createdBy: string
   updatedBy: string
+  updatedAt: string
+  archivedBy: string
+  archivedAt: string
 }
 
 export interface ProjectMember {
   id: string
   projectId: string
   memberId: string
-  addedAt: string
-  addedBy: string
+  projectRole: string
+  assignedAt: string
+  assignedBy: string
 }
 
 export interface CreateProjectInput {
   name: string
-  description?: string
-  clientId?: string
   status?: string
   billable?: boolean
-  billableType?: string
-  billableRate?: number
-  access?: string
-  managerId?: string
-  code?: string
-  startDate?: string
-  endDate?: string | null
+  disableActivity?: boolean
+  allowProjectTracking?: boolean
+  disableIdleTime?: boolean
+  clientId?: string
+  managersNotes?: string
+  usersNotes?: string
+  viewersNotes?: string
   createdBy?: string
 }
 
 export interface UpdateProjectInput {
   name?: string
-  description?: string
-  clientId?: string
   status?: string
   billable?: boolean
-  billableType?: string
-  billableRate?: number
-  access?: string
-  managerId?: string
-  code?: string
-  startDate?: string
-  endDate?: string | null
+  disableActivity?: boolean
+  allowProjectTracking?: boolean
+  disableIdleTime?: boolean
+  clientId?: string
+  managersNotes?: string
+  usersNotes?: string
+  viewersNotes?: string
   updatedBy?: string
+  archivedBy?: string
+  archivedAt?: string | null
 }
 
-// API Functions
 export async function getProjects(options: RequestOptions = {}): Promise<Project[]> {
-  const { res, json } = await fetchJsonWithRetry<Envelope<any[]>>(`${API_BASE}/api/projects`, {}, { ...options, retries: 1 })
+  const { res, json } = await fetchJsonWithRetry<Envelope<Record<string, unknown>[]>>(
+    `${API_BASE}/api/projects`,
+    {},
+    { ...options, retries: 1 },
+  )
   if (!res.ok) throw extractApiError(res.status, "Failed to fetch projects", json)
-  if (!json) throw new Error("Failed to parse projects response")
-  if (!json.success) throw new Error(json.error || "Failed to fetch projects")
-  return (json.data ?? []).map(toProject)
+  if (!json?.success) throw new Error(json?.error || "Failed to fetch projects")
+  return (json.data ?? []).map((row) => toProject(row))
 }
 
 export async function getProject(id: string): Promise<Project> {
-  const res = await fetch(`${API_BASE}/api/projects/${id}`)
-  if (!res.ok) throw new Error(`Failed to fetch project: ${res.status}`)
-  const json = (await res.json()) as Envelope<any>
-  if (!json.success) throw new Error(json.error || "Failed to fetch project")
-  return toProject(json.data)
+  const { res, json } = await fetchJsonWithRetry<Envelope<Record<string, unknown>>>(
+    `${API_BASE}/api/projects/${id}`,
+    {},
+    { retries: 1 },
+  )
+  if (!res.ok) throw extractApiError(res.status, "Failed to fetch project", json)
+  if (!json?.success) throw new Error(json?.error || "Failed to fetch project")
+  return toProject(json.data ?? {})
 }
 
 export async function createProject(data: CreateProjectInput): Promise<Project> {
@@ -122,10 +144,10 @@ export async function createProject(data: CreateProjectInput): Promise<Project> 
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(toProjectPayload(data)),
   })
-  if (!res.ok) throw new Error(`Failed to create project: ${res.status}`)
-  const json = (await res.json()) as Envelope<any>
+  const json = (await res.json()) as Envelope<Record<string, unknown>>
+  if (!res.ok) throw extractApiError(res.status, "Failed to create project", json)
   if (!json.success) throw new Error(json.error || "Failed to create project")
-  return toProject(json.data)
+  return toProject(json.data ?? {})
 }
 
 export async function updateProject(id: string, data: UpdateProjectInput): Promise<Project> {
@@ -134,40 +156,94 @@ export async function updateProject(id: string, data: UpdateProjectInput): Promi
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(toProjectPayload(data)),
   })
-  if (!res.ok) throw new Error(`Failed to update project: ${res.status}`)
-  const json = (await res.json()) as Envelope<any>
+  const json = (await res.json()) as Envelope<Record<string, unknown>>
+  if (!res.ok) throw extractApiError(res.status, "Failed to update project", json)
   if (!json.success) throw new Error(json.error || "Failed to update project")
-  return toProject(json.data)
+  return toProject(json.data ?? {})
 }
 
 export async function deleteProject(id: string): Promise<void> {
   const res = await fetch(`${API_BASE}/api/projects/${id}`, { method: "DELETE" })
-  if (!res.ok) throw new Error(`Failed to delete project: ${res.status}`)
+  if (!res.ok) {
+    const json = await res.json().catch(() => null)
+    throw extractApiError(res.status, "Failed to delete project", json)
+  }
 }
 
-// Project Members
+export async function archiveProject(
+  id: string,
+  archive: boolean,
+  userId?: string,
+): Promise<Project> {
+  if (archive) {
+    return updateProject(id, {
+      status: "archived",
+      archivedBy: userId,
+      archivedAt: new Date().toISOString(),
+      updatedBy: userId,
+    })
+  }
+  return updateProject(id, {
+    status: "active",
+    archivedBy: undefined,
+    archivedAt: null,
+    updatedBy: userId,
+  })
+}
+
 export async function getProjectMembers(projectId?: string): Promise<ProjectMember[]> {
   const query = projectId ? `?project_id=${encodeURIComponent(projectId)}` : ""
-  const res = await fetch(`${API_BASE}/api/project-members${query}`)
-  if (!res.ok) throw new Error(`Failed to fetch project members: ${res.status}`)
-  const json = await res.json()
-  if (!json.success) throw new Error(json.error || "Failed to fetch project members")
-  return json.data
+  const { res, json } = await fetchJsonWithRetry<Envelope<Record<string, unknown>[]>>(
+    `${API_BASE}/api/project-members${query}`,
+    {},
+    { retries: 1 },
+  )
+  if (!res.ok) throw extractApiError(res.status, "Failed to fetch project members", json)
+  if (!json?.success) throw new Error(json?.error || "Failed to fetch project members")
+  return (json.data ?? []).map((row) => ({
+    id: String(row.id ?? ""),
+    projectId: String(row.project_id ?? row.projectId ?? ""),
+    memberId: String(row.member_id ?? row.memberId ?? ""),
+    projectRole: String(row.project_role ?? row.projectRole ?? ""),
+    assignedAt: String(row.assigned_at ?? row.assignedAt ?? ""),
+    assignedBy: String(row.assigned_by ?? row.assignedBy ?? ""),
+  }))
 }
 
-export async function addProjectMember(projectId: string, memberId: string, addedBy?: string): Promise<ProjectMember> {
+export async function addProjectMember(
+  projectId: string,
+  memberId: string,
+  projectRole: string,
+  assignedBy?: string,
+): Promise<ProjectMember> {
   const res = await fetch(`${API_BASE}/api/project-members`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ projectId, memberId, addedBy }),
+    body: JSON.stringify({
+      project_id: projectId,
+      member_id: memberId,
+      project_role: projectRole,
+      assigned_by: assignedBy ?? "",
+    }),
   })
-  if (!res.ok) throw new Error(`Failed to add project member: ${res.status}`)
-  const json = await res.json()
+  const json = (await res.json()) as Envelope<Record<string, unknown>>
+  if (!res.ok) throw extractApiError(res.status, "Failed to add project member", json)
   if (!json.success) throw new Error(json.error || "Failed to add project member")
-  return json.data
+  const row = json.data ?? {}
+  return {
+    id: String(row.id ?? ""),
+    projectId,
+    memberId,
+    projectRole,
+    assignedAt: String(row.assigned_at ?? ""),
+    assignedBy: String(row.assigned_by ?? assignedBy ?? ""),
+  }
 }
 
 export async function removeProjectMember(id: string): Promise<void> {
   const res = await fetch(`${API_BASE}/api/project-members/${id}`, { method: "DELETE" })
-  if (!res.ok) throw new Error(`Failed to remove project member: ${res.status}`)
+  if (!res.ok) {
+    const json = await res.json().catch(() => null)
+    throw extractApiError(res.status, "Failed to remove project member", json)
+  }
 }

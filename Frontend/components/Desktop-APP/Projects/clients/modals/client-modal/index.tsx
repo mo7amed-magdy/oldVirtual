@@ -20,7 +20,15 @@ import { getMemberContactFromFieldData, memberDetailsFromRecord } from "../../li
 import { BUDGET_BASES, BUDGET_RESETS, BUDGET_TYPES } from "../../constants"
 import { MODAL_TABS, type ClientFormData, type ModalTab } from "../../types"
 import { emptyClient } from "../../utils"
-import { FieldLabel, Input, PreviewField, SelectField, Toggle } from "../../../shared/primitives"
+import { FORM_FIELD, FORM_GRID, FORM_STACK, useClientFormTheme } from "../../../shared/form-styles"
+import {
+  DatePickerField,
+  FormField,
+  Input,
+  PreviewField,
+  SelectField,
+  Toggle,
+} from "../../../shared/primitives"
 import { ClientMemberSelector } from "../../selectors/client-member-selector"
 import { LineItemsDropdown } from "../../selectors/line-items-dropdown"
 import { ProjectsSelector, type ProjectOption } from "../../selectors/projects-selector"
@@ -115,6 +123,8 @@ export function ClientModal({
     onClose()
   }
 
+  const theme = useClientFormTheme()
+
   const TAB_ICONS: Record<ModalTab, React.ReactNode> = {
     "General": <Building2 className="w-3.5 h-3.5" />,
     "Contact info": <Phone className="w-3.5 h-3.5" />,
@@ -128,7 +138,7 @@ export function ClientModal({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
+      className={cn("fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6", theme.modal.overlay)}
       onClick={onClose}
     >
       <motion.div
@@ -136,22 +146,34 @@ export function ClientModal({
         animate={{ scale: 1, opacity: 1, y: 0 }}
         exit={{ scale: 0.95, opacity: 0, y: 8 }}
         transition={{ duration: 0.18 }}
-        className="bg-white rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden"
+        className={cn(
+          "flex w-full max-w-3xl flex-col overflow-hidden rounded-2xl shadow-2xl",
+          theme.modal.panel,
+        )}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal header */}
-        <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-slate-100">
+        <div className={cn("flex shrink-0 items-center justify-between border-b px-5 py-4", theme.modal.headerBorder)}>
           <div>
-            <h2 className="text-lg font-bold text-slate-800">New client</h2>
-            <p className="text-sm text-slate-500 mt-0.5">Fill in the details to create a new client</p>
+            <h2 className={cn("text-lg font-bold", theme.modal.title)}>New client</h2>
+            <p className={cn("mt-0.5 text-sm", theme.modal.subtitle)}>
+              Fill in the details to create a new client
+            </p>
           </div>
-          <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-lg transition-colors">
-            <X className="w-5 h-5 text-slate-400" />
+          <button
+            type="button"
+            onClick={onClose}
+            className={cn(
+              "rounded-lg p-2 transition-colors",
+              theme.isDark ? "hover:bg-[#2e3447]" : "hover:bg-slate-100",
+            )}
+          >
+            <X className={cn("h-5 w-5", theme.isDark ? "text-[#bccbb9]" : "text-slate-400")} />
           </button>
         </div>
 
         {/* Tab bar */}
-        <div className="flex border-b border-slate-100 px-6 gap-1 overflow-x-auto">
+        <div className={cn("flex shrink-0 gap-1 overflow-x-auto border-b px-5", theme.modal.headerBorder)}>
           {MODAL_TABS.map((t) => (
             <button
               key={t}
@@ -159,7 +181,7 @@ export function ClientModal({
               onClick={() => setTab(t)}
               className={cn(
                 "flex items-center gap-1.5 px-3 py-3 text-xs font-semibold whitespace-nowrap border-b-2 transition-colors",
-                tab === t ? "border-[#22C55E] text-[#22C55E]" : "border-transparent text-slate-500 hover:text-slate-700"
+                tab === t ? theme.tab.active : theme.tab.inactive,
               )}
             >
               {TAB_ICONS[t]}{t.toUpperCase()}
@@ -170,8 +192,8 @@ export function ClientModal({
         {/* Tab content */}
         <div
           className={cn(
-            "px-6 py-5 min-h-[320px] max-h-[55vh]",
-            tab === "Projects" || tab === "Invoicing" ? "flex flex-col overflow-hidden" : "overflow-y-auto",
+            "min-h-[320px] max-h-[55vh] px-5 py-5",
+            tab === "Projects" || tab === "Invoicing" ? "flex flex-col overflow-hidden" : SCROLL_HIDDEN,
           )}
         >
           <AnimatePresence mode="wait">
@@ -185,34 +207,39 @@ export function ClientModal({
             >
 
               {tab === "General" && (
-                <div className="space-y-4">
+                <div className={FORM_STACK}>
                   <ClientMemberSelector
                     selected={form.clientMember}
                     onChange={(memberId) => void handleMemberSelect(memberId)}
                     members={members}
                   />
-                  <div>
-                    <FieldLabel required>Name</FieldLabel>
+                  <FormField label="Name" required hint="Filled from the selected client member">
                     <PreviewField value={form.name} placeholder="Select a client member" />
-                    <p className="text-xs text-slate-400 mt-1.5">Filled from the selected client member</p>
-                  </div>
-                  <div>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <FieldLabel>Address</FieldLabel>
-                      <button type="button" onClick={() => setAddressExpanded((v) => !v)} className="flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600 transition-colors">
+                  </FormField>
+                  <div className={FORM_FIELD}>
+                    <div className="mb-1.5 flex items-center justify-between">
+                      <span className={theme.label}>Address</span>
+                      <button
+                        type="button"
+                        onClick={() => setAddressExpanded((v) => !v)}
+                        className={cn(
+                          "flex items-center gap-1 text-xs transition-colors",
+                          theme.isDark ? "text-[#bccbb9] hover:text-[#dce1fb]" : "text-slate-400 hover:text-slate-600",
+                        )}
+                      >
                         <MapPin className="w-3 h-3" />
                         {addressExpanded ? "Collapse" : "Expand"}
                         {addressExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
                       </button>
                     </div>
                     {addressExpanded ? (
-                      <div className="space-y-2">
+                      <div className={FORM_STACK}>
                         <Input value={form.address} onChange={(v) => set("address", v)} placeholder="Street address" />
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className={FORM_GRID}>
                           <Input value="" onChange={() => {}} placeholder="City" />
                           <Input value="" onChange={() => {}} placeholder="State / Province" />
                         </div>
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className={FORM_GRID}>
                           <Input value="" onChange={() => {}} placeholder="ZIP / Postal code" />
                           <Input value="" onChange={() => {}} placeholder="Country" />
                         </div>
@@ -225,25 +252,27 @@ export function ClientModal({
               )}
 
               {tab === "Contact info" && (
-                <div className="space-y-4">
-                  <div>
-                    <FieldLabel>Phone number</FieldLabel>
+                <div className={FORM_STACK}>
+                  <FormField label="Phone number">
                     <div className="relative">
-                      <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                      <Phone
+                        className={cn(
+                          "absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2",
+                          theme.isDark ? "text-[#bccbb9]" : "text-slate-400",
+                        )}
+                      />
                       <input
                         type="tel"
                         value={form.phone}
                         onChange={(e) => set("phone", e.target.value)}
                         placeholder="+1 (555) 000-0000"
-                        className="w-full pl-9 pr-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#22C55E]/20 focus:border-[#22C55E]"
+                        className={cn(theme.control, "pl-9")}
                       />
                     </div>
-                  </div>
-                  <div>
-                    <FieldLabel>Email addresses</FieldLabel>
+                  </FormField>
+                  <FormField label="Email addresses" hint="Preview from member profile; not editable here">
                     <PreviewField value={form.email} placeholder="Select a client member" />
-                    <p className="text-xs text-slate-400 mt-1.5">Preview from member profile; not editable here</p>
-                  </div>
+                  </FormField>
                 </div>
               )}
 
@@ -259,33 +288,29 @@ export function ClientModal({
               )}
 
               {tab === "Budget" && (
-                <div className="space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <FieldLabel required>Type</FieldLabel>
+                <div className={FORM_STACK}>
+                  <div className={FORM_GRID}>
+                    <FormField label="Type" required>
                       <SelectField value={form.budget?.type ?? "none"} onChange={(v) => setBudget("type", v)} options={BUDGET_TYPES} />
-                    </div>
-                    <div>
-                      <FieldLabel required>Based on</FieldLabel>
+                    </FormField>
+                    <FormField label="Based on" required>
                       <SelectField value={form.budget?.basedOn ?? "per_project"} onChange={(v) => setBudget("basedOn", v)} options={BUDGET_BASES} />
-                    </div>
+                    </FormField>
                   </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <FieldLabel required>Cost</FieldLabel>
+                  <div className={FORM_GRID}>
+                    <FormField label="Cost" required>
                       <div className="relative">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">$</span>
+                        <span className={cn("absolute left-3 top-1/2 -translate-y-1/2 text-sm", theme.isDark ? "text-[#bccbb9]" : "text-slate-400")}>$</span>
                         <input
                           type="number"
                           min={0}
                           value={form.budget?.cost ?? 0}
                           onChange={(e) => setBudget("cost", parseFloat(e.target.value) || 0)}
-                          className="w-full pl-7 pr-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#22C55E]/20 focus:border-[#22C55E]"
+                          className={cn(theme.control, "pl-7")}
                         />
                       </div>
-                    </div>
-                    <div>
-                      <FieldLabel>Notify at</FieldLabel>
+                    </FormField>
+                    <FormField label="Notify at">
                       <div className="relative">
                         <input
                           type="number"
@@ -293,71 +318,65 @@ export function ClientModal({
                           max={100}
                           value={form.budget?.notifyAt ?? 80}
                           onChange={(e) => setBudget("notifyAt", parseFloat(e.target.value) || 0)}
-                          className="w-full pl-3 pr-8 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#22C55E]/20 focus:border-[#22C55E]"
+                          className={cn(theme.control, "pr-8")}
                         />
-                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">%</span>
+                        <span className={cn("absolute right-3 top-1/2 -translate-y-1/2 text-sm", theme.isDark ? "text-[#bccbb9]" : "text-slate-400")}>%</span>
                       </div>
-                    </div>
+                    </FormField>
                   </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <FieldLabel required>Resets</FieldLabel>
+                  <div className={FORM_GRID}>
+                    <FormField label="Resets" required>
                       <SelectField value={form.budget?.resets ?? "monthly"} onChange={(v) => setBudget("resets", v)} options={BUDGET_RESETS} />
-                    </div>
-                    <div>
-                      <FieldLabel>Start date</FieldLabel>
-                      <input
-                        type="date"
+                    </FormField>
+                    <FormField label="Start date">
+                      <DatePickerField
                         value={form.budget?.startDate ?? ""}
-                        onChange={(e) => setBudget("startDate", e.target.value)}
-                        className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#22C55E]/20 focus:border-[#22C55E]"
+                        onChange={(v) => setBudget("startDate", v)}
+                        placeholder="Select date"
                       />
-                    </div>
+                    </FormField>
                   </div>
                 </div>
               )}
 
               {tab === "Invoicing" && (
                 <div className={cn("flex-1 min-h-0", SCROLL_HIDDEN)}>
-                  <div className="space-y-5 pr-1">
+                  <div className={cn(FORM_STACK, "pr-1")}>
                   {/* Custom toggle */}
-                  <div className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-100">
+                  <div className={cn("flex items-center justify-between", theme.card)}>
                     <div>
-                      <p className="text-sm font-medium text-slate-700">Custom for this client</p>
-                      <p className="text-xs text-slate-400 mt-0.5">Override global invoicing settings</p>
+                      <p className={cn("font-medium", theme.bodyText)}>Custom for this client</p>
+                      <p className={cn("mt-0.5 text-xs", theme.hint)}>Override global invoicing settings</p>
                     </div>
                     <Toggle checked={form.invoicing.custom} onChange={() => setInvoicing("custom", !form.invoicing.custom)} />
                   </div>
 
                   <AnimatePresence>
                     {form.invoicing.custom && (
-                      <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="space-y-4 overflow-hidden">
-                        <div>
-                          <FieldLabel>Notes (shown on invoices)</FieldLabel>
+                        <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className={cn(FORM_STACK, "overflow-hidden")}>
+                        <FormField label="Notes (shown on invoices)">
                           <textarea
                             value={form.invoicing.notes}
                             onChange={(e) => setInvoicing("notes", e.target.value)}
                             placeholder="Payment terms, special instructions..."
                             rows={2}
-                            className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 placeholder:text-slate-400 resize-none focus:outline-none focus:ring-2 focus:ring-[#22C55E]/20 focus:border-[#22C55E]"
+                            className={theme.textarea}
                           />
-                        </div>
-                        <div className="grid grid-cols-2 gap-4">
-                          <div>
-                            <FieldLabel>Net terms</FieldLabel>
+                        </FormField>
+                        <div className={FORM_GRID}>
+                          <FormField label="Net terms">
                             <div className="relative">
                               <input
                                 type="number"
                                 min={0}
                                 value={form.invoicing.netTerms}
                                 onChange={(e) => setInvoicing("netTerms", parseInt(e.target.value) || 0)}
-                                className="w-full pl-3 pr-12 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#22C55E]/20 focus:border-[#22C55E]"
+                                className={cn(theme.control, "pr-12")}
                               />
-                              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs">days</span>
+                              <span className={cn("absolute right-3 top-1/2 -translate-y-1/2 text-xs", theme.isDark ? "text-[#bccbb9]" : "text-slate-400")}>days</span>
                             </div>
-                          </div>
-                          <div>
-                            <FieldLabel>Tax rate</FieldLabel>
+                          </FormField>
+                          <FormField label="Tax rate">
                             <div className="relative">
                               <input
                                 type="number"
@@ -366,38 +385,39 @@ export function ClientModal({
                                 step={0.1}
                                 value={form.invoicing.taxRate}
                                 onChange={(e) => setInvoicing("taxRate", parseFloat(e.target.value) || 0)}
-                                className="w-full pl-3 pr-8 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#22C55E]/20 focus:border-[#22C55E]"
+                                className={cn(theme.control, "pr-8")}
                               />
-                              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">%</span>
+                              <span className={cn("absolute right-3 top-1/2 -translate-y-1/2 text-sm", theme.isDark ? "text-[#bccbb9]" : "text-slate-400")}>%</span>
                             </div>
-                          </div>
+                          </FormField>
                         </div>
                       </motion.div>
                     )}
                   </AnimatePresence>
 
                   {/* Auto invoicing */}
-                  <div className="border-t border-slate-100 pt-4">
-                    <div className="flex items-center justify-between mb-1">
+                  <div className={cn("border-t pt-4", theme.modal.headerBorder)}>
+                    <div className="mb-1 flex items-center justify-between">
                       <div>
-                        <p className="text-sm font-medium text-slate-700">Auto invoicing</p>
-                        <p className="text-xs text-slate-400 mt-0.5">
-                          <a href="/settings/invoicing" className="text-[#22C55E] hover:underline">Set up auto-invoicing for all your clients at once.</a>
+                        <p className={cn("font-medium", theme.bodyText)}>Auto invoicing</p>
+                        <p className={cn("mt-0.5 text-xs", theme.hint)}>
+                          <a href="/settings/invoicing" className={cn(theme.accent.link, "hover:underline")}>
+                            Set up auto-invoicing for all your clients at once.
+                          </a>
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="text-xs text-slate-400">{form.invoicing.autoInvoicing ? "Custom" : "Off"}</span>
+                        <span className={cn("text-xs", theme.hint)}>{form.invoicing.autoInvoicing ? "Custom" : "Off"}</span>
                         <Toggle checked={form.invoicing.autoInvoicing} onChange={() => setInvoicing("autoInvoicing", !form.invoicing.autoInvoicing)} />
                       </div>
                     </div>
 
                     <AnimatePresence>
                       {form.invoicing.autoInvoicing && (
-                        <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="space-y-4 overflow-hidden pt-4">
+                        <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className={cn(FORM_STACK, "overflow-hidden pt-4")}>
 
                           {/* Amount based on */}
-                          <div>
-                            <FieldLabel>Amount based on</FieldLabel>
+                          <FormField label="Amount based on">
                             <div className="flex gap-2">
                               {([
                                 { value: "hourly", label: "Hourly" },
@@ -410,8 +430,8 @@ export function ClientModal({
                                   className={cn(
                                     "flex-1 py-2 rounded-lg text-sm font-medium border-2 transition-colors",
                                     form.invoicing.autoAmountBasis === opt.value
-                                      ? "border-[#22C55E] bg-[#22C55E]/5 text-[#22C55E]"
-                                      : "border-slate-200 text-slate-500 hover:border-slate-300"
+                                      ? theme.segment.active
+                                      : theme.segment.inactive
                                   )}
                                 >
                                   {opt.label}
@@ -421,24 +441,23 @@ export function ClientModal({
                             {form.invoicing.autoAmountBasis === "fixed" && (
                               <div className="mt-2 flex items-center gap-2">
                                 <div className="relative flex-1">
-                                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">$</span>
+                                  <span className={cn("absolute left-3 top-1/2 -translate-y-1/2 text-sm", theme.isDark ? "text-[#bccbb9]" : "text-slate-400")}>$</span>
                                   <input
                                     type="number"
                                     min={0}
                                     value={form.invoicing.autoFixedAmount}
                                     onChange={(e) => setInvoicing("autoFixedAmount", parseFloat(e.target.value) || 0)}
                                     placeholder="0.00"
-                                    className="w-full pl-7 pr-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#22C55E]/20 focus:border-[#22C55E]"
+                                    className={cn(theme.control, "pl-7")}
                                   />
                                 </div>
-                                <span className="text-sm text-slate-400 shrink-0">USD</span>
+                                <span className={cn("shrink-0 text-sm", theme.hint)}>USD</span>
                               </div>
                             )}
-                          </div>
+                          </FormField>
 
                           {/* Frequency */}
-                          <div>
-                            <FieldLabel>Frequency</FieldLabel>
+                          <FormField label="Frequency">
                             <SelectField
                               value={form.invoicing.autoFrequency}
                               onChange={(v) => setInvoicing("autoFrequency", v)}
@@ -448,52 +467,49 @@ export function ClientModal({
                                 { value: "biweekly", label: "Bi-weekly" },
                               ]}
                             />
-                          </div>
+                          </FormField>
 
                           {/* Delay sending + Reminder */}
-                          <div className="grid grid-cols-2 gap-4">
-                            <div>
-                              <FieldLabel>Delay sending</FieldLabel>
+                          <div className={FORM_GRID}>
+                            <FormField label="Delay sending">
                               <div className="relative">
                                 <input
                                   type="number"
                                   min={0}
                                   value={form.invoicing.autoDelaySending}
                                   onChange={(e) => setInvoicing("autoDelaySending", parseInt(e.target.value) || 0)}
-                                  className="w-full pl-3 pr-12 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#22C55E]/20 focus:border-[#22C55E]"
+                                  className={cn(theme.control, "pr-12")}
                                 />
-                                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">days</span>
+                                <span className={cn("absolute right-3 top-1/2 -translate-y-1/2 text-xs", theme.isDark ? "text-[#bccbb9]" : "text-slate-400")}>days</span>
                               </div>
-                            </div>
-                            <div>
-                              <FieldLabel>Send reminder after due</FieldLabel>
+                            </FormField>
+                            <FormField label="Send reminder after due">
                               <div className="relative">
                                 <input
                                   type="number"
                                   min={0}
                                   value={form.invoicing.autoReminderDays}
                                   onChange={(e) => setInvoicing("autoReminderDays", parseInt(e.target.value) || 0)}
-                                  className="w-full pl-3 pr-12 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#22C55E]/20 focus:border-[#22C55E]"
+                                  className={cn(theme.control, "pr-12")}
                                 />
-                                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">days</span>
+                                <span className={cn("absolute right-3 top-1/2 -translate-y-1/2 text-xs", theme.isDark ? "text-[#bccbb9]" : "text-slate-400")}>days</span>
                               </div>
-                            </div>
+                            </FormField>
                           </div>
 
                           {/* Line items */}
-                          <div>
-                            <FieldLabel>Line items</FieldLabel>
+                          <FormField label="Line items">
                             <LineItemsDropdown value={form.invoicing.autoLineItems} onChange={(v) => setInvoicing("autoLineItems", v)} />
-                          </div>
+                          </FormField>
 
                           {/* Toggles */}
                           <div className="space-y-3 pt-1">
                             <div className="flex items-center justify-between">
-                              <span className="text-sm text-slate-600">Include non-billable time</span>
+                              <span className={theme.mutedText}>Include non-billable time</span>
                               <Toggle checked={form.invoicing.autoIncludeNonBillable} onChange={() => setInvoicing("autoIncludeNonBillable", !form.invoicing.autoIncludeNonBillable)} />
                             </div>
                             <div className="flex items-center justify-between">
-                              <span className="text-sm text-slate-600">Include expenses</span>
+                              <span className={theme.mutedText}>Include expenses</span>
                               <Toggle checked={form.invoicing.autoIncludeExpenses} onChange={() => setInvoicing("autoIncludeExpenses", !form.invoicing.autoIncludeExpenses)} />
                             </div>
                           </div>
@@ -511,17 +527,35 @@ export function ClientModal({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between px-6 py-4 border-t border-slate-100 bg-slate-50/50">
+        <div className={cn("flex shrink-0 items-center justify-between border-t px-5 py-4", theme.footer.border, theme.modal.footerBg)}>
           <div className="flex gap-1">
-            {MODAL_TABS.map((t, i) => (
-              <div key={t} className={cn("w-1.5 h-1.5 rounded-full transition-colors", tab === t ? "bg-[#22C55E]" : "bg-slate-200")} />
+            {MODAL_TABS.map((t) => (
+              <div
+                key={t}
+                className={cn(
+                  "h-1.5 w-1.5 rounded-full transition-colors",
+                  tab === t ? theme.accent.dot : theme.footer.dotInactive,
+                )}
+              />
             ))}
           </div>
           <div className="flex items-center gap-2">
-            <button type="button" onClick={onClose} className="px-4 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors">
+            <button
+              type="button"
+              onClick={onClose}
+              className={cn("rounded-lg px-4 py-2 text-sm font-medium transition-colors", theme.footer.cancel)}
+            >
               Cancel
             </button>
-            <button type="button" onClick={handleSave} disabled={!form.name.trim()} className="px-4 py-2 text-sm font-medium text-white bg-[#22C55E] rounded-lg hover:bg-[#16a34a] transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={!form.name.trim()}
+              className={cn(
+                "rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+                theme.accent.primarySolid,
+              )}
+            >
               Save client
             </button>
           </div>

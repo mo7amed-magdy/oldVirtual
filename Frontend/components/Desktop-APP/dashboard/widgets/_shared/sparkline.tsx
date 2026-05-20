@@ -62,10 +62,11 @@ export function Sparkline({
                 index == null ||
                 index !== chartData.length - 1
               ) {
-                return <g />
+                return <g key={`dot-empty-${index}`} />
               }
               return (
                 <circle
+                  key={`dot-end-${index}`}
                   cx={cx}
                   cy={cy}
                   r={3.5}

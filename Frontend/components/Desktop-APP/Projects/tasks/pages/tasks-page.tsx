@@ -1,13 +1,10 @@
 "use client"
 
-"use client"
-
 import { useEffect, useMemo, useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import {
   List,
   LayoutGrid,
-  GanttChartSquare,
   ChevronDown,
   Plus,
   Copy,
@@ -29,6 +26,12 @@ import {
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { getProjects, getTasks } from "@/lib/api"
+import { useTheme } from "@/components/Desktop-APP/theme-context"
+import { dark, light } from "@/constants/ui/people"
+import { useCachedMultiList } from "@/components/Desktop-APP/people/shared/hooks"
+import { toolbarEnter, viewSwitch, rowTransition } from "../lib/motion"
+import { TasksSkeleton } from "../skeletons"
+import { TasksTimelineCalendar } from "../components/tasks-timeline-calendar"
 
 type ViewMode = "list" | "board" | "timeline"
 type Priority = "low" | "medium" | "high" | "urgent"
@@ -117,7 +120,7 @@ function PriorityDot({ priority }: { priority: Priority }) {
   return <div className={cn("w-2 h-2 rounded-full shrink-0", PRIORITY_CONFIG[priority].dot)} />
 }
 
-function Toggle({ checked, onChange }: { checked: boolean; onChange: () => void }) {
+function Toggle({ checked, onChange, isDark }: { checked: boolean; onChange: () => void; isDark: boolean }) {
   return (
     <button
       type="button"
@@ -126,7 +129,7 @@ function Toggle({ checked, onChange }: { checked: boolean; onChange: () => void 
       onClick={onChange}
       className={cn(
         "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none",
-        checked ? "bg-[#22C55E]" : "bg-slate-200"
+        checked ? (isDark ? "bg-[#4be277]" : "bg-blue-500") : isDark ? "bg-[#2e3447]" : "bg-slate-200",
       )}
     >
       <span
@@ -140,25 +143,37 @@ function Toggle({ checked, onChange }: { checked: boolean; onChange: () => void 
 }
 
 function SelectDropdown<T extends string>({
-  value, onChange, options, placeholder, width = "w-44",
+  value,
+  onChange,
+  options,
+  placeholder,
+  width = "w-44",
+  isDark,
 }: {
   value: T | null
   onChange: (v: T | null) => void
   options: { value: T; label: string; meta?: React.ReactNode }[]
   placeholder: string
   width?: string
+  isDark: boolean
 }) {
+  const t = isDark ? dark : light
   const [open, setOpen] = useState(false)
   const selected = options.find((o) => o.value === value)
   return (
     <div className="relative">
       <button
+        type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-2 px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm hover:bg-slate-50 transition-colors"
+        className={cn(
+          "flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors",
+          t.searchWrap,
+          isDark ? "hover:bg-[#2e3447]" : "hover:bg-slate-50",
+        )}
       >
         {selected?.meta}
-        <span className="text-slate-600 truncate max-w-[120px]">{selected?.label ?? placeholder}</span>
-        <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+        <span className={cn("max-w-[120px] truncate", t.searchInput)}>{selected?.label ?? placeholder}</span>
+        <ChevronDown className={cn("h-3.5 w-3.5 shrink-0", t.searchIcon)} />
       </button>
       <AnimatePresence>
         {open && (
@@ -169,7 +184,7 @@ function SelectDropdown<T extends string>({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: -4 }}
               transition={{ duration: 0.12 }}
-              className={cn("absolute left-0 top-10 z-20 bg-white rounded-xl border border-slate-100 shadow-lg py-1", width)}
+              className={cn("absolute left-0 top-10 z-20 rounded-xl border py-1 shadow-lg", t.dropdown, width)}
             >
               {value !== null && (
                 <button onClick={() => { onChange(null); setOpen(false) }} className="w-full text-left px-3 py-2 text-xs text-slate-400 hover:bg-slate-50">
@@ -184,7 +199,9 @@ function SelectDropdown<T extends string>({
                 >
                   {opt.meta}
                   <span className="truncate">{opt.label}</span>
-                  {opt.value === value && <Check className="w-3.5 h-3.5 text-[#22C55E] ml-auto" />}
+                  {opt.value === value && (
+                    <Check className={cn("ml-auto h-3.5 w-3.5", isDark ? "text-[#4be277]" : "text-blue-500")} />
+                  )}
                 </button>
               ))}
             </motion.div>
@@ -196,26 +213,44 @@ function SelectDropdown<T extends string>({
 }
 
 function TaskRowMenu({
-  task, onDelete, onStatusChange, onDuplicate, onRename,
+  task,
+  onDelete,
+  onStatusChange,
+  onDuplicate,
+  onRename,
+  isDark,
 }: {
   task: Task
   onDelete: () => void
   onStatusChange: (s: TaskStatus) => void
   onDuplicate: () => void
   onRename: () => void
+  isDark: boolean
 }) {
+  const t = isDark ? dark : light
   const [open, setOpen] = useState(false)
   const [statusOpen, setStatusOpen] = useState(false)
 
-  function close() { setOpen(false); setStatusOpen(false) }
+  function close() {
+    setOpen(false)
+    setStatusOpen(false)
+  }
 
   return (
     <div className="relative">
       <button
-        onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); setStatusOpen(false) }}
-        className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation()
+          setOpen((v) => !v)
+          setStatusOpen(false)
+        }}
+        className={cn(
+          "rounded-lg p-1.5 opacity-0 transition-all group-hover:opacity-100",
+          isDark ? "hover:bg-[#2e3447]" : "hover:bg-slate-100",
+        )}
       >
-        <MoreHorizontal className="w-4 h-4 text-slate-400" />
+        <MoreHorizontal className={cn("h-4 w-4", isDark ? "text-[#bccbb9]" : "text-slate-400")} />
       </button>
 
       <AnimatePresence>
@@ -227,18 +262,28 @@ function TaskRowMenu({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: -4 }}
               transition={{ duration: 0.12 }}
-              className="absolute right-0 top-8 z-20 bg-white rounded-xl border border-slate-100 shadow-lg py-1 w-44"
+              className={cn("absolute right-0 top-8 z-20 w-44 rounded-xl border py-1 shadow-lg", t.menuBg)}
             >
               <button
-                onClick={(e) => { e.stopPropagation(); onRename(); close() }}
-                className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 transition-colors"
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onRename()
+                  close()
+                }}
+                className={cn("flex w-full items-center gap-2.5 px-3 py-2 text-xs transition-colors", t.menuItem)}
               >
                 <Pencil className="w-3.5 h-3.5" /> Rename
               </button>
 
               <button
-                onClick={(e) => { e.stopPropagation(); onDuplicate(); close() }}
-                className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 transition-colors"
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onDuplicate()
+                  close()
+                }}
+                className={cn("flex w-full items-center gap-2.5 px-3 py-2 text-xs transition-colors", t.menuItem)}
               >
                 <Copy className="w-3.5 h-3.5" /> Duplicate
               </button>
@@ -247,7 +292,7 @@ function TaskRowMenu({
               <div className="relative">
                 <button
                   onClick={(e) => { e.stopPropagation(); setStatusOpen((v) => !v) }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-slate-600 hover:bg-slate-50 transition-colors"
+                  className={cn("flex w-full items-center gap-2.5 px-3 py-2 text-xs transition-colors", t.menuItem)}
                 >
                   <Clock className="w-3.5 h-3.5" />
                   Change status
@@ -260,7 +305,10 @@ function TaskRowMenu({
                       animate={{ opacity: 1, x: 0 }}
                       exit={{ opacity: 0, x: -4 }}
                       transition={{ duration: 0.1 }}
-                      className="absolute right-full top-0 mr-1 z-30 bg-white rounded-xl border border-slate-100 shadow-lg py-1 w-40"
+                      className={cn(
+                        "absolute right-full top-0 z-30 mr-1 w-40 rounded-xl border py-1 shadow-lg",
+                        t.menuBg,
+                      )}
                     >
                       {(Object.entries(STATUS_CONFIG) as [TaskStatus, typeof STATUS_CONFIG[TaskStatus]][]).map(([s, cfg]) => (
                         <button
@@ -278,11 +326,16 @@ function TaskRowMenu({
                 </AnimatePresence>
               </div>
 
-              <div className="my-1 border-t border-slate-100" />
+              <div className={cn("my-1 border-t", t.tableBorder)} />
 
               <button
-                onClick={(e) => { e.stopPropagation(); onDelete(); close() }}
-                className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-red-500 hover:bg-red-50 transition-colors"
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onDelete()
+                  close()
+                }}
+                className={cn("flex w-full items-center gap-2.5 px-3 py-2 text-xs transition-colors", t.menuItemDanger)}
               >
                 <Trash2 className="w-3.5 h-3.5" /> Delete task
               </button>
@@ -294,7 +347,16 @@ function TaskRowMenu({
   )
 }
 
-function ListView({ tasks, members, onToggle, onDelete, onUpdate, showCompleted, search }: {
+function ListView({
+  tasks,
+  members,
+  onToggle,
+  onDelete,
+  onUpdate,
+  showCompleted,
+  search,
+  isDark,
+}: {
   tasks: Task[]
   members: Member[]
   onToggle: (id: string) => void
@@ -302,7 +364,9 @@ function ListView({ tasks, members, onToggle, onDelete, onUpdate, showCompleted,
   onUpdate: (id: string, patch: Partial<Task>) => void
   showCompleted: boolean
   search: string
+  isDark: boolean
 }) {
+  const t = isDark ? dark : light
   const [collapsed, setCollapsed] = useState<Set<TaskStatus>>(new Set())
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editTitle, setEditTitle] = useState("")
@@ -326,16 +390,32 @@ function ListView({ tasks, members, onToggle, onDelete, onUpdate, showCompleted,
   }
 
   return (
-    <div className="space-y-4">
+    <div className="scrollbar-hide min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
       {(Object.entries(groups) as [TaskStatus, Task[]][]).map(([status, items]) => {
         if (items.length === 0) return null
         const cfg = STATUS_CONFIG[status]
         const isCollapsed = collapsed.has(status)
         return (
-          <div key={status} className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
+          <div
+            key={status}
+            className={cn("overflow-hidden rounded-lg border shadow-sm", t.tableBorder, t.tableBg)}
+          >
             <button
-              onClick={() => setCollapsed((prev) => { const s = new Set(prev); s.has(status) ? s.delete(status) : s.add(status); return s })}
-              className="w-full flex items-center gap-3 px-5 py-3 bg-slate-50 hover:bg-slate-100 transition-colors border-b border-slate-100"
+              type="button"
+              onClick={() =>
+                setCollapsed((prev) => {
+                  const s = new Set(prev)
+                  if (s.has(status)) s.delete(status)
+                  else s.add(status)
+                  return s
+                })
+              }
+              className={cn(
+                "flex w-full items-center gap-3 border-b px-5 py-3 transition-colors",
+                t.tableBorder,
+                t.tableHeader,
+                isDark ? "hover:bg-[#2e3447]" : "hover:bg-slate-100",
+              )}
             >
               <span className={cn("flex items-center gap-1.5 text-xs font-semibold", cfg.color)}>
                 {cfg.icon}{cfg.label}
@@ -361,11 +441,17 @@ function ListView({ tasks, members, onToggle, onDelete, onUpdate, showCompleted,
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-50">
-                      {items.map((task) => {
+                      {items.map((task, index) => {
                         const assignee = task.assigneeId ? memberMap[task.assigneeId] : null
                         const pCfg = PRIORITY_CONFIG[task.priority]
                         return (
-                          <motion.tr key={task.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="group hover:bg-slate-50/80 transition-colors">
+                          <motion.tr
+                            key={task.id}
+                            initial={{ opacity: 0, y: 6 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={rowTransition(index)}
+                            className={cn("group transition-colors", t.tableRowHover)}
+                          >
                             <td className="px-5 py-3">
                               <button onClick={() => onToggle(task.id)} className="flex items-center justify-center">
                                 {task.completed
@@ -383,10 +469,20 @@ function ListView({ tasks, members, onToggle, onDelete, onUpdate, showCompleted,
                                     onChange={(e) => setEditTitle(e.target.value)}
                                     onBlur={() => commitRename(task)}
                                     onKeyDown={(e) => { if (e.key === "Enter") commitRename(task); if (e.key === "Escape") setEditingId(null) }}
-                                    className="text-sm font-medium text-slate-700 bg-slate-50 border border-[#22C55E] rounded px-2 py-0.5 w-full focus:outline-none"
+                                    className={cn(
+                                      "w-full rounded border px-2 py-0.5 text-sm font-medium focus:outline-none",
+                                      isDark
+                                        ? "border-[#4be277] bg-[#151b2d] text-[#dce1fb]"
+                                        : "border-blue-400 bg-slate-50 text-slate-700",
+                                    )}
                                   />
                                 ) : (
-                                  <span className={cn("text-sm font-medium", task.completed ? "line-through text-slate-400" : "text-slate-700")}>
+                                  <span
+                                    className={cn(
+                                      "text-sm font-medium",
+                                      task.completed ? "line-through text-slate-400" : t.tableCell,
+                                    )}
+                                  >
                                     {task.title}
                                   </span>
                                 )}
@@ -423,8 +519,18 @@ function ListView({ tasks, members, onToggle, onDelete, onUpdate, showCompleted,
                                 task={task}
                                 onDelete={() => onDelete(task.id)}
                                 onStatusChange={(s) => onUpdate(task.id, { status: s, completed: s === "done" })}
-                                onDuplicate={() => onUpdate(`${task.id}_dup_${Date.now()}`, { ...task, id: `${task.id}_dup_${Date.now()}`, title: `${task.title} (copy)` })}
-                                onRename={() => { setEditingId(task.id); setEditTitle(task.title) }}
+                                onDuplicate={() =>
+                                  onUpdate(`${task.id}_dup_${Date.now()}`, {
+                                    ...task,
+                                    id: `${task.id}_dup_${Date.now()}`,
+                                    title: `${task.title} (copy)`,
+                                  })
+                                }
+                                onRename={() => {
+                                  setEditingId(task.id)
+                                  setEditTitle(task.title)
+                                }}
+                                isDark={isDark}
                               />
                             </td>
                           </motion.tr>
@@ -442,14 +548,24 @@ function ListView({ tasks, members, onToggle, onDelete, onUpdate, showCompleted,
   )
 }
 
-function BoardView({ tasks, members, onDelete, onUpdate, showCompleted, search }: {
+function BoardView({
+  tasks,
+  members,
+  onDelete,
+  onUpdate,
+  showCompleted,
+  search,
+  isDark,
+}: {
   tasks: Task[]
   members: Member[]
   onDelete: (id: string) => void
   onUpdate: (id: string, patch: Partial<Task>) => void
   showCompleted: boolean
   search: string
+  isDark: boolean
 }) {
+  const t = isDark ? dark : light
   const memberMap = useMemo(() => Object.fromEntries(members.map((m) => [m.id, m])), [members])
 
   const columns = useMemo(() => {
@@ -464,7 +580,7 @@ function BoardView({ tasks, members, onDelete, onUpdate, showCompleted, search }
   }, [tasks, showCompleted, search])
 
   return (
-    <div className="grid grid-cols-4 gap-4 overflow-x-auto pb-2">
+    <div className="scrollbar-hide grid min-h-0 flex-1 grid-cols-4 gap-4 overflow-auto pb-2">
       {BOARD_COLUMNS.map((status) => {
         const cfg = STATUS_CONFIG[status]
         const items = columns[status]
@@ -487,18 +603,35 @@ function BoardView({ tasks, members, onDelete, onUpdate, showCompleted, search }
                       initial={{ opacity: 0, y: 8 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, scale: 0.95 }}
-                      className="group bg-white rounded-xl border border-slate-100 shadow-sm p-3 space-y-2.5 hover:border-slate-200 transition-colors"
+                      className={cn(
+                        "group space-y-2.5 rounded-xl border p-3 shadow-sm transition-colors",
+                        t.tableBorder,
+                        t.tableBg,
+                        isDark ? "hover:border-[#4be277]/30" : "hover:border-slate-200",
+                      )}
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <span className={cn("text-sm font-medium leading-snug", task.completed ? "line-through text-slate-400" : "text-slate-700")}>
+                        <span
+                          className={cn(
+                            "text-sm font-medium leading-snug",
+                            task.completed ? "line-through text-slate-400" : t.tableCell,
+                          )}
+                        >
                           {task.title}
                         </span>
                         <TaskRowMenu
                           task={task}
                           onDelete={() => onDelete(task.id)}
                           onStatusChange={(s) => onUpdate(task.id, { status: s, completed: s === "done" })}
-                          onDuplicate={() => onUpdate(`${task.id}_dup_${Date.now()}`, { ...task, id: `${task.id}_dup_${Date.now()}`, title: `${task.title} (copy)` })}
+                          onDuplicate={() =>
+                            onUpdate(`${task.id}_dup_${Date.now()}`, {
+                              ...task,
+                              id: `${task.id}_dup_${Date.now()}`,
+                              title: `${task.title} (copy)`,
+                            })
+                          }
                           onRename={() => {}}
+                          isDark={isDark}
                         />
                       </div>
                       {task.subtasks && (
@@ -536,172 +669,138 @@ function BoardView({ tasks, members, onDelete, onUpdate, showCompleted, search }
   )
 }
 
-function TimelineView({ tasks, members, showCompleted, search }: {
-  tasks: Task[]
-  members: Member[]
-  showCompleted: boolean
-  search: string
-}) {
-  const memberMap = useMemo(() => Object.fromEntries(members.map((m) => [m.id, m])), [members])
+const TASK_PROJECT_COLORS = ["#6366f1", "#22c55e", "#f59e0b", "#ec4899", "#14b8a6", "#8b5cf6", "#0ea5e9"]
 
-  const visible = useMemo(() => tasks.filter((t) => {
-    if (!showCompleted && t.completed) return false
-    if (search && !t.title.toLowerCase().includes(search.toLowerCase())) return false
-    return !!t.dueDate
-  }).sort((a, b) => new Date(a.dueDate!).getTime() - new Date(b.dueDate!).getTime()), [tasks, showCompleted, search])
+function mapApiTask(row: Record<string, unknown>): Task {
+  return {
+    id: String(row.id ?? ""),
+    title: String(row.title ?? "Untitled task"),
+    status: (row.status ?? "todo") as TaskStatus,
+    priority: "medium",
+    assigneeId: (row.assignedTo as string) || (row.assigned_to as string) || null,
+    projectId: String(row.projectId ?? row.project_id ?? "p1"),
+    dueDate: (row.dueDate as string) || (row.due_date as string) || null,
+    completed: (row.status ?? "todo") === "done",
+  }
+}
 
-  const today = new Date()
-  const startDate = new Date(today)
-  startDate.setDate(today.getDate() - 3)
-  const DAYS = 21
-  const colWidth = 48
+function mapApiProject(row: Record<string, unknown>, idx: number): Project {
+  return {
+    id: String(row.id ?? `p-${idx}`),
+    name: String(row.name ?? `Project ${idx + 1}`),
+    color: TASK_PROJECT_COLORS[idx % TASK_PROJECT_COLORS.length]!,
+    members: MEMBERS,
+  }
+}
 
-  const days = Array.from({ length: DAYS }, (_, i) => {
-    const d = new Date(startDate)
-    d.setDate(startDate.getDate() + i)
-    return d
-  })
+async function fetchTasksList(): Promise<Task[]> {
+  const rows = await getTasks()
+  const mapped = (rows ?? []).map((r) => mapApiTask(r as unknown as Record<string, unknown>))
+  return mapped.length > 0 ? mapped : INITIAL_TASKS
+}
 
-  return (
-    <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
-      <div className="overflow-x-auto">
-        <div style={{ minWidth: `${200 + DAYS * colWidth}px` }}>
-          <div className="flex border-b border-slate-100 bg-slate-50">
-            <div className="w-48 shrink-0 px-4 py-2 text-xs font-semibold text-slate-400 uppercase tracking-wider">Task</div>
-            {days.map((d, i) => {
-              const isToday = d.toDateString() === today.toDateString()
-              return (
-                <div key={i} style={{ width: colWidth }} className={cn("shrink-0 text-center py-2 text-[10px] font-semibold", isToday ? "text-[#22C55E]" : "text-slate-400")}>
-                  <div>{d.toLocaleDateString("en-US", { weekday: "short" })}</div>
-                  <div className={cn("w-5 h-5 mx-auto flex items-center justify-center rounded-full", isToday ? "bg-[#22C55E] text-white" : "")}>{d.getDate()}</div>
-                </div>
-              )
-            })}
-          </div>
-          {visible.length === 0 ? (
-            <div className="px-5 py-12 text-center text-sm text-slate-400">No tasks with due dates found</div>
-          ) : visible.map((task) => {
-            const assignee = task.assigneeId ? memberMap[task.assigneeId] : null
-            const due = new Date(task.dueDate!)
-            const dueIdx = days.findIndex((d) => d.toDateString() === due.toDateString())
-            const sCfg = STATUS_CONFIG[task.status]
-            return (
-              <div key={task.id} className="flex items-center border-b border-slate-50 hover:bg-slate-50/60 transition-colors group">
-                <div className="w-48 shrink-0 px-4 py-2.5 flex items-center gap-2">
-                  {assignee
-                    ? <AvatarBubble member={assignee} />
-                    : <div className="w-6 h-6 rounded-full bg-slate-100 flex items-center justify-center"><User className="w-3 h-3 text-slate-400" /></div>
-                  }
-                  <span className={cn("text-xs font-medium truncate", task.completed ? "line-through text-slate-400" : "text-slate-600")}>{task.title}</span>
-                </div>
-                {days.map((d, i) => {
-                  const isBar = i === dueIdx
-                  const isToday = d.toDateString() === today.toDateString()
-                  return (
-                    <div key={i} style={{ width: colWidth }} className={cn("shrink-0 h-10 flex items-center justify-center relative", isToday && "bg-[#22C55E]/5")}>
-                      {isBar && (
-                        <motion.div
-                          initial={{ scaleX: 0 }}
-                          animate={{ scaleX: 1 }}
-                          className={cn("absolute inset-x-1 h-6 rounded-md flex items-center justify-center", sCfg.bg)}
-                        >
-                          <span className={cn("text-[9px] font-bold", sCfg.color)}>
-                            {due.toLocaleDateString("en-US", { month: "short", day: "numeric" })}
-                          </span>
-                        </motion.div>
-                      )}
-                      {isToday && !isBar && <div className="w-px h-full bg-[#22C55E]/20 absolute left-1/2" />}
-                    </div>
-                  )
-                })}
-              </div>
-            )
-          })}
-        </div>
-      </div>
-    </div>
-  )
+async function fetchProjectsList(): Promise<Project[]> {
+  const rows = await getProjects()
+  const mapped = (rows ?? []).map((r, i) => mapApiProject(r as unknown as Record<string, unknown>, i))
+  return mapped.length > 0 ? mapped : PROJECTS
 }
 
 export function TasksPage() {
+  const { isDark } = useTheme()
+  const t = isDark ? dark : light
   const [view, setView] = useState<ViewMode>("list")
   const [selectedProjectId, setSelectedProjectId] = useState<string>("p1")
   const [selectedAssigneeId, setSelectedAssigneeId] = useState<string | null>(null)
   const [showCompleted, setShowCompleted] = useState(false)
   const [search, setSearch] = useState("")
-  const [tasks, setTasks] = useState<Task[]>(INITIAL_TASKS)
-  useEffect(() => {
-    let cancelled = false
-    Promise.all([getProjects(), getTasks()])
-      .then(([projectRows, taskRows]) => {
-        if (cancelled) return
-        const mappedTasks = (taskRows as any[]).map((t) => ({
-          id: t.id,
-          title: t.title ?? "Untitled task",
-          status: (t.status ?? "todo") as TaskStatus,
-          priority: "medium" as Priority,
-          assigneeId: t.assignedTo || t.assigned_to || null,
-          projectId: t.projectId || t.project_id || selectedProjectId,
-          dueDate: t.dueDate || t.due_date || null,
-          completed: (t.status ?? "todo") === "done",
-        }))
-        if (mappedTasks.length) setTasks(mappedTasks)
-        if ((projectRows as any[]).length) {
-          const first = (projectRows as any[])[0]
-          if (first?.id) setSelectedProjectId(first.id)
-        }
-      })
-      .catch(() => {})
-    return () => {
-      cancelled = true
-    }
-  }, [])
   const [syncPulse, setSyncPulse] = useState(false)
 
-  const activeProject = PROJECTS.find((p) => p.id === selectedProjectId) ?? PROJECTS[0]
+  const {
+    data: { projects: projectList, tasks },
+    setData: setTasksListData,
+    isLoading,
+  } = useCachedMultiList({
+    namespace: "pm-tasks",
+    lists: {
+      projects: { fetch: fetchProjectsList },
+      tasks: { fetch: fetchTasksList },
+    },
+    loadingKey: "tasks",
+    staleMs: 60_000,
+    refetchIntervalMs: 50_000,
+    refetchOnVisibility: true,
+    backgroundRefetchKeys: ["tasks"],
+    initialData: { projects: PROJECTS, tasks: INITIAL_TASKS },
+  })
 
-  const projectTasks = useMemo(() => tasks.filter((t) => {
-    if (t.projectId !== selectedProjectId) return false
-    if (selectedAssigneeId && t.assigneeId !== selectedAssigneeId) return false
-    return true
-  }), [tasks, selectedProjectId, selectedAssigneeId])
+  const setTasks = (value: Task[] | ((prev: Task[]) => Task[])): void => {
+    setTasksListData("tasks", value)
+  }
+
+  useEffect(() => {
+    if (projectList.length === 0) return
+    if (!projectList.some((p) => p.id === selectedProjectId)) {
+      setSelectedProjectId(projectList[0]!.id)
+    }
+  }, [projectList, selectedProjectId])
+
+  const activeProject = projectList.find((p) => p.id === selectedProjectId) ?? projectList[0]!
+
+  const projectTasks = useMemo(
+    () =>
+      tasks.filter((task) => {
+        if (task.projectId !== selectedProjectId) return false
+        if (selectedAssigneeId && task.assigneeId !== selectedAssigneeId) return false
+        return true
+      }),
+    [tasks, selectedProjectId, selectedAssigneeId],
+  )
 
   function toggleTask(id: string) {
-    setTasks((prev) => prev.map((t) => t.id === id ? { ...t, completed: !t.completed, status: !t.completed ? "done" : "todo" } : t))
+    setTasks((prev) =>
+      prev.map((task) =>
+        task.id === id
+          ? { ...task, completed: !task.completed, status: !task.completed ? "done" : "todo" }
+          : task,
+      ),
+    )
   }
 
   function deleteTask(id: string) {
-    setTasks((prev) => prev.filter((t) => t.id !== id))
+    setTasks((prev) => prev.filter((task) => task.id !== id))
   }
 
   function updateTask(id: string, patch: Partial<Task>) {
     setTasks((prev) => {
-      const exists = prev.some((t) => t.id === id)
+      const exists = prev.some((task) => task.id === id)
       if (!exists) return [...prev, patch as Task]
-      return prev.map((t) => t.id === id ? { ...t, ...patch } : t)
+      return prev.map((task) => (task.id === id ? { ...task, ...patch } : task))
     })
   }
 
   function addTask() {
     const id = `t${Date.now()}`
-    setTasks((prev) => [...prev, {
-      id,
-      title: "New task",
-      status: "todo",
-      priority: "medium",
-      assigneeId: selectedAssigneeId,
-      projectId: selectedProjectId,
-      dueDate: null,
-      completed: false,
-    }])
+    setTasks((prev) => [
+      ...prev,
+      {
+        id,
+        title: "New task",
+        status: "todo",
+        priority: "medium",
+        assigneeId: selectedAssigneeId,
+        projectId: selectedProjectId,
+        dueDate: null,
+        completed: false,
+      },
+    ])
     setView("board")
   }
 
   function duplicateProject() {
     const ts = Date.now()
     const clones = tasks
-      .filter((t) => t.projectId === selectedProjectId)
-      .map((t) => ({ ...t, id: `${t.id}_copy_${ts}`, title: `${t.title} (copy)` }))
+      .filter((task) => task.projectId === selectedProjectId)
+      .map((task) => ({ ...task, id: `${task.id}_copy_${ts}`, title: `${task.title} (copy)` }))
     setTasks((prev) => [...prev, ...clones])
   }
 
@@ -711,103 +810,182 @@ export function TasksPage() {
   }
 
   const VIEW_TABS: { mode: ViewMode; icon: React.ReactNode; label: string }[] = [
-    { mode: "list",     icon: <List className="w-4 h-4" />,             label: "List" },
-    { mode: "board",    icon: <LayoutGrid className="w-4 h-4" />,        label: "Visual card board" },
-    { mode: "timeline", icon: <GanttChartSquare className="w-4 h-4" />, label: "Timeline" },
+    { mode: "list", icon: <List className="h-4 w-4" />, label: "List" },
+    { mode: "board", icon: <LayoutGrid className="h-4 w-4" />, label: "Board" },
+    { mode: "timeline", icon: <Calendar className="h-4 w-4" />, label: "Calendar" },
   ]
 
   return (
-    <div className="p-6 space-y-5">
-      <motion.div initial={{ opacity: 0, y: -16 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col gap-1">
-        <h1 className="text-2xl font-bold text-slate-800">Tasks</h1>
-        <p className="text-slate-500 text-sm">Manage tasks across all your projects</p>
-      </motion.div>
-
-      {/* View tabs — centered */}
-      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }} className="flex justify-center">
-        <div className="inline-flex bg-slate-100 rounded-xl p-1 gap-1">
-          {VIEW_TABS.map(({ mode, icon, label }) => (
-            <button
-              key={mode}
-              onClick={() => setView(mode)}
-              className={cn("flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all", view === mode ? "bg-white shadow-sm text-slate-800" : "text-slate-500 hover:text-slate-700")}
+    <motion.div className="flex h-full min-h-0 flex-col overflow-hidden">
+      <motion.div className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-2" {...toolbarEnter}>
+        {isLoading ? (
+          <motion.div className="flex min-h-0 flex-1 flex-col" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}>
+            <TasksSkeleton isDark={isDark} fillHeight />
+          </motion.div>
+        ) : (
+          <>
+            <motion.div
+              layout
+              className="mb-2 grid shrink-0 grid-cols-1 gap-2 [grid-template-areas:'center''left''right'] md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:items-center md:[grid-template-areas:'left_center_right']"
             >
-              {icon}{label}
-            </button>
-          ))}
-        </div>
-      </motion.div>
+              <motion.div className="[grid-area:left] flex min-w-0 flex-wrap items-center gap-2">
+              <SelectDropdown
+                value={selectedProjectId}
+                onChange={(v) => {
+                  if (v) {
+                    setSelectedProjectId(v)
+                    setSelectedAssigneeId(null)
+                  }
+                }}
+                placeholder="Project"
+                width="w-44"
+                isDark={isDark}
+                options={projectList.map((p) => ({
+                  value: p.id,
+                  label: p.name,
+                  meta: <div className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: p.color }} />,
+                }))}
+              />
+              <div className={cn("relative w-44 shrink-0 rounded-lg border sm:w-52", t.searchWrap)}>
+                <Search className={cn("absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2", t.searchIcon)} />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search tasks..."
+                  className={cn("w-full bg-transparent py-1.5 pl-8 pr-3 text-sm focus:outline-none", t.searchInput)}
+                />
+              </div>
+              </motion.div>
 
-      {/* Row 1: Project + Assignee | Duplicate + Add task */}
-      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.08 }} className="flex flex-wrap items-center gap-3">
-        <SelectDropdown
-          value={selectedProjectId as any}
-          onChange={(v) => { if (v) { setSelectedProjectId(v); setSelectedAssigneeId(null) } }}
-          placeholder="Select project"
-          width="w-56"
-          options={PROJECTS.map((p) => ({ value: p.id, label: p.name, meta: <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: p.color }} /> }))}
-        />
-        <SelectDropdown
-          value={selectedAssigneeId as any}
-          onChange={setSelectedAssigneeId}
-          placeholder="Assignee"
-          width="w-48"
-          options={activeProject.members.map((m) => ({ value: m.id, label: m.name, meta: <AvatarBubble member={m} /> }))}
-        />
-        <div className="ml-auto flex items-center gap-2">
-          <button onClick={duplicateProject} className="flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors">
-            <Copy className="w-4 h-4" />Duplicate project
-          </button>
-          <button onClick={addTask} className="flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-white bg-[#22C55E] rounded-lg hover:bg-[#16a34a] transition-colors">
-            <Plus className="w-4 h-4" />Add task
-          </button>
-        </div>
-      </motion.div>
+              <motion.div
+                layout
+                className="[grid-area:center] flex flex-wrap items-center justify-center gap-2.5"
+              >
+                <motion.div
+                  layout
+                  className={cn("inline-flex shrink-0 gap-1 rounded-xl p-1", isDark ? "bg-[#191f31]" : "bg-slate-100")}
+                >
+                  {VIEW_TABS.map(({ mode, icon, label }) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => setView(mode)}
+                      className={cn(
+                        "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-all",
+                        view === mode ? t.tabActive : t.tabInactive,
+                      )}
+                    >
+                      {icon}
+                      <span className="hidden sm:inline">{label}</span>
+                    </button>
+                  ))}
+                </motion.div>
+                {view !== "timeline" && (
+                  <label className="flex shrink-0 cursor-pointer select-none items-center gap-2">
+                    <Toggle checked={showCompleted} onChange={() => setShowCompleted((v) => !v)} isDark={isDark} />
+                    <span className={cn("whitespace-nowrap text-xs", t.tableCell)}>Completed</span>
+                  </label>
+                )}
+              </motion.div>
 
-      {/* Row 2: Show completed + Search | Sync */}
-      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.11 }} className="flex flex-wrap items-center gap-4">
-        <label className="flex items-center gap-2.5 cursor-pointer select-none group">
-          <Toggle checked={showCompleted} onChange={() => setShowCompleted((v) => !v)} />
-          <span className="text-sm text-slate-600 group-hover:text-slate-800 transition-colors">Show completed tasks</span>
-        </label>
-
-        <div className="relative flex-1 max-w-xs">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search tasks..."
-            className="w-full pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#22C55E]/20 focus:border-[#22C55E]"
-          />
-        </div>
-
-        <div className="ml-auto flex flex-col items-end gap-0.5">
-          <button onClick={handleSync} className="flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors">
-            <motion.div animate={syncPulse ? { rotate: 360 } : {}} transition={{ duration: 0.6 }}>
-              <RefreshCw className="w-4 h-4" />
+              <motion.div className="[grid-area:right] flex min-w-0 flex-wrap items-center justify-end gap-2">
+                <SelectDropdown
+                  value={selectedAssigneeId}
+                  onChange={setSelectedAssigneeId}
+                  placeholder="Assignee"
+                  width="w-40"
+                  isDark={isDark}
+                  options={activeProject.members.map((m) => ({
+                    value: m.id,
+                    label: m.name,
+                    meta: <AvatarBubble member={m} />,
+                  }))}
+                />
+                <button
+                  type="button"
+                  onClick={duplicateProject}
+                  title="Duplicate project"
+                  className={cn(
+                    "hidden items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors xl:flex",
+                    t.btnSecondary,
+                  )}
+                >
+                  <Copy className="h-4 w-4 shrink-0" />
+                  <span className="hidden 2xl:inline">Duplicate</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={addTask}
+                  className={cn(
+                    "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors",
+                    t.btnPrimary,
+                  )}
+                >
+                  <Plus className="h-4 w-4 shrink-0" />
+                  <span className="hidden sm:inline">Add task</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSync}
+                  title={syncPulse ? "Syncing now…" : "Sync Hubstaff tasks — next sync will happen soon"}
+                  className={cn(
+                    "flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm font-medium transition-colors",
+                    t.searchWrap,
+                    isDark ? "hover:bg-[#2e3447]" : "hover:bg-slate-50",
+                  )}
+                >
+                  <motion.span animate={syncPulse ? { rotate: 360 } : {}} transition={{ duration: 0.6 }} className="inline-flex">
+                    <RefreshCw className="h-4 w-4 shrink-0" />
+                  </motion.span>
+                  <span className="hidden lg:inline">Sync</span>
+                  <Link2 className={cn("hidden h-3.5 w-3.5 lg:block", t.searchIcon)} />
+                </button>
+              </motion.div>
             </motion.div>
-            Sync Hubstaff Tasks
-            <Link2 className="w-3.5 h-3.5 text-slate-400" />
-            <span className="text-xs bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full font-medium">{activeProject.name}</span>
-          </button>
-          <span className="text-[11px] text-slate-400 pr-1">{syncPulse ? "Syncing now…" : "Next sync will happen soon"}</span>
-        </div>
-      </motion.div>
 
-      {/* View content */}
-      <motion.div key={view} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }}>
-        {view === "list" && (
-          <ListView tasks={projectTasks} members={activeProject.members} onToggle={toggleTask} onDelete={deleteTask} onUpdate={updateTask} showCompleted={showCompleted} search={search} />
-        )}
-        {view === "board" && (
-          <BoardView tasks={projectTasks} members={activeProject.members} onDelete={deleteTask} onUpdate={updateTask} showCompleted={showCompleted} search={search} />
-        )}
-        {view === "timeline" && (
-          <TimelineView tasks={projectTasks} members={activeProject.members} showCompleted={showCompleted} search={search} />
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <AnimatePresence mode="wait">
+                <motion.div key={view} {...viewSwitch} className="flex min-h-0 flex-1 flex-col">
+                  {view === "list" && (
+                    <ListView
+                      tasks={projectTasks}
+                      members={activeProject.members}
+                      onToggle={toggleTask}
+                      onDelete={deleteTask}
+                      onUpdate={updateTask}
+                      showCompleted={showCompleted}
+                      search={search}
+                      isDark={isDark}
+                    />
+                  )}
+                  {view === "board" && (
+                    <BoardView
+                      tasks={projectTasks}
+                      members={activeProject.members}
+                      onDelete={deleteTask}
+                      onUpdate={updateTask}
+                      showCompleted={showCompleted}
+                      search={search}
+                      isDark={isDark}
+                    />
+                  )}
+                  {view === "timeline" && (
+                    <TasksTimelineCalendar
+                      tasks={projectTasks}
+                      members={activeProject.members}
+                      showCompleted={showCompleted}
+                      onShowCompletedChange={setShowCompleted}
+                      search={search}
+                      isDark={isDark}
+                    />
+                  )}
+                </motion.div>
+              </AnimatePresence>
+            </div>
+          </>
         )}
       </motion.div>
-    </div>
+    </motion.div>
   )
 }
-

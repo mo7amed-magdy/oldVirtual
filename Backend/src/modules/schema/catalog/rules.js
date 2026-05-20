@@ -17,7 +17,16 @@ export const schemaRulesByKey = {
     requiredOnCreate: ["project_id", "title", "status"],
     validators: [{ field: "status", validate: (v) => ["todo", "in_progress", "done", "blocked"].includes(v), message: "status must be todo|in_progress|done|blocked" }],
   },
-  projects: { requiredOnCreate: ["name", "status"] },
+  projects: {
+    requiredOnCreate: ["name", "status"],
+    validators: [
+      {
+        field: "status",
+        validate: (v) => ["active", "archived", "completed"].includes(String(v).toLowerCase()),
+        message: "status must be active|archived|completed",
+      },
+    ],
+  },
   "project-members": { requiredOnCreate: ["project_id", "member_id", "project_role"] },
   "client-budgets": {
     validators: [{ field: "notify_at_pct", validate: (v) => v >= 0 && v <= 100, message: "notify_at_pct must be between 0 and 100" }],
