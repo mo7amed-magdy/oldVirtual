@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react"
+import { useEffect, useMemo, useState, useRef, type FormEvent, type ReactNode } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import {
   Search,
@@ -38,6 +38,7 @@ import { useAuth } from "@/components/Desktop-APP/auth-context"
 import { useTheme } from "@/components/Desktop-APP/theme-context"
 import { dark, light } from "@/constants/ui/people"
 import { PEOPLE_TABLE_ROWS_PER_PAGE } from "@/components/Desktop-APP/people/shared/constants"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/Desktop-APP/ui/dropdown-menu"
 import { useCachedMultiList, usePaginatedTable } from "@/components/Desktop-APP/people/shared/hooks"
 import {
   PeopleTableScroll,
@@ -324,51 +325,40 @@ function RowMenu({
   ]
   return (
     <div className="relative">
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation()
-          setOpen((v) => !v)
-        }}
-        className={cn(
-          "rounded-lg p-1.5 opacity-0 transition-all group-hover:opacity-100",
-          isDark ? "hover:bg-[#2e3447]" : "hover:bg-slate-100",
-        )}
-      >
-        <MoreHorizontal className={cn("h-4 w-4", isDark ? "text-[#bccbb9]" : "text-slate-400")} />
-      </button>
-      <AnimatePresence>
-        {open && (
-          <>
-            <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: -4 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: -4 }}
-              transition={{ duration: 0.12 }}
-              className={cn("absolute right-0 top-8 z-20 w-40 rounded-xl border py-1 shadow-lg", t.menuBg)}
+      <DropdownMenu open={open} onOpenChange={setOpen}>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+            }}
+            className={cn(
+              "rounded-lg p-1.5 opacity-0 transition-all group-hover:opacity-100 data-[state=open]:opacity-100",
+              isDark ? "hover:bg-[#2e3447]" : "hover:bg-slate-100",
+            )}
+          >
+            <MoreHorizontal className={cn("h-4 w-4", isDark ? "text-[#bccbb9]" : "text-slate-400")} />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className={cn("w-40 rounded-xl border py-1 shadow-lg", t.menuBg)}>
+          {items.map((item) => (
+            <DropdownMenuItem
+              key={item.label}
+              onClick={(e) => {
+                e.stopPropagation()
+                item.action()
+              }}
+              className={cn(
+                "flex items-center gap-2.5 px-3 py-2 text-xs transition-colors cursor-pointer rounded-none",
+                item.danger ? t.menuItemDanger : t.menuItem,
+              )}
             >
-              {items.map((item) => (
-                <button
-                  key={item.label}
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    item.action()
-                  }}
-                  className={cn(
-                    "flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs transition-colors",
-                    item.danger ? t.menuItemDanger : t.menuItem,
-                  )}
-                >
-                  {item.icon}
-                  {item.label}
-                </button>
-              ))}
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+              {item.icon}
+              {item.label}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   )
 }
@@ -727,8 +717,9 @@ export function ProjectsPage() {
 
   const selectedInView = filtered.filter((p) => selected.has(p.id)).length
 
-  const { currentPage, setCurrentPage, totalPages, visibleRows: paginatedProjects, fillsRemaining } =
-    usePaginatedTable(filtered, PEOPLE_TABLE_ROWS_PER_PAGE)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const { currentPage, setCurrentPage, totalPages, visibleRows: paginatedProjects, fillsRemaining, rowsPerPage } =
+    usePaginatedTable(filtered, undefined, containerRef)
 
   const tableContentKey = `${tab}-${search}-${currentPage}`
   const checkboxClass = cn(
@@ -871,9 +862,10 @@ export function ProjectsPage() {
 
             <div className="flex min-h-0 flex-1 flex-col">
               <motion.div
+                ref={containerRef}
                 className={cn(
                   "flex min-h-0 flex-col overflow-hidden rounded-lg border",
-                  fillsRemaining && "flex-1",
+                  "flex-1",
                   t.tableBorder,
                   t.tableBg,
                 )}
@@ -886,7 +878,7 @@ export function ProjectsPage() {
                     <motion.div
                       key={`empty-${tab}-${search}`}
                       {...slideUp}
-                      className="flex flex-1 flex-col items-center justify-center px-4 py-16"
+                      className={cn("flex flex-1 flex-col items-center justify-center", fillsRemaining ? "px-4" : "px-4 py-16")}
                     >
                       <motion.div
                         initial={{ scale: 0.9, opacity: 0 }}
@@ -922,7 +914,7 @@ export function ProjectsPage() {
                       animate={{ opacity: 1 }}
                       exit={{ opacity: 0 }}
                       transition={{ duration: 0.15 }}
-                      className={cn("flex min-h-0 flex-col", fillsRemaining && "flex-1")}
+                      className={cn("flex min-h-0 flex-col", "flex-1")}
                     >
                       <PeopleTableScroll fillsRemaining={fillsRemaining} visibleRowCount={paginatedProjects.length}>
                         {(rowH) => (
@@ -1050,7 +1042,7 @@ export function ProjectsPage() {
                         currentPage={currentPage}
                         totalPages={totalPages}
                         totalItems={filtered.length}
-                        rowsPerPage={PEOPLE_TABLE_ROWS_PER_PAGE}
+                        rowsPerPage={rowsPerPage}
                         onPageChange={setCurrentPage}
                         isDark={isDark}
                         borderClassName={t.tableBorder}

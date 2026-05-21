@@ -1,6 +1,6 @@
-﻿"use client"
+"use client"
 
-import { useMemo, type Dispatch, type SetStateAction } from "react"
+import { useMemo, useRef, type Dispatch, type SetStateAction } from "react"
 import { motion } from "framer-motion"
 import { ChevronUp, ChevronDown, Mail } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -115,9 +115,11 @@ export function InvitesTab({
     { key: "status", label: "Status" },
   ]
 
+  const containerRef = useRef<HTMLDivElement>(null)
   const { currentPage, setCurrentPage, totalPages, visibleRows, fillsRemaining } = usePaginatedTable(
     filtered,
     rowsPerPage,
+    containerRef
   )
 
   const allSelected = visibleRows.length > 0 && visibleRows.every((i) => selected.has(i.id))
@@ -136,7 +138,7 @@ export function InvitesTab({
   }
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-1 flex-col">
+    <div ref={containerRef} className="flex h-full min-h-0 w-full flex-1 flex-col">
       <PaginatedTableShell
         isDark={isDark}
         fillsRemaining={fillsRemaining}

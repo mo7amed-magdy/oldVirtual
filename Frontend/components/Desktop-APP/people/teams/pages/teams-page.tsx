@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState, useEffect } from "react"
+import { useMemo, useState, useEffect, useRef } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { Search, Plus, X, Users, Check } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -78,8 +78,9 @@ export function TeamsPage() {
     [teams, search]
   )
 
-  const { currentPage, setCurrentPage, totalPages, visibleRows: paginatedTeams, fillsRemaining } =
-    usePaginatedTable(filtered, PEOPLE_TABLE_ROWS_PER_PAGE)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const { currentPage, setCurrentPage, totalPages, visibleRows: paginatedTeams, fillsRemaining, rowsPerPage } =
+    usePaginatedTable(filtered, undefined, containerRef)
 
   async function addTeam(teamData: { name: string; schedule_weekly_report?: boolean }) {
     try {
@@ -224,15 +225,16 @@ export function TeamsPage() {
             <TeamsSkeleton isDark={isDark} rowCount={PEOPLE_TABLE_ROWS_PER_PAGE} fillHeight />
           ) : (
             <motion.div
+              ref={containerRef}
               className={cn(
                 "flex min-h-0 flex-col overflow-hidden rounded-lg border",
-                fillsRemaining && "flex-1",
+                "flex-1",
                 t.tableBorder,
                 t.tableBg,
               )}
             >
             {filtered.length === 0 ? (
-              <motion.div className="flex flex-1 flex-col items-center justify-center px-4 py-16">
+              <motion.div className={cn("flex flex-1 flex-col items-center justify-center", fillsRemaining ? "px-4" : "px-4 py-16")}>
                 <motion.div className={cn("mb-2 flex h-10 w-10 items-center justify-center rounded-full", isDark ? "bg-[#191f31]" : "bg-slate-100")}>
                   <Users className={cn("h-5 w-5", isDark ? "text-[#3d4a3d]" : "text-slate-300")} />
                 </motion.div>
@@ -270,7 +272,7 @@ export function TeamsPage() {
                 currentPage={currentPage}
                 totalPages={totalPages}
                 totalItems={filtered.length}
-                rowsPerPage={PEOPLE_TABLE_ROWS_PER_PAGE}
+                rowsPerPage={rowsPerPage}
                 onPageChange={setCurrentPage}
                 isDark={isDark}
                 borderClassName={t.tableBorder}

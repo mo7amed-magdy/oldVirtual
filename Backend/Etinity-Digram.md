@@ -266,9 +266,22 @@ erDiagram
     string title
     text description
     string status
+    string priority
     int order_index
     uuid assigned_to FK
     timestamp due_date
+    timestamp created_at
+    timestamp updated_at
+    uuid created_by FK
+    uuid updated_by FK
+  }
+
+  TASK_SUBTASKS {
+    uuid id PK
+    uuid task_id FK
+    string title
+    boolean completed
+    int order_index
     timestamp created_at
     uuid created_by FK
     uuid updated_by FK
@@ -395,6 +408,8 @@ erDiagram
   MEMBERS ||--o{ TASKS : assigned_to
   TASKS ||--o{ TASK_COMMENTS : has
   MEMBERS ||--o{ TASK_COMMENTS : created_by
+  TASKS ||--o{ TASK_SUBTASKS : contains
+  MEMBERS ||--o{ TASK_SUBTASKS : created_by
   TASKS ||--o{ TASK_ATTACHMENTS : has
   MEMBERS ||--o{ TASK_ATTACHMENTS : uploaded_by
   MEMBERS ||--o{ TEAM_MEMBERS : belongs_to

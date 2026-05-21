@@ -23,19 +23,33 @@ import {
   Trash2,
   User,
   Calendar,
+  Ban,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { getProjects, getTasks } from "@/lib/api"
+import { getProjects, getTasks, createTask, updateTask as updateTaskApi, deleteTask as deleteTaskApi, reorderTasks, type TaskSubtask } from "@/lib/api"
 import { useTheme } from "@/components/Desktop-APP/theme-context"
 import { dark, light } from "@/constants/ui/people"
 import { useCachedMultiList } from "@/components/Desktop-APP/people/shared/hooks"
-import { toolbarEnter, viewSwitch, rowTransition } from "../lib/motion"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent, DropdownMenuPortal, DropdownMenuSeparator } from "@/components/Desktop-APP/ui/dropdown-menu"
+import { toolbarEnter, viewSwitch, rowTransition } from "../lib"
 import { TasksSkeleton } from "../skeletons"
 import { TasksTimelineCalendar } from "../components/tasks-timeline-calendar"
+import {
+  DndContext,
+  closestCorners,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  useDroppable,
+  useDraggable,
+} from "@dnd-kit/core"
+import { CSS } from "@dnd-kit/utilities"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/Desktop-APP/ui/dialog"
 
 type ViewMode = "list" | "board" | "timeline"
 type Priority = "low" | "medium" | "high" | "urgent"
-type TaskStatus = "todo" | "in_progress" | "review" | "done"
+type TaskStatus = "todo" | "in_progress" | "in_review" | "blocked" | "done"
 
 interface Member {
   id: string
@@ -47,13 +61,18 @@ interface Member {
 interface Task {
   id: string
   title: string
+  description: string
   status: TaskStatus
   priority: Priority
-  assigneeId: string | null
+  assignedTo: string | null
   projectId: string
   dueDate: string | null
   completed: boolean
-  subtasks?: { title: string; done: boolean }[]
+  orderIndex: number
+  subtasks?: TaskSubtask[]
+  createdAt: string
+  createdBy: string
+  updatedBy: string
 }
 
 interface Project {
@@ -62,6 +81,23 @@ interface Project {
   color: string
   members: Member[]
 }
+
+const STATUS_CONFIG: Record<TaskStatus, { label: string; color: string; bg: string; icon: React.ReactNode }> = {
+  todo:        { label: "To do",       color: "text-slate-500",  bg: "bg-slate-100", icon: <Circle className="w-3.5 h-3.5" /> },
+  in_progress: { label: "In progress", color: "text-blue-600",   bg: "bg-blue-50",   icon: <Clock className="w-3.5 h-3.5" /> },
+  in_review:   { label: "In review",   color: "text-amber-600",  bg: "bg-amber-50",  icon: <AlertCircle className="w-3.5 h-3.5" /> },
+  blocked:     { label: "Blocked",     color: "text-red-600",     bg: "bg-red-50",    icon: <Ban className="w-3.5 h-3.5" /> },
+  done:        { label: "Done",        color: "text-emerald-600", bg: "bg-emerald-50", icon: <CheckCircle2 className="w-3.5 h-3.5" /> },
+}
+
+const PRIORITY_CONFIG: Record<Priority, { label: string; color: string; dot: string }> = {
+  low:    { label: "Low",    color: "text-slate-400",  dot: "bg-slate-300" },
+  medium: { label: "Medium", color: "text-blue-500",   dot: "bg-blue-400"  },
+  high:   { label: "High",   color: "text-amber-600",  dot: "bg-amber-400" },
+  urgent: { label: "Urgent", color: "text-red-500",    dot: "bg-red-400"   },
+}
+
+const BOARD_COLUMNS: TaskStatus[] = ["todo", "in_progress", "in_review", "blocked", "done"]
 
 const MEMBERS: Member[] = [
   { id: "m1", name: "Sarah Johnson", avatar: "SJ", color: "#6366f1" },
@@ -78,34 +114,7 @@ const PROJECTS: Project[] = [
   { id: "p4", name: "Mobile App", color: "#ec4899", members: [MEMBERS[0], MEMBERS[3], MEMBERS[4]] },
 ]
 
-const INITIAL_TASKS: Task[] = [
-  { id: "t1", title: "Set up component library", status: "done", priority: "high", assigneeId: "m1", projectId: "p1", dueDate: "2024-01-20", completed: true, subtasks: [{ title: "Install dependencies", done: true }, { title: "Configure Storybook", done: true }] },
-  { id: "t2", title: "Design token system", status: "in_progress", priority: "urgent", assigneeId: "m3", projectId: "p1", dueDate: "2024-01-25", completed: false, subtasks: [{ title: "Define color palette", done: true }, { title: "Typography scale", done: false }, { title: "Spacing system", done: false }] },
-  { id: "t3", title: "Responsive grid layout", status: "todo", priority: "medium", assigneeId: "m2", projectId: "p1", dueDate: "2024-01-28", completed: false },
-  { id: "t4", title: "Dark mode implementation", status: "todo", priority: "low", assigneeId: null, projectId: "p1", dueDate: null, completed: false },
-  { id: "t5", title: "Performance audit", status: "review", priority: "high", assigneeId: "m1", projectId: "p1", dueDate: "2024-01-22", completed: false },
-  { id: "t6", title: "REST endpoint scaffolding", status: "done", priority: "high", assigneeId: "m2", projectId: "p2", dueDate: "2024-01-18", completed: true },
-  { id: "t7", title: "Auth middleware", status: "in_progress", priority: "urgent", assigneeId: "m5", projectId: "p2", dueDate: "2024-01-24", completed: false },
-  { id: "t8", title: "Rate limiting setup", status: "todo", priority: "medium", assigneeId: "m2", projectId: "p2", dueDate: "2024-01-30", completed: false },
-  { id: "t9", title: "Icon system design", status: "in_progress", priority: "medium", assigneeId: "m3", projectId: "p3", dueDate: "2024-01-26", completed: false },
-  { id: "t10", title: "Component documentation", status: "todo", priority: "low", assigneeId: "m4", projectId: "p3", dueDate: null, completed: false },
-]
-
-const STATUS_CONFIG: Record<TaskStatus, { label: string; color: string; bg: string; icon: React.ReactNode }> = {
-  todo:        { label: "To do",       color: "text-slate-500",  bg: "bg-slate-100", icon: <Circle className="w-3.5 h-3.5" /> },
-  in_progress: { label: "In progress", color: "text-blue-600",   bg: "bg-blue-50",   icon: <Clock className="w-3.5 h-3.5" /> },
-  review:      { label: "In review",   color: "text-amber-600",  bg: "bg-amber-50",  icon: <AlertCircle className="w-3.5 h-3.5" /> },
-  done:        { label: "Done",        color: "text-emerald-600", bg: "bg-emerald-50", icon: <CheckCircle2 className="w-3.5 h-3.5" /> },
-}
-
-const PRIORITY_CONFIG: Record<Priority, { label: string; color: string; dot: string }> = {
-  low:    { label: "Low",    color: "text-slate-400",  dot: "bg-slate-300" },
-  medium: { label: "Medium", color: "text-blue-500",   dot: "bg-blue-400"  },
-  high:   { label: "High",   color: "text-amber-600",  dot: "bg-amber-400" },
-  urgent: { label: "Urgent", color: "text-red-500",    dot: "bg-red-400"   },
-}
-
-const BOARD_COLUMNS: TaskStatus[] = ["todo", "in_progress", "review", "done"]
+const INITIAL_TASKS: Task[] = []
 
 function AvatarBubble({ member, size = "sm" }: { member: Member; size?: "sm" | "md" }) {
   const dim = size === "sm" ? "w-6 h-6 text-[10px]" : "w-7 h-7 text-xs"
@@ -229,118 +238,247 @@ function TaskRowMenu({
 }) {
   const t = isDark ? dark : light
   const [open, setOpen] = useState(false)
-  const [statusOpen, setStatusOpen] = useState(false)
 
   function close() {
     setOpen(false)
-    setStatusOpen(false)
   }
 
   return (
     <div className="relative">
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation()
-          setOpen((v) => !v)
-          setStatusOpen(false)
-        }}
+      <DropdownMenu open={open} onOpenChange={setOpen}>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+            }}
+            className={cn(
+              "rounded-lg p-1.5 opacity-0 transition-all group-hover:opacity-100 data-[state=open]:opacity-100",
+              isDark ? "hover:bg-[#2e3447]" : "hover:bg-slate-100",
+            )}
+          >
+            <MoreHorizontal className={cn("h-4 w-4", isDark ? "text-[#bccbb9]" : "text-slate-400")} />
+          </button>
+        </DropdownMenuTrigger>
+
+        <DropdownMenuContent align="end" className={cn("w-44 rounded-xl border py-1 shadow-lg", t.menuBg)}>
+          <DropdownMenuItem
+            onClick={(e) => {
+              e.stopPropagation()
+              onRename()
+              close()
+            }}
+            className={cn("flex w-full items-center gap-2.5 px-3 py-2 text-xs transition-colors rounded-none cursor-pointer", t.menuItem)}
+          >
+            <Pencil className="w-3.5 h-3.5" /> Rename
+          </DropdownMenuItem>
+
+          <DropdownMenuItem
+            onClick={(e) => {
+              e.stopPropagation()
+              onDuplicate()
+              close()
+            }}
+            className={cn("flex w-full items-center gap-2.5 px-3 py-2 text-xs transition-colors rounded-none cursor-pointer", t.menuItem)}
+          >
+            <Copy className="w-3.5 h-3.5" /> Duplicate
+          </DropdownMenuItem>
+
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger
+              className={cn("flex w-full items-center gap-2.5 px-3 py-2 text-xs transition-colors rounded-none cursor-pointer", t.menuItem)}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              Change status
+            </DropdownMenuSubTrigger>
+            <DropdownMenuPortal>
+              <DropdownMenuSubContent
+                className={cn(
+                  "w-40 rounded-xl border py-1 shadow-lg",
+                  t.menuBg,
+                )}
+              >
+                {(Object.entries(STATUS_CONFIG) as [TaskStatus, typeof STATUS_CONFIG[TaskStatus]][]).map(([s, cfg]) => (
+                  <DropdownMenuItem
+                    key={s}
+                    onClick={(e) => { e.stopPropagation(); onStatusChange(s); close() }}
+                    className={cn("w-full flex items-center gap-2.5 px-3 py-2 text-xs transition-colors cursor-pointer rounded-none hover:bg-slate-50 focus:bg-slate-50", cfg.color, s === task.status && "font-semibold")}
+                  >
+                    {cfg.icon}
+                    {cfg.label}
+                    {s === task.status && <Check className="w-3 h-3 ml-auto" />}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuSubContent>
+            </DropdownMenuPortal>
+          </DropdownMenuSub>
+
+          <DropdownMenuSeparator className={t.tableBorder} />
+
+          <DropdownMenuItem
+            onClick={(e) => {
+              e.stopPropagation()
+              onDelete()
+              close()
+            }}
+            className={cn("flex w-full items-center gap-2.5 px-3 py-2 text-xs transition-colors rounded-none cursor-pointer", t.menuItemDanger)}
+          >
+            <Trash2 className="w-3.5 h-3.5" /> Delete task
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  )
+}
+
+function DraggableListRow({ task, assignee, pCfg, index, isDark, onToggle, editingId, setEditingId, editTitle, setEditTitle, commitRename, onDelete, onUpdate }: any) {
+  const t = isDark ? dark : light
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+    id: task.id,
+    data: { task, status: task.status },
+  })
+  const style = transform ? { transform: CSS.Translate.toString(transform), zIndex: isDragging ? 50 : undefined, opacity: isDragging ? 0.5 : 1 } : undefined
+
+  return (
+    <motion.tr
+      ref={setNodeRef}
+      style={style}
+      {...attributes}
+      {...listeners}
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={rowTransition(index)}
+      className={cn("group transition-colors cursor-grab active:cursor-grabbing", t.tableRowHover)}
+    >
+      <td className="px-5 py-3" onPointerDown={(e) => e.stopPropagation()}>
+        <button onClick={() => onToggle(task.id)} className="flex items-center justify-center">
+          {task.completed
+            ? <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+            : <Circle className="w-4 h-4 text-slate-300 hover:text-slate-400 transition-colors" />
+          }
+        </button>
+      </td>
+      <td className="px-4 py-3" onPointerDown={(e) => e.stopPropagation()}>
+        <div className="space-y-0.5">
+          {editingId === task.id ? (
+            <input
+              autoFocus
+              value={editTitle}
+              onChange={(e) => setEditTitle(e.target.value)}
+              onBlur={() => commitRename(task)}
+              onKeyDown={(e) => { if (e.key === "Enter") commitRename(task); if (e.key === "Escape") setEditingId(null) }}
+              className={cn(
+                "w-full rounded border px-2 py-0.5 text-sm font-medium focus:outline-none",
+                isDark ? "border-[#4be277] bg-[#151b2d] text-[#dce1fb]" : "border-blue-400 bg-slate-50 text-slate-700",
+              )}
+            />
+          ) : (
+            <span className={cn("text-sm font-medium", task.completed ? "line-through text-slate-400" : t.tableCell)}>
+              {task.title}
+            </span>
+          )}
+          {task.subtasks && (
+            <div className="flex items-center gap-1.5">
+              <div className="w-12 h-1 bg-slate-100 rounded-full overflow-hidden">
+                <div className="h-full bg-emerald-400 rounded-full" style={{ width: `${Math.round((task.subtasks.filter((s: any) => s.done).length / task.subtasks.length) * 100)}%` }} />
+              </div>
+              <span className="text-[10px] text-slate-400">{task.subtasks.filter((s: any) => s.done).length}/{task.subtasks.length}</span>
+            </div>
+          )}
+        </div>
+      </td>
+      <td className="px-4 py-3" onPointerDown={(e) => e.stopPropagation()}>
+        {assignee
+          ? <div className="flex items-center gap-1.5"><AvatarBubble member={assignee} /><span className="text-xs text-slate-500 truncate">{assignee.name.split(" ")[0]}</span></div>
+          : <span className="text-xs text-slate-300">—</span>
+        }
+      </td>
+      <td className="px-4 py-3" onPointerDown={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-1.5">
+          <PriorityDot priority={task.priority} />
+          <span className={cn("text-xs font-medium", pCfg.color)}>{pCfg.label}</span>
+        </div>
+      </td>
+      <td className="px-4 py-3" onPointerDown={(e) => e.stopPropagation()}>
+        {task.dueDate
+          ? <span className="text-xs text-slate-500">{new Date(task.dueDate).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
+          : <span className="text-xs text-slate-300">—</span>
+        }
+      </td>
+      <td className="px-4 py-3" onPointerDown={(e) => e.stopPropagation()}>
+        <TaskRowMenu
+          task={task}
+          onDelete={() => onDelete(task.id)}
+          onStatusChange={(s) => onUpdate(task.id, { status: s, completed: s === "done" })}
+          onDuplicate={() =>
+            onUpdate(`${task.id}_dup_${Date.now()}`, {
+              ...task,
+              id: `${task.id}_dup_${Date.now()}`,
+              title: `${task.title} (copy)`,
+            })
+          }
+          onRename={() => {
+            setEditingId(task.id)
+            setEditTitle(task.title)
+          }}
+          isDark={isDark}
+        />
+      </td>
+    </motion.tr>
+  )
+}
+
+function DroppableListGroup({ status, cfg, items, isCollapsed, setCollapsed, isDark, memberMap, onToggle, onDelete, onUpdate, editingId, setEditingId, editTitle, setEditTitle, commitRename, onAddTask }: any) {
+  const { setNodeRef, isOver } = useDroppable({ id: status })
+  const t = isDark ? dark : light
+  return (
+    <div
+      ref={setNodeRef}
+      className={cn("overflow-hidden rounded-lg border shadow-sm transition-colors", t.tableBorder, t.tableBg, isOver && (isDark ? "bg-[#2e3447]/50" : "bg-slate-50"))}
+    >
+      <div
         className={cn(
-          "rounded-lg p-1.5 opacity-0 transition-all group-hover:opacity-100",
-          isDark ? "hover:bg-[#2e3447]" : "hover:bg-slate-100",
+          "flex w-full items-center gap-3 border-b px-5 py-3 transition-colors",
+          t.tableBorder,
+          t.tableHeader,
         )}
       >
-        <MoreHorizontal className={cn("h-4 w-4", isDark ? "text-[#bccbb9]" : "text-slate-400")} />
-      </button>
-
+        <span className={cn("flex items-center gap-1.5 text-xs font-semibold", cfg.color)}>
+          {cfg.icon}{cfg.label}
+        </span>
+        <span className="text-xs text-slate-400 font-medium ml-1">{items.length}</span>
+        <div className="ml-auto flex items-center gap-2">
+          <button onClick={() => onAddTask?.(status)} className="p-1 hover:bg-black/5 rounded transition-colors text-slate-400 hover:text-slate-600">
+            <Plus className="w-4 h-4" />
+          </button>
+          <button onClick={() => setCollapsed((prev: any) => { const s = new Set(prev); if (s.has(status)) s.delete(status); else s.add(status); return s })}>
+            {isCollapsed ? <ChevronRight className="w-4 h-4 text-slate-400" /> : <ChevronUp className="w-4 h-4 text-slate-400" />}
+          </button>
+        </div>
+      </div>
       <AnimatePresence>
-        {open && (
-          <>
-            <div className="fixed inset-0 z-10" onClick={close} />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: -4 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: -4 }}
-              transition={{ duration: 0.12 }}
-              className={cn("absolute right-0 top-8 z-20 w-44 rounded-xl border py-1 shadow-lg", t.menuBg)}
-            >
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  onRename()
-                  close()
-                }}
-                className={cn("flex w-full items-center gap-2.5 px-3 py-2 text-xs transition-colors", t.menuItem)}
-              >
-                <Pencil className="w-3.5 h-3.5" /> Rename
-              </button>
-
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  onDuplicate()
-                  close()
-                }}
-                className={cn("flex w-full items-center gap-2.5 px-3 py-2 text-xs transition-colors", t.menuItem)}
-              >
-                <Copy className="w-3.5 h-3.5" /> Duplicate
-              </button>
-
-              {/* Change status with fly-out */}
-              <div className="relative">
-                <button
-                  onClick={(e) => { e.stopPropagation(); setStatusOpen((v) => !v) }}
-                  className={cn("flex w-full items-center gap-2.5 px-3 py-2 text-xs transition-colors", t.menuItem)}
-                >
-                  <Clock className="w-3.5 h-3.5" />
-                  Change status
-                  <ChevronRight className="w-3 h-3 ml-auto text-slate-400" />
-                </button>
-                <AnimatePresence>
-                  {statusOpen && (
-                    <motion.div
-                      initial={{ opacity: 0, x: -4 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, x: -4 }}
-                      transition={{ duration: 0.1 }}
-                      className={cn(
-                        "absolute right-full top-0 z-30 mr-1 w-40 rounded-xl border py-1 shadow-lg",
-                        t.menuBg,
-                      )}
-                    >
-                      {(Object.entries(STATUS_CONFIG) as [TaskStatus, typeof STATUS_CONFIG[TaskStatus]][]).map(([s, cfg]) => (
-                        <button
-                          key={s}
-                          onClick={(e) => { e.stopPropagation(); onStatusChange(s); close() }}
-                          className={cn("w-full flex items-center gap-2.5 px-3 py-2 text-xs hover:bg-slate-50 transition-colors", cfg.color, s === task.status && "font-semibold")}
-                        >
-                          {cfg.icon}
-                          {cfg.label}
-                          {s === task.status && <Check className="w-3 h-3 ml-auto" />}
-                        </button>
-                      ))}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-
-              <div className={cn("my-1 border-t", t.tableBorder)} />
-
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  onDelete()
-                  close()
-                }}
-                className={cn("flex w-full items-center gap-2.5 px-3 py-2 text-xs transition-colors", t.menuItemDanger)}
-              >
-                <Trash2 className="w-3.5 h-3.5" /> Delete task
-              </button>
-            </motion.div>
-          </>
+        {!isCollapsed && (
+          <motion.div initial={{ height: 0 }} animate={{ height: "auto" }} exit={{ height: 0 }} className="overflow-hidden">
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-slate-50">
+                  <th className="w-8 px-5 py-2" />
+                  <th className="text-left text-[10px] font-semibold text-slate-300 uppercase tracking-wider px-4 py-2">Task</th>
+                  <th className="text-left text-[10px] font-semibold text-slate-300 uppercase tracking-wider px-4 py-2 w-28">Assignee</th>
+                  <th className="text-left text-[10px] font-semibold text-slate-300 uppercase tracking-wider px-4 py-2 w-24">Priority</th>
+                  <th className="text-left text-[10px] font-semibold text-slate-300 uppercase tracking-wider px-4 py-2 w-28">Due date</th>
+                  <th className="w-10 px-4 py-2" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-50">
+                {items.map((task: any, index: number) => {
+                  const assignee = task.assignedTo ? memberMap[task.assignedTo] : null
+                  const pCfg = PRIORITY_CONFIG[task.priority as Priority]
+                  return <DraggableListRow key={task.id} task={task} assignee={assignee} pCfg={pCfg} index={index} isDark={isDark} onToggle={onToggle} editingId={editingId} setEditingId={setEditingId} editTitle={editTitle} setEditTitle={setEditTitle} commitRename={commitRename} onDelete={onDelete} onUpdate={onUpdate} />
+                })}
+              </tbody>
+            </table>
+          </motion.div>
         )}
       </AnimatePresence>
     </div>
@@ -356,6 +494,7 @@ function ListView({
   showCompleted,
   search,
   isDark,
+  onAddTask,
 }: {
   tasks: Task[]
   members: Member[]
@@ -365,6 +504,7 @@ function ListView({
   showCompleted: boolean
   search: string
   isDark: boolean
+  onAddTask: (status: TaskStatus) => void
 }) {
   const t = isDark ? dark : light
   const [collapsed, setCollapsed] = useState<Set<TaskStatus>>(new Set())
@@ -377,7 +517,7 @@ function ListView({
       if (search && !t.title.toLowerCase().includes(search.toLowerCase())) return false
       return true
     })
-    const g: Record<TaskStatus, Task[]> = { todo: [], in_progress: [], review: [], done: [] }
+    const g: Record<TaskStatus, Task[]> = { todo: [], in_progress: [], in_review: [], blocked: [], done: [] }
     visible.forEach((t) => g[t.status].push(t))
     return g
   }, [tasks, showCompleted, search])
@@ -390,160 +530,118 @@ function ListView({
   }
 
   return (
-    <div className="scrollbar-hide min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
+    <div className="scrollbar-hide min-h-0 flex-1 space-y-4 overflow-y-auto pr-1 pb-4">
       {(Object.entries(groups) as [TaskStatus, Task[]][]).map(([status, items]) => {
         if (items.length === 0) return null
         const cfg = STATUS_CONFIG[status]
         const isCollapsed = collapsed.has(status)
         return (
-          <div
-            key={status}
-            className={cn("overflow-hidden rounded-lg border shadow-sm", t.tableBorder, t.tableBg)}
-          >
-            <button
-              type="button"
-              onClick={() =>
-                setCollapsed((prev) => {
-                  const s = new Set(prev)
-                  if (s.has(status)) s.delete(status)
-                  else s.add(status)
-                  return s
-                })
-              }
-              className={cn(
-                "flex w-full items-center gap-3 border-b px-5 py-3 transition-colors",
-                t.tableBorder,
-                t.tableHeader,
-                isDark ? "hover:bg-[#2e3447]" : "hover:bg-slate-100",
-              )}
-            >
-              <span className={cn("flex items-center gap-1.5 text-xs font-semibold", cfg.color)}>
-                {cfg.icon}{cfg.label}
-              </span>
-              <span className="text-xs text-slate-400 font-medium ml-1">{items.length}</span>
-              <div className="ml-auto">
-                {isCollapsed ? <ChevronRight className="w-4 h-4 text-slate-400" /> : <ChevronUp className="w-4 h-4 text-slate-400" />}
-              </div>
-            </button>
-
-            <AnimatePresence>
-              {!isCollapsed && (
-                <motion.div initial={{ height: 0 }} animate={{ height: "auto" }} exit={{ height: 0 }} className="overflow-hidden">
-                  <table className="w-full">
-                    <thead>
-                      <tr className="border-b border-slate-50">
-                        <th className="w-8 px-5 py-2" />
-                        <th className="text-left text-[10px] font-semibold text-slate-300 uppercase tracking-wider px-4 py-2">Task</th>
-                        <th className="text-left text-[10px] font-semibold text-slate-300 uppercase tracking-wider px-4 py-2 w-28">Assignee</th>
-                        <th className="text-left text-[10px] font-semibold text-slate-300 uppercase tracking-wider px-4 py-2 w-24">Priority</th>
-                        <th className="text-left text-[10px] font-semibold text-slate-300 uppercase tracking-wider px-4 py-2 w-28">Due date</th>
-                        <th className="w-10 px-4 py-2" />
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-50">
-                      {items.map((task, index) => {
-                        const assignee = task.assigneeId ? memberMap[task.assigneeId] : null
-                        const pCfg = PRIORITY_CONFIG[task.priority]
-                        return (
-                          <motion.tr
-                            key={task.id}
-                            initial={{ opacity: 0, y: 6 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={rowTransition(index)}
-                            className={cn("group transition-colors", t.tableRowHover)}
-                          >
-                            <td className="px-5 py-3">
-                              <button onClick={() => onToggle(task.id)} className="flex items-center justify-center">
-                                {task.completed
-                                  ? <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                                  : <Circle className="w-4 h-4 text-slate-300 hover:text-slate-400 transition-colors" />
-                                }
-                              </button>
-                            </td>
-                            <td className="px-4 py-3">
-                              <div className="space-y-0.5">
-                                {editingId === task.id ? (
-                                  <input
-                                    autoFocus
-                                    value={editTitle}
-                                    onChange={(e) => setEditTitle(e.target.value)}
-                                    onBlur={() => commitRename(task)}
-                                    onKeyDown={(e) => { if (e.key === "Enter") commitRename(task); if (e.key === "Escape") setEditingId(null) }}
-                                    className={cn(
-                                      "w-full rounded border px-2 py-0.5 text-sm font-medium focus:outline-none",
-                                      isDark
-                                        ? "border-[#4be277] bg-[#151b2d] text-[#dce1fb]"
-                                        : "border-blue-400 bg-slate-50 text-slate-700",
-                                    )}
-                                  />
-                                ) : (
-                                  <span
-                                    className={cn(
-                                      "text-sm font-medium",
-                                      task.completed ? "line-through text-slate-400" : t.tableCell,
-                                    )}
-                                  >
-                                    {task.title}
-                                  </span>
-                                )}
-                                {task.subtasks && (
-                                  <div className="flex items-center gap-1.5">
-                                    <div className="w-12 h-1 bg-slate-100 rounded-full overflow-hidden">
-                                      <div className="h-full bg-emerald-400 rounded-full" style={{ width: `${Math.round((task.subtasks.filter((s) => s.done).length / task.subtasks.length) * 100)}%` }} />
-                                    </div>
-                                    <span className="text-[10px] text-slate-400">{task.subtasks.filter((s) => s.done).length}/{task.subtasks.length}</span>
-                                  </div>
-                                )}
-                              </div>
-                            </td>
-                            <td className="px-4 py-3">
-                              {assignee
-                                ? <div className="flex items-center gap-1.5"><AvatarBubble member={assignee} /><span className="text-xs text-slate-500 truncate">{assignee.name.split(" ")[0]}</span></div>
-                                : <span className="text-xs text-slate-300">—</span>
-                              }
-                            </td>
-                            <td className="px-4 py-3">
-                              <div className="flex items-center gap-1.5">
-                                <PriorityDot priority={task.priority} />
-                                <span className={cn("text-xs font-medium", pCfg.color)}>{pCfg.label}</span>
-                              </div>
-                            </td>
-                            <td className="px-4 py-3">
-                              {task.dueDate
-                                ? <span className="text-xs text-slate-500">{new Date(task.dueDate).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
-                                : <span className="text-xs text-slate-300">—</span>
-                              }
-                            </td>
-                            <td className="px-4 py-3">
-                              <TaskRowMenu
-                                task={task}
-                                onDelete={() => onDelete(task.id)}
-                                onStatusChange={(s) => onUpdate(task.id, { status: s, completed: s === "done" })}
-                                onDuplicate={() =>
-                                  onUpdate(`${task.id}_dup_${Date.now()}`, {
-                                    ...task,
-                                    id: `${task.id}_dup_${Date.now()}`,
-                                    title: `${task.title} (copy)`,
-                                  })
-                                }
-                                onRename={() => {
-                                  setEditingId(task.id)
-                                  setEditTitle(task.title)
-                                }}
-                                isDark={isDark}
-                              />
-                            </td>
-                          </motion.tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
+          <DroppableListGroup key={status} status={status} cfg={cfg} items={items} isCollapsed={isCollapsed} setCollapsed={setCollapsed} isDark={isDark} memberMap={memberMap} onToggle={onToggle} onDelete={onDelete} onUpdate={onUpdate} editingId={editingId} setEditingId={setEditingId} editTitle={editTitle} setEditTitle={setEditTitle} commitRename={commitRename} onAddTask={onAddTask} />
         )
       })}
+    </div>
+  )
+}
+
+function DraggableTaskCard({ task, assignee, pCfg, isDark, onDelete, onUpdate }: any) {
+  const t = isDark ? dark : light
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+    id: task.id,
+    data: { task, status: task.status },
+  })
+  const style = transform ? { transform: CSS.Translate.toString(transform), zIndex: isDragging ? 50 : undefined, opacity: isDragging ? 0.5 : 1 } : undefined
+
+  return (
+    <motion.div
+      ref={setNodeRef}
+      style={style}
+      {...attributes}
+      {...listeners}
+      layout
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.95 }}
+      className={cn(
+        "group space-y-2.5 rounded-xl border p-3 shadow-sm transition-colors cursor-grab active:cursor-grabbing",
+        t.tableBorder,
+        t.tableBg,
+        isDark ? "hover:border-[#4be277]/30" : "hover:border-slate-200",
+      )}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <span
+          className={cn(
+            "text-sm font-medium leading-snug",
+            task.completed ? "line-through text-slate-400" : t.tableCell,
+          )}
+        >
+          {task.title}
+        </span>
+        <div onPointerDown={(e) => e.stopPropagation()}>
+          <TaskRowMenu
+            task={task}
+            onDelete={() => onDelete(task.id)}
+            onStatusChange={(s) => onUpdate(task.id, { status: s, completed: s === "done" })}
+            onDuplicate={() =>
+              onUpdate(`${task.id}_dup_${Date.now()}`, {
+                ...task,
+                id: `${task.id}_dup_${Date.now()}`,
+                title: `${task.title} (copy)`,
+              })
+            }
+            onRename={() => {}}
+            isDark={isDark}
+          />
+        </div>
+      </div>
+      {task.subtasks && (
+        <div className="flex items-center gap-1.5">
+          <div className="flex-1 h-1 bg-slate-100 rounded-full overflow-hidden">
+            <div className="h-full bg-emerald-400 rounded-full" style={{ width: `${Math.round((task.subtasks.filter((s: any) => s.done).length / task.subtasks.length) * 100)}%` }} />
+          </div>
+          <span className="text-[10px] text-slate-400 shrink-0">{task.subtasks.filter((s: any) => s.done).length}/{task.subtasks.length}</span>
+        </div>
+      )}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-1.5">
+          <PriorityDot priority={task.priority} />
+          <span className={cn("text-[10px] font-medium", pCfg.color)}>{pCfg.label}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          {task.dueDate && (
+            <span className="text-[10px] text-slate-400 flex items-center gap-1">
+              <Calendar className="w-3 h-3" />
+              {new Date(task.dueDate).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+            </span>
+          )}
+          {assignee && <AvatarBubble member={assignee} />}
+        </div>
+      </div>
+    </motion.div>
+  )
+}
+
+function DroppableColumn({ status, cfg, items, isDark, memberMap, onDelete, onUpdate, onAddTask }: any) {
+  const { setNodeRef, isOver } = useDroppable({ id: status })
+  return (
+    <div ref={setNodeRef} className={cn("flex flex-col gap-3 min-w-[180px] rounded-xl p-2 transition-colors", isOver && (isDark ? "bg-[#2e3447]/30" : "bg-slate-50"))}>
+      <div className={cn("flex items-center gap-2 px-3 py-2 rounded-lg group", cfg.bg)}>
+        <span className={cfg.color}>{cfg.icon}</span>
+        <span className={cn("text-xs font-semibold", cfg.color)}>{cfg.label}</span>
+        <button onClick={() => onAddTask?.(status)} className="opacity-0 group-hover:opacity-100 p-1 hover:bg-black/5 rounded transition-opacity">
+          <Plus className="w-3.5 h-3.5 text-slate-500" />
+        </button>
+        <span className="ml-auto text-xs font-bold text-slate-400">{items.length}</span>
+      </div>
+      <div className="space-y-2 min-h-[150px]">
+        <AnimatePresence>
+          {items.map((task: any) => {
+            const assignee = task.assignedTo ? memberMap[task.assignedTo] : null
+            const pCfg = PRIORITY_CONFIG[task.priority as Priority]
+            return <DraggableTaskCard key={task.id} task={task} assignee={assignee} pCfg={pCfg} isDark={isDark} onDelete={onDelete} onUpdate={onUpdate} />
+          })}
+        </AnimatePresence>
+      </div>
     </div>
   )
 }
@@ -556,6 +654,7 @@ function BoardView({
   showCompleted,
   search,
   isDark,
+  onAddTask,
 }: {
   tasks: Task[]
   members: Member[]
@@ -564,6 +663,7 @@ function BoardView({
   showCompleted: boolean
   search: string
   isDark: boolean
+  onAddTask: (status: TaskStatus) => void
 }) {
   const t = isDark ? dark : light
   const memberMap = useMemo(() => Object.fromEntries(members.map((m) => [m.id, m])), [members])
@@ -574,95 +674,18 @@ function BoardView({
       if (search && !t.title.toLowerCase().includes(search.toLowerCase())) return false
       return true
     })
-    const cols: Record<TaskStatus, Task[]> = { todo: [], in_progress: [], review: [], done: [] }
+    const cols: Record<TaskStatus, Task[]> = { todo: [], in_progress: [], in_review: [], blocked: [], done: [] }
     visible.forEach((t) => cols[t.status].push(t))
     return cols
   }, [tasks, showCompleted, search])
 
   return (
-    <div className="scrollbar-hide grid min-h-0 flex-1 grid-cols-4 gap-4 overflow-auto pb-2">
+    <div className="scrollbar-hide grid min-h-0 flex-1 grid-cols-5 gap-3 overflow-auto pb-2">
       {BOARD_COLUMNS.map((status) => {
         const cfg = STATUS_CONFIG[status]
         const items = columns[status]
         return (
-          <div key={status} className="flex flex-col gap-3 min-w-[220px]">
-            <div className={cn("flex items-center gap-2 px-3 py-2 rounded-lg", cfg.bg)}>
-              <span className={cfg.color}>{cfg.icon}</span>
-              <span className={cn("text-xs font-semibold", cfg.color)}>{cfg.label}</span>
-              <span className="ml-auto text-xs font-bold text-slate-400">{items.length}</span>
-            </div>
-            <div className="space-y-2">
-              <AnimatePresence>
-                {items.map((task) => {
-                  const assignee = task.assigneeId ? memberMap[task.assigneeId] : null
-                  const pCfg = PRIORITY_CONFIG[task.priority]
-                  return (
-                    <motion.div
-                      key={task.id}
-                      layout
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, scale: 0.95 }}
-                      className={cn(
-                        "group space-y-2.5 rounded-xl border p-3 shadow-sm transition-colors",
-                        t.tableBorder,
-                        t.tableBg,
-                        isDark ? "hover:border-[#4be277]/30" : "hover:border-slate-200",
-                      )}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <span
-                          className={cn(
-                            "text-sm font-medium leading-snug",
-                            task.completed ? "line-through text-slate-400" : t.tableCell,
-                          )}
-                        >
-                          {task.title}
-                        </span>
-                        <TaskRowMenu
-                          task={task}
-                          onDelete={() => onDelete(task.id)}
-                          onStatusChange={(s) => onUpdate(task.id, { status: s, completed: s === "done" })}
-                          onDuplicate={() =>
-                            onUpdate(`${task.id}_dup_${Date.now()}`, {
-                              ...task,
-                              id: `${task.id}_dup_${Date.now()}`,
-                              title: `${task.title} (copy)`,
-                            })
-                          }
-                          onRename={() => {}}
-                          isDark={isDark}
-                        />
-                      </div>
-                      {task.subtasks && (
-                        <div className="flex items-center gap-1.5">
-                          <div className="flex-1 h-1 bg-slate-100 rounded-full overflow-hidden">
-                            <div className="h-full bg-emerald-400 rounded-full" style={{ width: `${Math.round((task.subtasks.filter((s) => s.done).length / task.subtasks.length) * 100)}%` }} />
-                          </div>
-                          <span className="text-[10px] text-slate-400 shrink-0">{task.subtasks.filter((s) => s.done).length}/{task.subtasks.length}</span>
-                        </div>
-                      )}
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-1.5">
-                          <PriorityDot priority={task.priority} />
-                          <span className={cn("text-[10px] font-medium", pCfg.color)}>{pCfg.label}</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          {task.dueDate && (
-                            <span className="text-[10px] text-slate-400 flex items-center gap-1">
-                              <Calendar className="w-3 h-3" />
-                              {new Date(task.dueDate).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
-                            </span>
-                          )}
-                          {assignee && <AvatarBubble member={assignee} />}
-                        </div>
-                      </div>
-                    </motion.div>
-                  )
-                })}
-              </AnimatePresence>
-            </div>
-          </div>
+          <DroppableColumn key={status} status={status} cfg={cfg} items={items} isDark={isDark} memberMap={memberMap} onDelete={onDelete} onUpdate={onUpdate} onAddTask={onAddTask} />
         )
       })}
     </div>
@@ -670,17 +693,23 @@ function BoardView({
 }
 
 const TASK_PROJECT_COLORS = ["#6366f1", "#22c55e", "#f59e0b", "#ec4899", "#14b8a6", "#8b5cf6", "#0ea5e9"]
+const MEMBER_COLORS = ["#ef4444", "#f97316", "#eab308", "#22c55e", "#06b6d4", "#3b82f6", "#8b5cf6", "#ec4899"]
 
 function mapApiTask(row: Record<string, unknown>): Task {
   return {
     id: String(row.id ?? ""),
     title: String(row.title ?? "Untitled task"),
+    description: String(row.description ?? ""),
     status: (row.status ?? "todo") as TaskStatus,
-    priority: "medium",
-    assigneeId: (row.assignedTo as string) || (row.assigned_to as string) || null,
+    priority: (row.priority ?? "medium") as Priority,
+    orderIndex: Number(row.orderIndex ?? row.order_index ?? 0),
+    assignedTo: (row.assignedTo as string) || (row.assigned_to as string) || null,
     projectId: String(row.projectId ?? row.project_id ?? "p1"),
     dueDate: (row.dueDate as string) || (row.due_date as string) || null,
     completed: (row.status ?? "todo") === "done",
+    createdAt: String(row.createdAt ?? row.created_at ?? ""),
+    createdBy: String(row.createdBy ?? row.created_by ?? ""),
+    updatedBy: String(row.updatedBy ?? row.updated_by ?? ""),
   }
 }
 
@@ -689,20 +718,25 @@ function mapApiProject(row: Record<string, unknown>, idx: number): Project {
     id: String(row.id ?? `p-${idx}`),
     name: String(row.name ?? `Project ${idx + 1}`),
     color: TASK_PROJECT_COLORS[idx % TASK_PROJECT_COLORS.length]!,
-    members: MEMBERS,
+    members: ((row.members as Array<{ id: string; name: string; avatar: string; color: string }> | undefined) ?? []).map((m, i) => ({
+      id: String(m.id ?? `m-${idx}-${i}`),
+      name: String(m.name ?? `Member ${i + 1}`),
+      avatar: String(m.avatar ?? m.name?.[0] ?? "M"),
+      color: String(m.color ?? MEMBER_COLORS[i % MEMBER_COLORS.length]),
+    })),
   }
 }
 
 async function fetchTasksList(): Promise<Task[]> {
   const rows = await getTasks()
   const mapped = (rows ?? []).map((r) => mapApiTask(r as unknown as Record<string, unknown>))
-  return mapped.length > 0 ? mapped : INITIAL_TASKS
+  return mapped
 }
 
 async function fetchProjectsList(): Promise<Project[]> {
   const rows = await getProjects()
   const mapped = (rows ?? []).map((r, i) => mapApiProject(r as unknown as Record<string, unknown>, i))
-  return mapped.length > 0 ? mapped : PROJECTS
+  return mapped
 }
 
 export function TasksPage() {
@@ -714,6 +748,65 @@ export function TasksPage() {
   const [showCompleted, setShowCompleted] = useState(false)
   const [search, setSearch] = useState("")
   const [syncPulse, setSyncPulse] = useState(false)
+  const [isTaskModalOpen, setIsTaskModalOpen] = useState(false)
+  const [newTaskStatus, setNewTaskStatus] = useState<TaskStatus>("todo")
+  const [newTaskPosition, setNewTaskPosition] = useState<"Top" | "Bottom">("Top")
+  const [newTaskTitle, setNewTaskTitle] = useState("")
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor)
+  )
+
+  function handleDragEnd(event: any) {
+    const { active, over } = event
+    if (!over) return
+    const taskId = active.id
+    const currentStatus = active.data.current?.status
+    const targetStatus = over.id as TaskStatus
+
+    if (currentStatus !== targetStatus && Object.keys(STATUS_CONFIG).includes(targetStatus)) {
+      updateTask(taskId as string, { status: targetStatus, completed: targetStatus === "done" })
+    }
+  }
+
+  function handleCreateTask() {
+    if (!newTaskTitle.trim()) return
+
+    const createPayload = {
+      projectId: selectedProjectId,
+      title: newTaskTitle.trim(),
+      status: newTaskStatus,
+      priority: "medium" as Priority,
+      assignedTo: selectedAssigneeId,
+      dueDate: null,
+    }
+
+    // Create task via API
+    createTask(createPayload)
+      .then((createdTask: Task) => {
+        setTasks((prev) => {
+          if (newTaskPosition === "Top") {
+            return [createdTask, ...prev]
+          } else {
+            return [...prev, createdTask]
+          }
+        })
+        setIsTaskModalOpen(false)
+        setNewTaskTitle("")
+      })
+      .catch((error: any) => {
+        console.error("Failed to create task:", error)
+        // Optionally show error notification here
+      })
+  }
+
+  function openTaskModal(status: TaskStatus = "todo") {
+    setNewTaskStatus(status)
+    setNewTaskTitle("")
+    setNewTaskPosition("Top")
+    setIsTaskModalOpen(true)
+  }
 
   const {
     data: { projects: projectList, tasks },
@@ -730,7 +823,7 @@ export function TasksPage() {
     refetchIntervalMs: 50_000,
     refetchOnVisibility: true,
     backgroundRefetchKeys: ["tasks"],
-    initialData: { projects: PROJECTS, tasks: INITIAL_TASKS },
+    initialData: { projects: [], tasks: [] },
   })
 
   const setTasks = (value: Task[] | ((prev: Task[]) => Task[])): void => {
@@ -739,68 +832,94 @@ export function TasksPage() {
 
   useEffect(() => {
     if (projectList.length === 0) return
-    if (!projectList.some((p) => p.id === selectedProjectId)) {
+    if (!projectList.some((p: Project) => p.id === selectedProjectId)) {
       setSelectedProjectId(projectList[0]!.id)
     }
   }, [projectList, selectedProjectId])
 
-  const activeProject = projectList.find((p) => p.id === selectedProjectId) ?? projectList[0]!
+  const activeProject = projectList.find((p: Project) => p.id === selectedProjectId) ?? projectList[0]!
 
   const projectTasks = useMemo(
     () =>
-      tasks.filter((task) => {
+      tasks.filter((task: Task) => {
         if (task.projectId !== selectedProjectId) return false
-        if (selectedAssigneeId && task.assigneeId !== selectedAssigneeId) return false
+        if (selectedAssigneeId && task.assignedTo !== selectedAssigneeId) return false
         return true
       }),
     [tasks, selectedProjectId, selectedAssigneeId],
   )
 
   function toggleTask(id: string) {
+    const task = projectTasks.find((t: Task) => t.id === id)
+    if (!task) return
+
+    // Optimistic update
+    const newStatus: TaskStatus = task.completed ? "todo" : "done"
     setTasks((prev) =>
-      prev.map((task) =>
-        task.id === id
-          ? { ...task, completed: !task.completed, status: !task.completed ? "done" : "todo" }
-          : task,
+      prev.map((t) =>
+        t.id === id ? { ...t, completed: !t.completed, status: newStatus } : t,
       ),
     )
+
+    // Sync with backend
+    updateTaskApi(id, { status: newStatus }).catch(() => {
+      // Revert on error
+      setTasks((prev) =>
+        prev.map((t) =>
+          t.id === id ? { ...t, completed: !t.completed, status: task.status } : t,
+        ),
+      )
+    })
   }
 
   function deleteTask(id: string) {
+    // Optimistic update
     setTasks((prev) => prev.filter((task) => task.id !== id))
+
+    // Sync with backend
+    deleteTaskApi(id).catch(() => {
+      // Re-fetch on error
+      getTasks({ projectId: selectedProjectId }).then((fetchedTasks: any[]) => {
+        setTasks(fetchedTasks.map(mapApiTask))
+      })
+    })
   }
 
   function updateTask(id: string, patch: Partial<Task>) {
+    // Optimistic update
     setTasks((prev) => {
       const exists = prev.some((task) => task.id === id)
       if (!exists) return [...prev, patch as Task]
       return prev.map((task) => (task.id === id ? { ...task, ...patch } : task))
     })
+
+    // Sync with backend
+    const apiPayload: Record<string, any> = {}
+    if (patch.title !== undefined) apiPayload.title = patch.title
+    if (patch.description !== undefined) apiPayload.description = patch.description
+    if (patch.status !== undefined) apiPayload.status = patch.status
+    if (patch.priority !== undefined) apiPayload.priority = patch.priority
+    if (patch.orderIndex !== undefined) apiPayload.orderIndex = patch.orderIndex
+    if (patch.assignedTo !== undefined) apiPayload.assignedTo = patch.assignedTo
+    if (patch.dueDate !== undefined) apiPayload.dueDate = patch.dueDate
+
+    updateTaskApi(id, apiPayload).catch(() => {
+      // Re-fetch on error
+      getTasks({ projectId: selectedProjectId }).then((fetchedTasks: any[]) => {
+        setTasks(fetchedTasks.map(mapApiTask))
+      })
+    })
   }
 
   function addTask() {
-    const id = `t${Date.now()}`
-    setTasks((prev) => [
-      ...prev,
-      {
-        id,
-        title: "New task",
-        status: "todo",
-        priority: "medium",
-        assigneeId: selectedAssigneeId,
-        projectId: selectedProjectId,
-        dueDate: null,
-        completed: false,
-      },
-    ])
-    setView("board")
+    openTaskModal("todo")
   }
 
   function duplicateProject() {
     const ts = Date.now()
     const clones = tasks
-      .filter((task) => task.projectId === selectedProjectId)
-      .map((task) => ({ ...task, id: `${task.id}_copy_${ts}`, title: `${task.title} (copy)` }))
+      .filter((task: Task) => task.projectId === selectedProjectId)
+      .map((task: Task) => ({ ...task, id: `${task.id}_copy_${ts}`, title: `${task.title} (copy)` }))
     setTasks((prev) => [...prev, ...clones])
   }
 
@@ -824,11 +943,8 @@ export function TasksPage() {
           </motion.div>
         ) : (
           <>
-            <motion.div
-              layout
-              className="mb-2 grid shrink-0 grid-cols-1 gap-2 [grid-template-areas:'center''left''right'] md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:items-center md:[grid-template-areas:'left_center_right']"
-            >
-              <motion.div className="[grid-area:left] flex min-w-0 flex-wrap items-center gap-2">
+            <motion.div layout className="mb-4 flex shrink-0 items-center justify-between gap-4">
+              <motion.div className="flex min-w-0 flex-wrap items-center gap-3">
               <SelectDropdown
                 value={selectedProjectId}
                 onChange={(v) => {
@@ -840,7 +956,7 @@ export function TasksPage() {
                 placeholder="Project"
                 width="w-44"
                 isDark={isDark}
-                options={projectList.map((p) => ({
+                options={projectList.map((p: Project) => ({
                   value: p.id,
                   label: p.name,
                   meta: <div className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: p.color }} />,
@@ -858,10 +974,7 @@ export function TasksPage() {
               </div>
               </motion.div>
 
-              <motion.div
-                layout
-                className="[grid-area:center] flex flex-wrap items-center justify-center gap-2.5"
-              >
+              <motion.div layout className="flex items-center gap-2">
                 <motion.div
                   layout
                   className={cn("inline-flex shrink-0 gap-1 rounded-xl p-1", isDark ? "bg-[#191f31]" : "bg-slate-100")}
@@ -889,14 +1002,14 @@ export function TasksPage() {
                 )}
               </motion.div>
 
-              <motion.div className="[grid-area:right] flex min-w-0 flex-wrap items-center justify-end gap-2">
+              <motion.div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
                 <SelectDropdown
                   value={selectedAssigneeId}
                   onChange={setSelectedAssigneeId}
                   placeholder="Assignee"
                   width="w-40"
                   isDark={isDark}
-                  options={activeProject.members.map((m) => ({
+                  options={activeProject.members.map((m: Member) => ({
                     value: m.id,
                     label: m.name,
                     meta: <AvatarBubble member={m} />,
@@ -944,8 +1057,19 @@ export function TasksPage() {
               </motion.div>
             </motion.div>
 
+            <motion.div className="mb-3 flex shrink-0 items-center justify-between gap-4">
+              <div className="flex flex-1 items-center gap-3">
+                {/* Left side content if needed */}
+              </div>
+
+              <div className="flex items-center gap-2">
+                {/* Right side actions if needed */}
+              </div>
+            </motion.div>
+
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               <AnimatePresence mode="wait">
+                <DndContext sensors={sensors} collisionDetection={closestCorners} onDragEnd={handleDragEnd}>
                 <motion.div key={view} {...viewSwitch} className="flex min-h-0 flex-1 flex-col">
                   {view === "list" && (
                     <ListView
@@ -957,6 +1081,7 @@ export function TasksPage() {
                       showCompleted={showCompleted}
                       search={search}
                       isDark={isDark}
+                      onAddTask={openTaskModal}
                     />
                   )}
                   {view === "board" && (
@@ -968,6 +1093,7 @@ export function TasksPage() {
                       showCompleted={showCompleted}
                       search={search}
                       isDark={isDark}
+                      onAddTask={openTaskModal}
                     />
                   )}
                   {view === "timeline" && (
@@ -981,11 +1107,65 @@ export function TasksPage() {
                     />
                   )}
                 </motion.div>
+                </DndContext>
               </AnimatePresence>
             </div>
           </>
         )}
       </motion.div>
+      <Dialog open={isTaskModalOpen} onOpenChange={setIsTaskModalOpen}>
+        <DialogContent className={cn("sm:max-w-md w-[90vw] max-w-[500px]", isDark ? "bg-[#151b2d] border-[#2e3447] text-[#dce1fb]" : "")}>
+          <DialogHeader className="pb-2">
+            <DialogTitle className="text-lg font-semibold">Create new task</DialogTitle>
+          </DialogHeader>
+          <div className="py-6 space-y-5">
+            <div className="space-y-2">
+              <label className={cn("text-xs font-semibold text-slate-500", isDark && "text-slate-400")}>NAME</label>
+              <input
+                type="text"
+                value={newTaskTitle}
+                onChange={(e) => setNewTaskTitle(e.target.value)}
+                className={cn("w-full px-4 py-3 border rounded-lg focus:outline-none focus:border-blue-500 text-sm", isDark ? "bg-[#191f31] border-[#2e3447]" : "bg-white border-slate-200")}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <label className={cn("text-xs font-semibold text-slate-500", isDark && "text-slate-400")}>LIST</label>
+                <SelectDropdown
+                  value={newTaskStatus}
+                  onChange={(v) => v && setNewTaskStatus(v as TaskStatus)}
+                  placeholder="Select list"
+                  width="w-full"
+                  isDark={isDark}
+                  options={BOARD_COLUMNS.map((col) => ({
+                    value: col,
+                    label: STATUS_CONFIG[col].label
+                  }))}
+                />
+              </div>
+              <div className="space-y-2">
+                <label className={cn("text-xs font-semibold text-slate-500", isDark && "text-slate-400")}>POSITION</label>
+                <SelectDropdown
+                  value={newTaskPosition}
+                  onChange={(v) => v && setNewTaskPosition(v as "Top" | "Bottom")}
+                  placeholder="Select position"
+                  width="w-full"
+                  isDark={isDark}
+                  options={[{ value: "Top", label: "Top" }, { value: "Bottom", label: "Bottom" }]}
+                />
+              </div>
+            </div>
+          </div>
+          <DialogFooter className="gap-2">
+            <button onClick={() => setIsTaskModalOpen(false)} className={cn("px-6 py-2.5 rounded-lg text-sm font-medium border transition-colors", isDark ? "border-[#2e3447] hover:bg-[#2e3447]" : "border-slate-200 hover:bg-slate-50")}>
+              Cancel
+            </button>
+            <button onClick={handleCreateTask} disabled={!newTaskTitle.trim()} className={cn("px-6 py-2.5 text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50", isDark ? "bg-[#4be277] hover:bg-[#4be277]/90 text-black" : "bg-blue-400 hover:bg-blue-500")}>
+              Create
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </motion.div>
   )
 }

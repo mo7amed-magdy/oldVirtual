@@ -7,13 +7,6 @@ export const fade = {
   transition: { duration: 0.2 },
 } as const
 
-export const slideUp = {
-  initial: { opacity: 0, y: 10 },
-  animate: { opacity: 1, y: 0 },
-  exit: { opacity: 0, y: -6 },
-  transition: { duration: 0.22 },
-} as const
-
 export const toolbarEnter = {
   initial: { opacity: 0, y: 6 },
   animate: { opacity: 1, y: 0 },
@@ -21,10 +14,10 @@ export const toolbarEnter = {
 } as const
 
 export const viewSwitch = {
-  initial: { opacity: 0, y: 8 },
-  animate: { opacity: 1, y: 0 },
-  exit: { opacity: 0, y: -4 },
-  transition: { duration: 0.18 },
+  initial: { opacity: 0, x: 10 },
+  animate: { opacity: 1, x: 0 },
+  exit: { opacity: 0, x: -10 },
+  transition: { duration: 0.2 },
 } as const
 
 export function rowTransition(index: number) {

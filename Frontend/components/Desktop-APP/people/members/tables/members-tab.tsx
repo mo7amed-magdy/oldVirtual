@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, type Dispatch, type SetStateAction } from "react"
+import { useMemo, useRef, type Dispatch, type SetStateAction } from "react"
 import { motion } from "framer-motion"
 import { ChevronUp, ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -146,9 +146,11 @@ export function MembersTab({
     { key: "email", label: "Email" },
   ]
 
+  const containerRef = useRef<HTMLDivElement>(null)
   const { currentPage, setCurrentPage, totalPages, visibleRows, fillsRemaining } = usePaginatedTable(
     filtered,
     rowsPerPage,
+    containerRef
   )
 
   const allSelected = canManage && visibleRows.length > 0 && visibleRows.every(m => selected.has(m.id))
@@ -160,7 +162,7 @@ export function MembersTab({
   function toggleOne(id: string) { setSelected(prev => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s }) }
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-1 flex-col">
+    <div ref={containerRef} className="flex h-full min-h-0 w-full flex-1 flex-col">
       <PaginatedTableShell
         isDark={isDark}
         fillsRemaining={fillsRemaining}

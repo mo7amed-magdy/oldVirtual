@@ -4,7 +4,6 @@ import { motion } from "framer-motion"
 import { Clock } from "lucide-react"
 import { SparklineDeltaBadge } from "../_shared/sparkline-delta-badge"
 import { widgetItemMotion } from "../_shared/motion"
-import { Sparkline } from "../_shared/sparkline"
 import {
   computeSparklineTrend,
   formatDecimalHoursAsHhMm,
@@ -18,28 +17,21 @@ export function ManualTimeWidget() {
   return (
     <motion.div
       variants={widgetItemMotion}
-      className="relative flex min-h-[168px] flex-col bg-white rounded-xl p-6 shadow-[0_8px_24px_-4px_rgba(0,0,0,0.18),0_4px_8px_-2px_rgba(0,0,0,0.12)] border border-slate-100"
+      className="relative bg-white rounded-2xl p-5 shadow-sm border border-slate-100"
     >
-      <div className="flex shrink-0 items-start justify-between">
-        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-orange-500">
-          <Clock className="h-5 w-5 text-white" />
+      <div className="flex items-start justify-between mb-3">
+        <div className="w-10 h-10 rounded-xl bg-orange-500 flex items-center justify-center">
+          <Clock className="w-5 h-5 text-white" />
         </div>
         <SparklineDeltaBadge diff={diff} format="hours1" />
       </div>
-      <div className="mt-4 flex min-h-0 flex-1 flex-row items-end gap-2">
-        <div className="min-w-0 flex-1">
-          <p className="text-2xl font-bold tabular-nums tracking-tight text-slate-800 whitespace-nowrap">
-            {formatDecimalHoursAsHhMm(lastValue)}
-          </p>
-          <p className="mt-1 line-clamp-2 min-h-10 text-sm leading-snug text-slate-500">
-            Manual time added
-          </p>
-        </div>
-        <div className="h-14 w-24 shrink-0">
-          <Sparkline data={sparklineData} trend={trend} layout="inline" />
-        </div>
+      <div className="mt-4">
+        <p className="text-2xl font-bold text-slate-800">
+          {formatDecimalHoursAsHhMm(lastValue)}
+        </p>
+        <p className="text-sm text-slate-500 mt-0.5">Manual time added</p>
+        <p className="text-xs text-slate-400 mt-1">{diff > 0 ? `+${diff.toFixed(1)}h from last week` : 'Same as last week'}</p>
       </div>
     </motion.div>
   )
 }
-

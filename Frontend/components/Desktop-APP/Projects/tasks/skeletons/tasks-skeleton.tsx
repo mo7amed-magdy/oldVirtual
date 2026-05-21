@@ -33,19 +33,21 @@ export function TasksSkeleton({ isDark = false, fillHeight = false }: TasksSkele
           panelBg,
         )}
       >
-        <div className={cn("border-b px-4 py-3", border)}>
+        <div className={cn("border-b px-4 py-3 shrink-0", border)}>
           <Skeleton className={cn("h-4 w-32 rounded", bone)} />
         </div>
-        {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className={cn("flex items-center gap-4 border-b px-4 py-3 last:border-b-0", border)}>
-            <Skeleton className={cn("h-4 w-4 rounded-full", bone)} />
-            <Skeleton className={cn("h-4 max-w-md flex-1 rounded", bone)} />
-            <Skeleton className={cn("h-6 w-6 rounded-full", bone)} />
-            <Skeleton className={cn("h-4 w-16 rounded", bone)} />
-            <Skeleton className={cn("h-4 w-20 rounded", bone)} />
-          </div>
-        ))}
-        {fillHeight ? <div className="min-h-0 flex-1" aria-hidden="true" /> : null}
+        <div className={cn("flex min-h-0 flex-1 flex-col", fillHeight)}>
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className={cn("flex items-center gap-4 border-b px-4 py-3 last:border-b-0 shrink-0", border)}>
+              <Skeleton className={cn("h-4 w-4 rounded-full", bone)} />
+              <Skeleton className={cn("h-4 max-w-md flex-1 rounded", bone)} />
+              <Skeleton className={cn("h-6 w-6 rounded-full", bone)} />
+              <Skeleton className={cn("h-4 w-16 rounded", bone)} />
+              <Skeleton className={cn("h-4 w-20 rounded", bone)} />
+            </div>
+          ))}
+          {fillHeight ? <div className="min-h-0 flex-1" aria-hidden="true" /> : null}
+        </div>
       </div>
     </div>
   )

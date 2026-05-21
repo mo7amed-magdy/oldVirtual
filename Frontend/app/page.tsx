@@ -97,7 +97,7 @@ function renderContent(activeItem: string, setActiveItem: (id: string) => void) 
     case "command-center": return <CommandCenter onNavigate={setActiveItem} />
     case "general":        return <DashboardContainer onNavigate={setActiveItem} />
     case "dashboard":      return <CommandCenter onNavigate={setActiveItem} />
-    case "pm-overview":    return <ProjectManagementOverview />
+    case "pm-overview":    return <ProjectManagementOverview onNavigate={setActiveItem} />
     case "favorites":      return <DashboardContainer onNavigate={setActiveItem} />
 
     case "timesheets-view":      return <TimesheetsViewEdit />

@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils"
 import { widgetItemMotion } from "../_shared/motion"
 
 const ACTIVITY_SCREENSHOTS_ROUTE = "activity-screenshots"
-const WIDGET_PREVIEW_COUNT = 4
+const WIDGET_PREVIEW_COUNT = 9
 
 function shuffle<T>(items: T[]): T[] {
   const copy = [...items]
@@ -100,28 +100,28 @@ export function ScreenshotsWidget({
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col justify-center">
-          <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-1 scrollbar-thin scrollbar-track-transparent scrollbar-thumb-slate-200">
+          <div className="grid grid-cols-3 gap-4">
             {previews.map((shot, index) => (
               <motion.button
                 key={shot.id}
                 type="button"
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
                 transition={{ delay: index * 0.05 }}
                 onClick={() => setSelected(shot)}
-                className="group w-[min(11rem,calc(50%-0.375rem))] shrink-0 overflow-hidden rounded-xl border border-slate-100 bg-white text-left shadow-sm transition-shadow hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
+                className="group overflow-hidden rounded-xl border border-slate-100 bg-white text-left shadow-sm transition-shadow hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
               >
-                <div className="relative aspect-video bg-linear-to-br from-slate-100 to-slate-200">
+                <div className="relative aspect-video bg-gradient-to-br from-slate-100 to-slate-200">
                   <div className="absolute inset-0 flex items-center justify-center">
                     <Monitor className="h-8 w-8 text-slate-300" />
                   </div>
-                  <div className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                  <div className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
                     <Maximize2 className="h-6 w-6 text-white" />
                   </div>
-                  <div className="absolute top-1.5 right-1.5">
+                  <div className="absolute top-2 right-2">
                     <span
                       className={cn(
-                        "inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-bold text-white",
+                        "inline-flex items-center rounded-full px-2 py-1 text-xs font-bold text-white",
                         getScreenshotActivityColor(shot.activityLevel),
                       )}
                     >
@@ -129,20 +129,21 @@ export function ScreenshotsWidget({
                     </span>
                   </div>
                 </div>
-                <div className="p-2.5">
-                  <div className="flex items-center gap-2">
-                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-slate-200 to-slate-300 text-[10px] font-semibold text-slate-600">
+                <div className="p-3">
+                  <div className="flex items-center gap-2 mb-2">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-slate-200 to-slate-300 text-xs font-semibold text-slate-600">
                       {shot.avatar}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-medium text-slate-800">
+                      <p className="truncate text-sm font-medium text-slate-800">
                         {shot.member}
                       </p>
-                      <p className="truncate text-[10px] text-slate-500">
+                      <p className="truncate text-xs text-slate-500">
                         {shot.time}
                       </p>
                     </div>
                   </div>
+                  <p className="truncate text-xs text-slate-500">{shot.project}</p>
                 </div>
               </motion.button>
             ))}

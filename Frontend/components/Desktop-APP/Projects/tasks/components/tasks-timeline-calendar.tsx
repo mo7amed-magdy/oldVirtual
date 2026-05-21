@@ -15,9 +15,9 @@ import {
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { dark, light } from "@/constants/ui/people"
-import { fade } from "../lib/motion"
+import { fade } from "../lib"
 
-type TaskStatus = "todo" | "in_progress" | "review" | "done"
+type TaskStatus = "todo" | "in_progress" | "in_review" | "blocked" | "done"
 type Priority = "low" | "medium" | "high" | "urgent"
 
 interface Member {
@@ -32,7 +32,7 @@ interface TimelineTask {
   title: string
   status: TaskStatus
   priority: Priority
-  assigneeId: string | null
+  assignedTo: string | null
   dueDate: string | null
   completed: boolean
 }
@@ -115,11 +115,17 @@ const STATUS_META: Record<
     chipDark: "bg-blue-500/15 text-blue-300 border-blue-500/30",
     chipLight: "bg-blue-50 text-blue-700 border-blue-100",
   },
-  review: {
+  in_review: {
     label: "In review",
     icon: <AlertCircle className="h-3 w-3" />,
     chipDark: "bg-amber-500/15 text-amber-300 border-amber-500/30",
     chipLight: "bg-amber-50 text-amber-700 border-amber-100",
+  },
+  blocked: {
+    label: "Blocked",
+    icon: <AlertCircle className="h-3 w-3" />,
+    chipDark: "bg-red-500/15 text-red-300 border-red-500/30",
+    chipLight: "bg-red-50 text-red-700 border-red-100",
   },
   done: {
     label: "Done",
@@ -546,7 +552,7 @@ export function TasksTimelineCalendar({
                   animate={{ opacity: 1, x: 0 }}
                   exit={{ opacity: 0, x: -8 }}
                   transition={{ duration: 0.18 }}
-                  className="grid min-h-[28rem] grid-cols-7 auto-rows-fr"
+                  className="grid h-full min-h-[28rem] grid-cols-7 auto-rows-fr"
                 >
                   {monthCells.map(({ date, inMonth }, i) => {
                     const key = toDateKey(date)
@@ -601,7 +607,7 @@ export function TasksTimelineCalendar({
                             <TaskChip
                               key={task.id}
                               task={task}
-                              member={task.assigneeId ? memberMap[task.assigneeId] ?? null : null}
+                              member={task.assignedTo ? memberMap[task.assignedTo] ?? null : null}
                               isDark={isDark}
                               compact
                             />
@@ -676,7 +682,7 @@ export function TasksTimelineCalendar({
                               <TaskChip
                                 key={task.id}
                                 task={task}
-                                member={task.assigneeId ? memberMap[task.assigneeId] ?? null : null}
+                                member={task.assignedTo ? memberMap[task.assignedTo] ?? null : null}
                                 isDark={isDark}
                               />
                             ))
@@ -761,11 +767,11 @@ export function TasksTimelineCalendar({
                     {STATUS_META[task.status].icon}
                     {STATUS_META[task.status].label}
                   </span>
-                  {task.assigneeId && memberMap[task.assigneeId] && (
+                  {task.assignedTo && memberMap[task.assignedTo] && (
                     <div className="ml-auto flex items-center gap-1.5">
-                      <MemberAvatar member={memberMap[task.assigneeId]!} isDark={isDark} />
+                      <MemberAvatar member={memberMap[task.assignedTo]!} isDark={isDark} />
                       <span className={cn("truncate text-[10px]", t.tableCellMuted)}>
-                        {memberMap[task.assigneeId]!.name.split(" ")[0]}
+                        {memberMap[task.assignedTo]!.name.split(" ")[0]}
                       </span>
                     </div>
                   )}

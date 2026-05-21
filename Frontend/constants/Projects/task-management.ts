@@ -13,5 +13,5 @@ export const PRIORITY_LABELS = {
   urgent: { label: "Urgent", color: "text-red-500", dot: "bg-red-400" },
 } as const
 
-export const BOARD_COLUMNS = ["todo", "in_progress", "review", "done"] as const
+export const BOARD_COLUMNS = ["todo", "in_progress", "review", "blocked", "done"] as const
 export type TaskStatus = typeof BOARD_COLUMNS[number]

@@ -1,6 +1,8 @@
 "use client"
 
+import { useRef } from "react"
 import { Skeleton } from "@/components/Desktop-APP/ui/skeleton"
+import { useDynamicRowCount } from "@/components/Desktop-APP/people/shared/hooks/use-paginated-table"
 import { cn } from "@/lib/utils"
 
 interface MembersSkeletonProps {
@@ -10,22 +12,13 @@ interface MembersSkeletonProps {
 }
 
 export function MembersSkeleton({ isDark = false, rowCount = 5, fillHeight = false }: MembersSkeletonProps) {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const dynamicRowCount = useDynamicRowCount(fillHeight ? containerRef : undefined, rowCount)
+  const rowsToRender = fillHeight ? dynamicRowCount : rowCount
+
   return (
-    <div className={cn("rounded-lg border", fillHeight && "flex min-h-0 flex-1 flex-col", isDark ? "border-[#3d4a3d]/40 bg-[#0c1324]" : "border-slate-200 bg-white")}>
-      <div className={cn("border-b px-4 py-3", isDark ? "border-[#3d4a3d]/40" : "border-slate-200")}>
-        <div className="flex items-center gap-4">
-          <Skeleton className={cn("h-4 w-4 rounded", isDark ? "bg-[#2e3447]" : "bg-slate-200")} />
-          <div className="flex items-center gap-2">
-            <Skeleton className={cn("h-8 w-24 rounded-lg", isDark ? "bg-[#2e3447]" : "bg-slate-200")} />
-            <Skeleton className={cn("h-8 w-24 rounded-lg", isDark ? "bg-[#2e3447]" : "bg-slate-200")} />
-          </div>
-          <div className="ml-auto flex items-center gap-2">
-            <Skeleton className={cn("h-9 w-32 rounded-lg", isDark ? "bg-[#2e3447]" : "bg-slate-200")} />
-            <Skeleton className={cn("h-9 w-24 rounded-lg", isDark ? "bg-[#2e3447]" : "bg-slate-200")} />
-            <Skeleton className={cn("h-9 w-28 rounded-lg", isDark ? "bg-[#2e3447]" : "bg-slate-200")} />
-          </div>
-        </div>
-      </div>
+    <div ref={containerRef} className={cn("rounded-lg border", fillHeight && "flex min-h-0 flex-1 flex-col", isDark ? "border-[#3d4a3d]/40 bg-[#0c1324]" : "border-slate-200 bg-white")}>
+
       <table className="w-full">
         <thead className={cn("border-b", isDark ? "border-[#3d4a3d]/40" : "border-slate-200")}>
           <tr>
@@ -54,7 +47,7 @@ export function MembersSkeleton({ isDark = false, rowCount = 5, fillHeight = fal
           </tr>
         </thead>
         <tbody className={cn("divide-y", isDark ? "divide-[#3d4a3d]/40" : "divide-slate-200")}>
-          {Array.from({ length: rowCount }).map((_, i) => (
+          {Array.from({ length: rowsToRender }).map((_, i) => (
             <tr key={i}>
               <td className="px-4 py-3">
                 <Skeleton className={cn("h-4 w-4 rounded", isDark ? "bg-[#2e3447]" : "bg-slate-200")} />
@@ -96,8 +89,12 @@ export function MembersSkeleton({ isDark = false, rowCount = 5, fillHeight = fal
 }
 
 export function InvitesSkeleton({ isDark = false, rowCount = 3, fillHeight = false }: MembersSkeletonProps) {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const dynamicRowCount = useDynamicRowCount(fillHeight ? containerRef : undefined, rowCount)
+  const rowsToRender = fillHeight ? dynamicRowCount : rowCount
+
   return (
-    <div className={cn("rounded-lg border", fillHeight && "flex min-h-0 flex-1 flex-col", isDark ? "border-[#3d4a3d]/40 bg-[#0c1324]" : "border-slate-200 bg-white")}>
+    <div ref={containerRef} className={cn("rounded-lg border", fillHeight && "flex min-h-0 flex-1 flex-col", isDark ? "border-[#3d4a3d]/40 bg-[#0c1324]" : "border-slate-200 bg-white")}>
       <table className="w-full">
         <thead className={cn("border-b", isDark ? "border-[#3d4a3d]/40" : "border-slate-200")}>
           <tr>
@@ -120,7 +117,7 @@ export function InvitesSkeleton({ isDark = false, rowCount = 3, fillHeight = fal
           </tr>
         </thead>
         <tbody className={cn("divide-y", isDark ? "divide-[#3d4a3d]/40" : "divide-slate-200")}>
-          {Array.from({ length: rowCount }).map((_, i) => (
+          {Array.from({ length: rowsToRender }).map((_, i) => (
             <tr key={i}>
               <td className="px-4 py-3">
                 <Skeleton className={cn("h-4 w-4 rounded", isDark ? "bg-[#2e3447]" : "bg-slate-200")} />

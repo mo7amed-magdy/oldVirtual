@@ -21,10 +21,10 @@ export function EarnedWeekWidget({ view }: { view: "me" | "all" }) {
   return (
     <motion.div
       variants={widgetItemMotion}
-      className="relative bg-white rounded-xl p-6 shadow-[0_8px_24px_-4px_rgba(0,0,0,0.18),0_4px_8px_-2px_rgba(0,0,0,0.12)] border border-slate-100"
+      className="relative bg-white rounded-2xl p-5 shadow-sm border border-slate-100"
     >
-      <div className="flex items-start justify-between">
-        <div className="w-10 h-10 rounded-lg bg-green-500 flex items-center justify-center">
+      <div className="flex items-start justify-between mb-3">
+        <div className="w-10 h-10 rounded-xl bg-green-500 flex items-center justify-center">
           <Wallet className="w-5 h-5 text-white" />
         </div>
         <SparklineDeltaBadge diff={diff} format="usd" />
@@ -33,9 +33,10 @@ export function EarnedWeekWidget({ view }: { view: "me" | "all" }) {
         <p className="text-2xl font-bold text-slate-800">
           {formatUsd0(lastValue)}
         </p>
-        <p className="text-sm text-slate-500 mt-1">Earned this week</p>
+        <p className="text-sm text-slate-500 mt-0.5">Earned this week</p>
+        <p className="text-xs text-slate-400 mt-1">{diff > 0 ? `+$${diff.toFixed(0)} from last week` : 'Same as last week'}</p>
       </div>
-      <Sparkline data={sparklineData} trend={trend} />
+
     </motion.div>
   )
 }

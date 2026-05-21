@@ -4,8 +4,11 @@ import { useEffect, useMemo, useState } from "react"
 import { Network, ShieldAlert } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/Desktop-APP/theme-context"
+import { useAuth } from "@/components/Desktop-APP/auth-context"
 import { dark, light } from "@/constants/ui/people"
 import { getVisualMemberTree, type MemberTreeEdge, type MemberTreeNode } from "@/lib/api/member-tree"
+import { getMembers } from "@/lib/api"
+import type { Member } from "@/types/people/members"
 
 type TreeNode = {
   node: MemberTreeNode
@@ -64,9 +67,11 @@ function TreeBranch({ item, isDark }: { item: TreeNode; isDark: boolean }) {
 
 export function MemberTreePage() {
   const { isDark } = useTheme()
+  const { user } = useAuth()
   const t = isDark ? dark : light
   const [nodes, setNodes] = useState<MemberTreeNode[]>([])
   const [edges, setEdges] = useState<MemberTreeEdge[]>([])
+  const [members, setMembers] = useState<Member[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState("")
 
@@ -74,11 +79,13 @@ export function MemberTreePage() {
     let cancelled = false
     setIsLoading(true)
     setError("")
-    getVisualMemberTree()
-      .then((graph) => {
+    
+    Promise.all([getVisualMemberTree(), getMembers()])
+      .then(([graph, membersData]) => {
         if (cancelled) return
         setNodes(graph.nodes || [])
         setEdges(graph.edges || [])
+        setMembers(membersData || [])
       })
       .catch((err) => {
         if (cancelled) return
@@ -93,7 +100,29 @@ export function MemberTreePage() {
     }
   }, [])
 
-  const tree = useMemo(() => buildTree(nodes, edges), [nodes, edges])
+  // Determine current user's role
+  const currentEmail = (user?.email || "").trim().toLowerCase()
+  const currentUid = (user?.uid || "").trim()
+  const currentMemberRecord =
+    members.find((m) => (m.firebaseUid || "").trim() === currentUid) ??
+    members.find((m) => (m.email || "").trim().toLowerCase() === currentEmail)
+  const currentMemberRole = currentMemberRecord?.role ?? ""
+  const normalizedRole = currentMemberRole.toLowerCase().replace(/\s+/g, "")
+  const isViewer = normalizedRole === "viewer" || normalizedRole === "client" || normalizedRole === "user"
+
+  // Filter nodes and edges for viewers
+  const filteredNodes = useMemo(() => {
+    if (!isViewer || !currentMemberRecord) return nodes
+    return nodes.filter((node) => node.firebase_uid === currentUid)
+  }, [nodes, isViewer, currentMemberRecord, currentUid])
+
+  const filteredEdges = useMemo(() => {
+    if (!isViewer || !currentMemberRecord) return edges
+    // Remove all edges for viewers since they only see themselves
+    return []
+  }, [edges, isViewer, currentMemberRecord])
+
+  const tree = useMemo(() => buildTree(filteredNodes, filteredEdges), [filteredNodes, filteredEdges])
 
   return (
     <div className="px-4 py-6 space-y-4">

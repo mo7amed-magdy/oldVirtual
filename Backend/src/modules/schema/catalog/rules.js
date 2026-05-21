@@ -15,7 +15,18 @@ export const schemaRulesByKey = {
   },
   tasks: {
     requiredOnCreate: ["project_id", "title", "status"],
-    validators: [{ field: "status", validate: (v) => ["todo", "in_progress", "done", "blocked"].includes(v), message: "status must be todo|in_progress|done|blocked" }],
+    validators: [
+      { field: "status", validate: (v) => ["todo", "in_progress", "in_review", "blocked", "done"].includes(v), message: "status must be todo|in_progress|in_review|blocked|done" },
+      { field: "priority", validate: (v) => !v || ["low", "medium", "high", "urgent"].includes(v), message: "priority must be low|medium|high|urgent" },
+      { field: "order_index", validate: (v) => v === undefined || (Number.isInteger(v) && v >= 0), message: "order_index must be a non-negative integer" },
+    ],
+  },
+  "task-subtasks": {
+    requiredOnCreate: ["task_id", "title"],
+    validators: [
+      { field: "completed", validate: (v) => v === undefined || typeof v === "boolean", message: "completed must be a boolean" },
+      { field: "order_index", validate: (v) => v === undefined || (Number.isInteger(v) && v >= 0), message: "order_index must be a non-negative integer" },
+    ],
   },
   projects: {
     requiredOnCreate: ["name", "status"],

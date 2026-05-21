@@ -27,10 +27,22 @@ import {
   Calendar,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import {
+  DndContext,
+  closestCorners,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  useDroppable,
+  useDraggable,
+} from "@dnd-kit/core"
+import { CSS } from "@dnd-kit/utilities"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/Desktop-APP/ui/dialog"
 
 type ViewMode = "list" | "board" | "timeline"
 type Priority = "low" | "medium" | "high" | "urgent"
-type TaskStatus = "todo" | "in_progress" | "review" | "done"
+type TaskStatus = "todo" | "in_progress" | "review" | "blocked" | "done"
 
 interface Member {
   id: string
@@ -90,6 +102,7 @@ const STATUS_CONFIG: Record<TaskStatus, { label: string; color: string; bg: stri
   todo:        { label: "To do",       color: "text-slate-500",  bg: "bg-slate-100", icon: <Circle className="w-3.5 h-3.5" /> },
   in_progress: { label: "In progress", color: "text-blue-600",   bg: "bg-blue-50",   icon: <Clock className="w-3.5 h-3.5" /> },
   review:      { label: "In review",   color: "text-amber-600",  bg: "bg-amber-50",  icon: <AlertCircle className="w-3.5 h-3.5" /> },
+  blocked:     { label: "Blocked",     color: "text-red-600",     bg: "bg-red-50",    icon: <AlertCircle className="w-3.5 h-3.5" /> },
   done:        { label: "Done",        color: "text-emerald-600", bg: "bg-emerald-50", icon: <CheckCircle2 className="w-3.5 h-3.5" /> },
 }
 
@@ -100,7 +113,7 @@ const PRIORITY_CONFIG: Record<Priority, { label: string; color: string; dot: str
   urgent: { label: "Urgent", color: "text-red-500",    dot: "bg-red-400"   },
 }
 
-const BOARD_COLUMNS: TaskStatus[] = ["todo", "in_progress", "review", "done"]
+const BOARD_COLUMNS: TaskStatus[] = ["todo", "in_progress", "review", "blocked", "done"]
 
 function AvatarBubble({ member, size = "sm" }: { member: Member; size?: "sm" | "md" }) {
   const dim = size === "sm" ? "w-6 h-6 text-[10px]" : "w-7 h-7 text-xs"
@@ -292,7 +305,141 @@ function TaskRowMenu({
   )
 }
 
-function ListView({ tasks, members, onToggle, onDelete, onUpdate, showCompleted, search }: {
+function DraggableListRow({ task, assignee, pCfg, onToggle, editingId, setEditingId, editTitle, setEditTitle, commitRename, onDelete, onUpdate }: any) {
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+    id: task.id,
+    data: { task, status: task.status },
+  })
+  const style = transform ? { transform: CSS.Translate.toString(transform), zIndex: isDragging ? 50 : undefined, opacity: isDragging ? 0.5 : 1 } : undefined
+
+  return (
+    <motion.tr
+      ref={setNodeRef}
+      style={style}
+      {...attributes}
+      {...listeners}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      className="group hover:bg-slate-50/80 transition-colors cursor-grab active:cursor-grabbing"
+    >
+      <td className="px-5 py-3" onPointerDown={(e) => e.stopPropagation()}>
+        <button onClick={() => onToggle(task.id)} className="flex items-center justify-center">
+          {task.completed
+            ? <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+            : <Circle className="w-4 h-4 text-slate-300 hover:text-slate-400 transition-colors" />
+          }
+        </button>
+      </td>
+      <td className="px-4 py-3" onPointerDown={(e) => e.stopPropagation()}>
+        <div className="space-y-0.5">
+          {editingId === task.id ? (
+            <input
+              autoFocus
+              value={editTitle}
+              onChange={(e) => setEditTitle(e.target.value)}
+              onBlur={() => commitRename(task)}
+              onKeyDown={(e) => { if (e.key === "Enter") commitRename(task); if (e.key === "Escape") setEditingId(null) }}
+              className="text-sm font-medium text-slate-700 bg-slate-50 border border-[#22C55E] rounded px-2 py-0.5 w-full focus:outline-none"
+            />
+          ) : (
+            <span className={cn("text-sm font-medium", task.completed ? "line-through text-slate-400" : "text-slate-700")}>
+              {task.title}
+            </span>
+          )}
+          {task.subtasks && (
+            <div className="flex items-center gap-1.5">
+              <div className="w-12 h-1 bg-slate-100 rounded-full overflow-hidden">
+                <div className="h-full bg-emerald-400 rounded-full" style={{ width: `${Math.round((task.subtasks.filter((s: any) => s.done).length / task.subtasks.length) * 100)}%` }} />
+              </div>
+              <span className="text-[10px] text-slate-400">{task.subtasks.filter((s: any) => s.done).length}/{task.subtasks.length}</span>
+            </div>
+          )}
+        </div>
+      </td>
+      <td className="px-4 py-3" onPointerDown={(e) => e.stopPropagation()}>
+        {assignee
+          ? <div className="flex items-center gap-1.5"><AvatarBubble member={assignee} /><span className="text-xs text-slate-500 truncate">{assignee.name.split(" ")[0]}</span></div>
+          : <span className="text-xs text-slate-300">—</span>
+        }
+      </td>
+      <td className="px-4 py-3" onPointerDown={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-1.5">
+          <PriorityDot priority={task.priority} />
+          <span className={cn("text-xs font-medium", pCfg.color)}>{pCfg.label}</span>
+        </div>
+      </td>
+      <td className="px-4 py-3" onPointerDown={(e) => e.stopPropagation()}>
+        {task.dueDate
+          ? <span className="text-xs text-slate-500">{new Date(task.dueDate).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
+          : <span className="text-xs text-slate-300">—</span>
+        }
+      </td>
+      <td className="px-4 py-3" onPointerDown={(e) => e.stopPropagation()}>
+        <TaskRowMenu
+          task={task}
+          onDelete={() => onDelete(task.id)}
+          onStatusChange={(s) => onUpdate(task.id, { status: s, completed: s === "done" })}
+          onDuplicate={() => onUpdate(`${task.id}_dup_${Date.now()}`, { ...task, id: `${task.id}_dup_${Date.now()}`, title: `${task.title} (copy)` })}
+          onRename={() => { setEditingId(task.id); setEditTitle(task.title) }}
+        />
+      </td>
+    </motion.tr>
+  )
+}
+
+function DroppableListGroup({ status, cfg, items, isCollapsed, setCollapsed, memberMap, onToggle, onDelete, onUpdate, editingId, setEditingId, editTitle, setEditTitle, commitRename, onAddTask }: any) {
+  const { setNodeRef, isOver } = useDroppable({ id: status })
+  return (
+    <div
+      ref={setNodeRef}
+      className={cn("bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden transition-colors", isOver && "bg-slate-50")}
+    >
+      <div
+        className="w-full flex items-center gap-3 px-5 py-3 transition-colors border-b border-slate-100"
+      >
+        <span className={cn("flex items-center gap-1.5 text-xs font-semibold", cfg.color)}>
+          {cfg.icon}{cfg.label}
+        </span>
+        <span className="text-xs text-slate-400 font-medium ml-1">{items.length}</span>
+        <div className="ml-auto flex items-center gap-2">
+          <button onClick={() => onAddTask?.(status)} className="p-1 hover:bg-black/5 rounded transition-colors text-slate-400 hover:text-slate-600">
+            <Plus className="w-4 h-4" />
+          </button>
+          <button onClick={() => setCollapsed((prev: any) => { const s = new Set(prev); if (s.has(status)) s.delete(status); else s.add(status); return s })}>
+            {isCollapsed ? <ChevronRight className="w-4 h-4 text-slate-400" /> : <ChevronUp className="w-4 h-4 text-slate-400" />}
+          </button>
+        </div>
+      </div>
+      <AnimatePresence>
+        {!isCollapsed && (
+          <motion.div initial={{ height: 0 }} animate={{ height: "auto" }} exit={{ height: 0 }} className="overflow-hidden">
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-slate-50">
+                  <th className="w-8 px-5 py-2" />
+                  <th className="text-left text-[10px] font-semibold text-slate-300 uppercase tracking-wider px-4 py-2">Task</th>
+                  <th className="text-left text-[10px] font-semibold text-slate-300 uppercase tracking-wider px-4 py-2 w-28">Assignee</th>
+                  <th className="text-left text-[10px] font-semibold text-slate-300 uppercase tracking-wider px-4 py-2 w-24">Priority</th>
+                  <th className="text-left text-[10px] font-semibold text-slate-300 uppercase tracking-wider px-4 py-2 w-28">Due date</th>
+                  <th className="w-10 px-4 py-2" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-50">
+                {items.map((task: any) => {
+                  const assignee = task.assigneeId ? memberMap[task.assigneeId] : null
+                  const pCfg = PRIORITY_CONFIG[task.priority as Priority]
+                  return <DraggableListRow key={task.id} task={task} assignee={assignee} pCfg={pCfg} onToggle={onToggle} editingId={editingId} setEditingId={setEditingId} editTitle={editTitle} setEditTitle={setEditTitle} commitRename={commitRename} onDelete={onDelete} onUpdate={onUpdate} />
+                })}
+              </tbody>
+            </table>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}
+
+function ListView({ tasks, members, onToggle, onDelete, onUpdate, showCompleted, search, onAddTask }: {
   tasks: Task[]
   members: Member[]
   onToggle: (id: string) => void
@@ -300,6 +447,7 @@ function ListView({ tasks, members, onToggle, onDelete, onUpdate, showCompleted,
   onUpdate: (id: string, patch: Partial<Task>) => void
   showCompleted: boolean
   search: string
+  onAddTask?: (status: TaskStatus) => void
 }) {
   const [collapsed, setCollapsed] = useState<Set<TaskStatus>>(new Set())
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -311,7 +459,7 @@ function ListView({ tasks, members, onToggle, onDelete, onUpdate, showCompleted,
       if (search && !t.title.toLowerCase().includes(search.toLowerCase())) return false
       return true
     })
-    const g: Record<TaskStatus, Task[]> = { todo: [], in_progress: [], review: [], done: [] }
+    const g: Record<TaskStatus, Task[]> = { todo: [], in_progress: [], review: [], blocked: [], done: [] }
     visible.forEach((t) => g[t.status].push(t))
     return g
   }, [tasks, showCompleted, search])
@@ -324,129 +472,112 @@ function ListView({ tasks, members, onToggle, onDelete, onUpdate, showCompleted,
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 flex-1 min-h-0 overflow-y-auto pr-2 pb-4 scrollbar-hide">
       {(Object.entries(groups) as [TaskStatus, Task[]][]).map(([status, items]) => {
         if (items.length === 0) return null
         const cfg = STATUS_CONFIG[status]
         const isCollapsed = collapsed.has(status)
         return (
-          <div key={status} className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
-            <button
-              onClick={() => setCollapsed((prev) => { const s = new Set(prev); s.has(status) ? s.delete(status) : s.add(status); return s })}
-              className="w-full flex items-center gap-3 px-5 py-3 bg-slate-50 hover:bg-slate-100 transition-colors border-b border-slate-100"
-            >
-              <span className={cn("flex items-center gap-1.5 text-xs font-semibold", cfg.color)}>
-                {cfg.icon}{cfg.label}
-              </span>
-              <span className="text-xs text-slate-400 font-medium ml-1">{items.length}</span>
-              <div className="ml-auto">
-                {isCollapsed ? <ChevronRight className="w-4 h-4 text-slate-400" /> : <ChevronUp className="w-4 h-4 text-slate-400" />}
-              </div>
-            </button>
-
-            <AnimatePresence>
-              {!isCollapsed && (
-                <motion.div initial={{ height: 0 }} animate={{ height: "auto" }} exit={{ height: 0 }} className="overflow-hidden">
-                  <table className="w-full">
-                    <thead>
-                      <tr className="border-b border-slate-50">
-                        <th className="w-8 px-5 py-2" />
-                        <th className="text-left text-[10px] font-semibold text-slate-300 uppercase tracking-wider px-4 py-2">Task</th>
-                        <th className="text-left text-[10px] font-semibold text-slate-300 uppercase tracking-wider px-4 py-2 w-28">Assignee</th>
-                        <th className="text-left text-[10px] font-semibold text-slate-300 uppercase tracking-wider px-4 py-2 w-24">Priority</th>
-                        <th className="text-left text-[10px] font-semibold text-slate-300 uppercase tracking-wider px-4 py-2 w-28">Due date</th>
-                        <th className="w-10 px-4 py-2" />
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-50">
-                      {items.map((task) => {
-                        const assignee = task.assigneeId ? memberMap[task.assigneeId] : null
-                        const pCfg = PRIORITY_CONFIG[task.priority]
-                        return (
-                          <motion.tr key={task.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="group hover:bg-slate-50/80 transition-colors">
-                            <td className="px-5 py-3">
-                              <button onClick={() => onToggle(task.id)} className="flex items-center justify-center">
-                                {task.completed
-                                  ? <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                                  : <Circle className="w-4 h-4 text-slate-300 hover:text-slate-400 transition-colors" />
-                                }
-                              </button>
-                            </td>
-                            <td className="px-4 py-3">
-                              <div className="space-y-0.5">
-                                {editingId === task.id ? (
-                                  <input
-                                    autoFocus
-                                    value={editTitle}
-                                    onChange={(e) => setEditTitle(e.target.value)}
-                                    onBlur={() => commitRename(task)}
-                                    onKeyDown={(e) => { if (e.key === "Enter") commitRename(task); if (e.key === "Escape") setEditingId(null) }}
-                                    className="text-sm font-medium text-slate-700 bg-slate-50 border border-[#22C55E] rounded px-2 py-0.5 w-full focus:outline-none"
-                                  />
-                                ) : (
-                                  <span className={cn("text-sm font-medium", task.completed ? "line-through text-slate-400" : "text-slate-700")}>
-                                    {task.title}
-                                  </span>
-                                )}
-                                {task.subtasks && (
-                                  <div className="flex items-center gap-1.5">
-                                    <div className="w-12 h-1 bg-slate-100 rounded-full overflow-hidden">
-                                      <div className="h-full bg-emerald-400 rounded-full" style={{ width: `${Math.round((task.subtasks.filter((s) => s.done).length / task.subtasks.length) * 100)}%` }} />
-                                    </div>
-                                    <span className="text-[10px] text-slate-400">{task.subtasks.filter((s) => s.done).length}/{task.subtasks.length}</span>
-                                  </div>
-                                )}
-                              </div>
-                            </td>
-                            <td className="px-4 py-3">
-                              {assignee
-                                ? <div className="flex items-center gap-1.5"><AvatarBubble member={assignee} /><span className="text-xs text-slate-500 truncate">{assignee.name.split(" ")[0]}</span></div>
-                                : <span className="text-xs text-slate-300">—</span>
-                              }
-                            </td>
-                            <td className="px-4 py-3">
-                              <div className="flex items-center gap-1.5">
-                                <PriorityDot priority={task.priority} />
-                                <span className={cn("text-xs font-medium", pCfg.color)}>{pCfg.label}</span>
-                              </div>
-                            </td>
-                            <td className="px-4 py-3">
-                              {task.dueDate
-                                ? <span className="text-xs text-slate-500">{new Date(task.dueDate).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
-                                : <span className="text-xs text-slate-300">—</span>
-                              }
-                            </td>
-                            <td className="px-4 py-3">
-                              <TaskRowMenu
-                                task={task}
-                                onDelete={() => onDelete(task.id)}
-                                onStatusChange={(s) => onUpdate(task.id, { status: s, completed: s === "done" })}
-                                onDuplicate={() => onUpdate(`${task.id}_dup_${Date.now()}`, { ...task, id: `${task.id}_dup_${Date.now()}`, title: `${task.title} (copy)` })}
-                                onRename={() => { setEditingId(task.id); setEditTitle(task.title) }}
-                              />
-                            </td>
-                          </motion.tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
+          <DroppableListGroup key={status} status={status} cfg={cfg} items={items} isCollapsed={isCollapsed} setCollapsed={setCollapsed} memberMap={memberMap} onToggle={onToggle} onDelete={onDelete} onUpdate={onUpdate} editingId={editingId} setEditingId={setEditingId} editTitle={editTitle} setEditTitle={setEditTitle} commitRename={commitRename} onAddTask={onAddTask} />
         )
       })}
     </div>
   )
 }
 
-function BoardView({ tasks, members, onDelete, onUpdate, showCompleted, search }: {
+function DraggableTaskCard({ task, assignee, pCfg, onDelete, onUpdate }: any) {
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+    id: task.id,
+    data: { task, status: task.status },
+  })
+  const style = transform ? { transform: CSS.Translate.toString(transform), zIndex: isDragging ? 50 : undefined, opacity: isDragging ? 0.5 : 1 } : undefined
+
+  return (
+    <motion.div
+      ref={setNodeRef}
+      style={style}
+      {...attributes}
+      {...listeners}
+      layout
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.95 }}
+      className="group bg-white rounded-xl border border-slate-100 shadow-sm p-3 space-y-2.5 hover:border-slate-200 transition-colors cursor-grab active:cursor-grabbing"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <span className={cn("text-sm font-medium leading-snug", task.completed ? "line-through text-slate-400" : "text-slate-700")}>
+          {task.title}
+        </span>
+        <div onPointerDown={(e) => e.stopPropagation()}>
+          <TaskRowMenu
+            task={task}
+            onDelete={() => onDelete(task.id)}
+            onStatusChange={(s) => onUpdate(task.id, { status: s, completed: s === "done" })}
+            onDuplicate={() => onUpdate(`${task.id}_dup_${Date.now()}`, { ...task, id: `${task.id}_dup_${Date.now()}`, title: `${task.title} (copy)` })}
+            onRename={() => {}}
+          />
+        </div>
+      </div>
+      {task.subtasks && (
+        <div className="flex items-center gap-1.5">
+          <div className="flex-1 h-1 bg-slate-100 rounded-full overflow-hidden">
+            <div className="h-full bg-emerald-400 rounded-full" style={{ width: `${Math.round((task.subtasks.filter((s: any) => s.done).length / task.subtasks.length) * 100)}%` }} />
+          </div>
+          <span className="text-[10px] text-slate-400 shrink-0">{task.subtasks.filter((s: any) => s.done).length}/{task.subtasks.length}</span>
+        </div>
+      )}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-1.5">
+          <PriorityDot priority={task.priority} />
+          <span className={cn("text-[10px] font-medium", pCfg.color)}>{pCfg.label}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          {task.dueDate && (
+            <span className="text-[10px] text-slate-400 flex items-center gap-1">
+              <Calendar className="w-3 h-3" />
+              {new Date(task.dueDate).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+            </span>
+          )}
+          {assignee && <AvatarBubble member={assignee} />}
+        </div>
+      </div>
+    </motion.div>
+  )
+}
+
+function DroppableColumn({ status, cfg, items, memberMap, onDelete, onUpdate, onAddTask }: any) {
+  const { setNodeRef, isOver } = useDroppable({ id: status })
+  return (
+    <div ref={setNodeRef} className={cn("flex flex-col gap-3 min-w-[180px] rounded-xl p-2 transition-colors", isOver && "bg-slate-50")}>
+      <div className={cn("flex items-center gap-2 px-3 py-2 rounded-lg group", cfg.bg)}>
+        <span className={cfg.color}>{cfg.icon}</span>
+        <span className={cn("text-xs font-semibold", cfg.color)}>{cfg.label}</span>
+        <span className="ml-auto text-xs font-bold text-slate-400">{items.length}</span>
+        <button onClick={() => onAddTask?.(status)} className="opacity-0 group-hover:opacity-100 p-1 hover:bg-black/5 rounded transition-opacity">
+          <Plus className="w-3.5 h-3.5 text-slate-500" />
+        </button>
+      </div>
+      <div className="space-y-2 min-h-[150px]">
+        <AnimatePresence>
+          {items.map((task: any) => {
+            const assignee = task.assigneeId ? memberMap[task.assigneeId] : null
+            const pCfg = PRIORITY_CONFIG[task.priority as Priority]
+            return <DraggableTaskCard key={task.id} task={task} assignee={assignee} pCfg={pCfg} onDelete={onDelete} onUpdate={onUpdate} />
+          })}
+        </AnimatePresence>
+      </div>
+    </div>
+  )
+}
+
+function BoardView({ tasks, members, onDelete, onUpdate, showCompleted, search, onAddTask }: {
   tasks: Task[]
   members: Member[]
   onDelete: (id: string) => void
   onUpdate: (id: string, patch: Partial<Task>) => void
   showCompleted: boolean
   search: string
+  onAddTask?: (status: TaskStatus) => void
 }) {
   const memberMap = useMemo(() => Object.fromEntries(members.map((m) => [m.id, m])), [members])
 
@@ -456,78 +587,18 @@ function BoardView({ tasks, members, onDelete, onUpdate, showCompleted, search }
       if (search && !t.title.toLowerCase().includes(search.toLowerCase())) return false
       return true
     })
-    const cols: Record<TaskStatus, Task[]> = { todo: [], in_progress: [], review: [], done: [] }
+    const cols: Record<TaskStatus, Task[]> = { todo: [], in_progress: [], review: [], blocked: [], done: [] }
     visible.forEach((t) => cols[t.status].push(t))
     return cols
   }, [tasks, showCompleted, search])
 
   return (
-    <div className="grid grid-cols-4 gap-4 overflow-x-auto pb-2">
+    <div className="grid grid-cols-5 gap-3 overflow-x-auto pb-2 flex-1 min-h-0">
       {BOARD_COLUMNS.map((status) => {
         const cfg = STATUS_CONFIG[status]
         const items = columns[status]
         return (
-          <div key={status} className="flex flex-col gap-3 min-w-[220px]">
-            <div className={cn("flex items-center gap-2 px-3 py-2 rounded-lg", cfg.bg)}>
-              <span className={cfg.color}>{cfg.icon}</span>
-              <span className={cn("text-xs font-semibold", cfg.color)}>{cfg.label}</span>
-              <span className="ml-auto text-xs font-bold text-slate-400">{items.length}</span>
-            </div>
-            <div className="space-y-2">
-              <AnimatePresence>
-                {items.map((task) => {
-                  const assignee = task.assigneeId ? memberMap[task.assigneeId] : null
-                  const pCfg = PRIORITY_CONFIG[task.priority]
-                  return (
-                    <motion.div
-                      key={task.id}
-                      layout
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, scale: 0.95 }}
-                      className="group bg-white rounded-xl border border-slate-100 shadow-sm p-3 space-y-2.5 hover:border-slate-200 transition-colors"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <span className={cn("text-sm font-medium leading-snug", task.completed ? "line-through text-slate-400" : "text-slate-700")}>
-                          {task.title}
-                        </span>
-                        <TaskRowMenu
-                          task={task}
-                          onDelete={() => onDelete(task.id)}
-                          onStatusChange={(s) => onUpdate(task.id, { status: s, completed: s === "done" })}
-                          onDuplicate={() => onUpdate(`${task.id}_dup_${Date.now()}`, { ...task, id: `${task.id}_dup_${Date.now()}`, title: `${task.title} (copy)` })}
-                          onRename={() => {}}
-                        />
-                      </div>
-                      {task.subtasks && (
-                        <div className="flex items-center gap-1.5">
-                          <div className="flex-1 h-1 bg-slate-100 rounded-full overflow-hidden">
-                            <div className="h-full bg-emerald-400 rounded-full" style={{ width: `${Math.round((task.subtasks.filter((s) => s.done).length / task.subtasks.length) * 100)}%` }} />
-                          </div>
-                          <span className="text-[10px] text-slate-400 shrink-0">{task.subtasks.filter((s) => s.done).length}/{task.subtasks.length}</span>
-                        </div>
-                      )}
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-1.5">
-                          <PriorityDot priority={task.priority} />
-                          <span className={cn("text-[10px] font-medium", pCfg.color)}>{pCfg.label}</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          {task.dueDate && (
-                            <span className="text-[10px] text-slate-400 flex items-center gap-1">
-                              <Calendar className="w-3 h-3" />
-                              {new Date(task.dueDate).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
-                            </span>
-                          )}
-                          {assignee && <AvatarBubble member={assignee} />}
-                        </div>
-                      </div>
-                    </motion.div>
-                  )
-                })}
-              </AnimatePresence>
-            </div>
-          </div>
+          <DroppableColumn key={status} status={status} cfg={cfg} items={items} memberMap={memberMap} onDelete={onDelete} onUpdate={onUpdate} onAddTask={onAddTask} />
         )
       })}
     </div>
@@ -629,6 +700,59 @@ export function Tasks() {
   const [search, setSearch] = useState("")
   const [tasks, setTasks] = useState<Task[]>(INITIAL_TASKS)
   const [syncPulse, setSyncPulse] = useState(false)
+  const [isTaskModalOpen, setIsTaskModalOpen] = useState(false)
+  const [newTaskStatus, setNewTaskStatus] = useState<TaskStatus>("todo")
+  const [newTaskPosition, setNewTaskPosition] = useState<"Top" | "Bottom">("Top")
+  const [newTaskTitle, setNewTaskTitle] = useState("")
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor)
+  )
+
+  function handleDragEnd(event: any) {
+    const { active, over } = event
+    if (!over) return
+    const taskId = active.id
+    const currentStatus = active.data.current?.status
+    const targetStatus = over.id as TaskStatus
+
+    if (currentStatus !== targetStatus && Object.keys(STATUS_CONFIG).includes(targetStatus)) {
+      updateTask(taskId as string, { status: targetStatus, completed: targetStatus === "done" })
+    }
+  }
+
+  function handleCreateTask() {
+    if (!newTaskTitle.trim()) return
+    const id = `t${Date.now()}`
+    const newTask: Task = {
+      id,
+      title: newTaskTitle.trim(),
+      status: newTaskStatus,
+      priority: "medium",
+      assigneeId: selectedAssigneeId,
+      projectId: selectedProjectId,
+      dueDate: null,
+      completed: newTaskStatus === "done",
+    }
+    
+    setTasks((prev) => {
+      if (newTaskPosition === "Top") {
+        return [newTask, ...prev]
+      } else {
+        return [...prev, newTask]
+      }
+    })
+    setIsTaskModalOpen(false)
+    setNewTaskTitle("")
+  }
+
+  function openTaskModal(status: TaskStatus = "todo") {
+    setNewTaskStatus(status)
+    setNewTaskTitle("")
+    setNewTaskPosition("Top")
+    setIsTaskModalOpen(true)
+  }
 
   const activeProject = PROJECTS.find((p) => p.id === selectedProjectId) ?? PROJECTS[0]
 
@@ -655,18 +779,7 @@ export function Tasks() {
   }
 
   function addTask() {
-    const id = `t${Date.now()}`
-    setTasks((prev) => [...prev, {
-      id,
-      title: "New task",
-      status: "todo",
-      priority: "medium",
-      assigneeId: selectedAssigneeId,
-      projectId: selectedProjectId,
-      dueDate: null,
-      completed: false,
-    }])
-    setView("board")
+    openTaskModal("todo")
   }
 
   function duplicateProject() {
@@ -689,14 +802,14 @@ export function Tasks() {
   ]
 
   return (
-    <div className="p-6 space-y-5">
-      <motion.div initial={{ opacity: 0, y: -16 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col gap-1">
+    <div className="flex flex-col h-full min-h-0 p-6 space-y-5 overflow-hidden">
+      <motion.div initial={{ opacity: 0, y: -16 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col gap-1 shrink-0">
         <h1 className="text-2xl font-bold text-slate-800">Tasks</h1>
         <p className="text-slate-500 text-sm">Manage tasks across all your projects</p>
       </motion.div>
 
       {/* View tabs — centered */}
-      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }} className="flex justify-center">
+      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }} className="flex justify-center shrink-0">
         <div className="inline-flex bg-slate-100 rounded-xl p-1 gap-1">
           {VIEW_TABS.map(({ mode, icon, label }) => (
             <button
@@ -711,7 +824,7 @@ export function Tasks() {
       </motion.div>
 
       {/* Row 1: Project + Assignee | Duplicate + Add task */}
-      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.08 }} className="flex flex-wrap items-center gap-3">
+      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.08 }} className="flex flex-wrap items-center gap-3 shrink-0">
         <SelectDropdown
           value={selectedProjectId as any}
           onChange={(v) => { if (v) { setSelectedProjectId(v); setSelectedAssigneeId(null) } }}
@@ -737,7 +850,7 @@ export function Tasks() {
       </motion.div>
 
       {/* Row 2: Show completed + Search | Sync */}
-      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.11 }} className="flex flex-wrap items-center gap-4">
+      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.11 }} className="flex flex-wrap items-center gap-4 shrink-0">
         <label className="flex items-center gap-2.5 cursor-pointer select-none group">
           <Toggle checked={showCompleted} onChange={() => setShowCompleted((v) => !v)} />
           <span className="text-sm text-slate-600 group-hover:text-slate-800 transition-colors">Show completed tasks</span>
@@ -768,17 +881,71 @@ export function Tasks() {
       </motion.div>
 
       {/* View content */}
-      <motion.div key={view} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }}>
+      <motion.div key={view} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+        <DndContext sensors={sensors} collisionDetection={closestCorners} onDragEnd={handleDragEnd}>
         {view === "list" && (
-          <ListView tasks={projectTasks} members={activeProject.members} onToggle={toggleTask} onDelete={deleteTask} onUpdate={updateTask} showCompleted={showCompleted} search={search} />
+          <ListView tasks={projectTasks} members={activeProject.members} onToggle={toggleTask} onDelete={deleteTask} onUpdate={updateTask} showCompleted={showCompleted} search={search} onAddTask={openTaskModal} />
         )}
         {view === "board" && (
-          <BoardView tasks={projectTasks} members={activeProject.members} onDelete={deleteTask} onUpdate={updateTask} showCompleted={showCompleted} search={search} />
+          <BoardView tasks={projectTasks} members={activeProject.members} onDelete={deleteTask} onUpdate={updateTask} showCompleted={showCompleted} search={search} onAddTask={openTaskModal} />
         )}
         {view === "timeline" && (
           <TimelineView tasks={projectTasks} members={activeProject.members} showCompleted={showCompleted} search={search} />
         )}
+        </DndContext>
       </motion.div>
+
+      <Dialog open={isTaskModalOpen} onOpenChange={setIsTaskModalOpen}>
+        <DialogContent className="bg-white">
+          <DialogHeader>
+            <DialogTitle>Create new task</DialogTitle>
+          </DialogHeader>
+          <div className="py-4 space-y-4">
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-slate-500">NAME</label>
+              <input 
+                type="text" 
+                value={newTaskTitle}
+                onChange={(e) => setNewTaskTitle(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-200 bg-white rounded-lg focus:outline-none focus:border-[#22C55E]" 
+              />
+            </div>
+            <div className="flex gap-4">
+              <div className="flex-1 space-y-1.5">
+                <label className="text-xs font-semibold text-slate-500">LIST</label>
+                <SelectDropdown
+                  value={newTaskStatus}
+                  onChange={(v) => v && setNewTaskStatus(v as TaskStatus)}
+                  placeholder="Select list"
+                  width="w-full"
+                  options={BOARD_COLUMNS.map((col) => ({
+                    value: col,
+                    label: STATUS_CONFIG[col].label
+                  }))}
+                />
+              </div>
+              <div className="flex-1 space-y-1.5">
+                <label className="text-xs font-semibold text-slate-500">POSITION</label>
+                <SelectDropdown
+                  value={newTaskPosition}
+                  onChange={(v) => v && setNewTaskPosition(v as "Top" | "Bottom")}
+                  placeholder="Select position"
+                  width="w-full"
+                  options={[{ value: "Top", label: "Top" }, { value: "Bottom", label: "Bottom" }]}
+                />
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <button onClick={() => setIsTaskModalOpen(false)} className="px-4 py-2 rounded-lg text-sm font-medium border border-slate-200 hover:bg-slate-50 transition-colors">
+              Cancel
+            </button>
+            <button onClick={handleCreateTask} disabled={!newTaskTitle.trim()} className="px-4 py-2 bg-[#22C55E] text-white rounded-lg text-sm font-medium hover:bg-[#16a34a] transition-colors disabled:opacity-50">
+              Create
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

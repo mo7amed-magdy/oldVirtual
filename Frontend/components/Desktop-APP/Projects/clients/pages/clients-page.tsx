@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useMemo, useState, useRef } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import { Search, Upload, Plus, Users, Building2, DollarSign, FileText } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -90,8 +90,9 @@ export function ClientsPage() {
     [clients, tab, search],
   )
 
-  const { currentPage, setCurrentPage, totalPages, visibleRows: paginatedClients, fillsRemaining } =
-    usePaginatedTable(filtered, PEOPLE_TABLE_ROWS_PER_PAGE)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const { currentPage, setCurrentPage, totalPages, visibleRows: paginatedClients, fillsRemaining, rowsPerPage } =
+    usePaginatedTable(filtered, undefined, containerRef)
 
   const unlinkedClientMembers = useMemo(
     () => getUnlinkedClientMembers(members, clients),
@@ -228,9 +229,10 @@ export function ClientsPage() {
 
         <div className="flex min-h-0 flex-1 flex-col">
             <motion.div
+              ref={containerRef}
               className={cn(
                 "flex min-h-0 flex-col overflow-hidden rounded-lg border",
-                fillsRemaining && "flex-1",
+                "flex-1",
                 t.tableBorder,
                 t.tableBg,
               )}
@@ -243,7 +245,7 @@ export function ClientsPage() {
                     <motion.div
                       key={`empty-${tab}-${search}`}
                       {...slideUp}
-                      className="flex flex-1 flex-col items-center justify-center px-4 py-16"
+                      className={cn("flex flex-1 flex-col items-center justify-center", fillsRemaining ? "px-4" : "px-4 py-16")}
                     >
                       <motion.div
                         initial={{ scale: 0.9, opacity: 0 }}
@@ -279,7 +281,7 @@ export function ClientsPage() {
                       animate={{ opacity: 1 }}
                       exit={{ opacity: 0 }}
                       transition={{ duration: 0.15 }}
-                      className={cn("flex min-h-0 flex-col", fillsRemaining && "flex-1")}
+                      className={cn("flex min-h-0 flex-col", "flex-1")}
                     >
                       <PeopleTableScroll fillsRemaining={fillsRemaining} visibleRowCount={paginatedClients.length}>
                         {(rowH) => (
@@ -383,7 +385,7 @@ export function ClientsPage() {
                         currentPage={currentPage}
                         totalPages={totalPages}
                         totalItems={filtered.length}
-                        rowsPerPage={PEOPLE_TABLE_ROWS_PER_PAGE}
+                        rowsPerPage={rowsPerPage}
                         onPageChange={setCurrentPage}
                         isDark={isDark}
                         borderClassName={t.tableBorder}

@@ -49,7 +49,7 @@ export function ReportCalendarGrid({
   }
 
   return (
-    <div className="min-w-[280px]">
+    <div className="flex min-w-[280px] flex-col h-full">
       <div className="mb-4 flex items-center justify-between px-1">
         <button
           onClick={() => onMonthChange(month === 0 ? year - 1 : year, month === 0 ? 11 : month - 1)}
@@ -75,7 +75,7 @@ export function ReportCalendarGrid({
           </div>
         ))}
       </div>
-      <div className="grid grid-cols-7">
+      <div className="flex-1 grid grid-cols-7">
         {allCells.map((cell, i) => {
           const isStart = sameDay(cell.date, start)
           const isEnd = sameDay(cell.date, effectiveEnd ?? null)
@@ -85,7 +85,7 @@ export function ReportCalendarGrid({
             <div
               key={i}
               className={cn(
-                "relative flex h-9 cursor-pointer items-center justify-center text-sm transition-colors",
+                "relative flex flex-1 cursor-pointer items-center justify-center text-sm transition-colors",
                 !cell.inMonth && "opacity-30",
                 inRange && "bg-blue-100",
                 (isStart || isEnd) && "bg-blue-500",

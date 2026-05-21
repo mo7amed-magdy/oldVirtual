@@ -26,7 +26,7 @@ export function PaginatedTableShell({
     <div
       className={cn(
         "flex min-h-0 flex-col overflow-hidden rounded-xl border shadow-sm",
-        fillsRemaining && "flex-1",
+        "flex-1",
         isDark ? "bg-[#151b2d] border-[#3d4a3d]/40" : "bg-white border-slate-100",
         className,
       )}
@@ -34,14 +34,15 @@ export function PaginatedTableShell({
       {isEmpty ? (
         <div
           className={cn(
-            "flex flex-1 flex-col items-center justify-center px-5 py-16 text-sm",
+            "flex flex-1 flex-col items-center justify-center text-sm",
+            fillsRemaining ? "px-5" : "px-5 py-16",
             isDark ? "text-[#bccbb9]" : "text-slate-400",
           )}
         >
           {emptyContent}
         </div>
       ) : (
-        <div className={cn("flex min-h-0 flex-col", fillsRemaining && "flex-1")}>{children}</div>
+        <div className={cn("flex min-h-0 flex-col", "flex-1")}>{children}</div>
       )}
       {footer}
     </div>

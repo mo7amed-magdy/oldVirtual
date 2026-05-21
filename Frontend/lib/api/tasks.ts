@@ -2,46 +2,90 @@ import { getApiBaseUrl } from "./url"
 import { extractApiError, fetchJsonWithRetry, type RequestOptions } from "./http"
 
 const API_BASE = getApiBaseUrl()
-type Envelope<T> = { success?: boolean; error?: string; data?: T }
+type Envelope<T> = { success?: boolean; error?: string; data?: T; task?: T; tasks?: T }
 
-function toTask(input: any): Task {
+export type TaskStatus = "todo" | "in_progress" | "in_review" | "blocked" | "done"
+export type TaskPriority = "low" | "medium" | "high" | "urgent"
+
+// Helper functions
+function asString(value: unknown, fallback = ""): string {
+  return typeof value === "string" ? value : fallback
+}
+
+function asNumber(value: unknown, fallback = 0): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback
+}
+
+function asBoolean(value: unknown, fallback = false): boolean {
+  return typeof value === "boolean" ? value : fallback
+}
+
+function pickPayload<T>(json: Envelope<T>): T | undefined {
+  return json.data ?? (json.task as T) ?? (json.tasks as T)
+}
+
+function normalizeSubtask(input: any): TaskSubtask {
   return {
-    id: input.id,
-    projectId: input.projectId ?? input.project_id ?? "",
-    title: input.title ?? "",
-    description: input.description ?? "",
-    status: input.status ?? "todo",
-    orderIndex: Number(input.orderIndex ?? input.order_index ?? 0),
-    assignedTo: input.assignedTo ?? input.assigned_to ?? "",
-    dueDate: input.dueDate ?? input.due_date ?? null,
-    createdAt: input.createdAt ?? input.created_at ?? "",
-    createdBy: input.createdBy ?? input.created_by ?? "",
-    updatedBy: input.updatedBy ?? input.updated_by ?? "",
+    id: asString(input.id),
+    taskId: asString(input.taskId || input.task_id),
+    title: asString(input.title),
+    completed: asBoolean(input.completed),
+    orderIndex: asNumber(input.orderIndex || input.order_index),
+    createdAt: asString(input.createdAt || input.created_at),
+    createdBy: asString(input.createdBy || input.created_by),
+    updatedBy: asString(input.updatedBy || input.updated_by),
   }
 }
 
-function toTaskPayload(input: CreateTaskInput | UpdateTaskInput): Record<string, unknown> {
+function normalizeTask(input: any): Task {
+  const subtasks = Array.isArray(input.subtasks)
+    ? input.subtasks.map((s: any) => normalizeSubtask(s))
+    : []
+
   return {
-    ...input,
-    project_id: input.projectId,
-    order_index: input.orderIndex,
-    assigned_to: input.assignedTo,
-    due_date: input.dueDate,
-    created_by: (input as CreateTaskInput).createdBy,
-    updated_by: (input as UpdateTaskInput).updatedBy,
+    id: asString(input.id),
+    projectId: asString(input.projectId || input.project_id),
+    title: asString(input.title),
+    description: asString(input.description),
+    status: (asString(input.status, "todo") as TaskStatus),
+    priority: (asString(input.priority, "medium") as TaskPriority),
+    orderIndex: asNumber(input.orderIndex || input.order_index),
+    assignedTo: input.assigned_to || input.assignedTo ? asString(input.assigned_to || input.assignedTo) : null,
+    dueDate: input.due_date || input.dueDate ? asString(input.due_date || input.dueDate) : null,
+    completed: input.status === "done" || asBoolean(input.completed),
+    subtasks,
+    createdAt: asString(input.createdAt || input.created_at),
+    createdBy: asString(input.createdBy || input.created_by),
+    updatedBy: asString(input.updatedBy || input.updated_by),
+    comments: input.comments,
+    attachments: input.attachments,
   }
 }
 
 // Types
+export interface TaskSubtask {
+  id: string
+  taskId: string
+  title: string
+  completed: boolean
+  orderIndex: number
+  createdAt: string
+  createdBy: string
+  updatedBy: string
+}
+
 export interface Task {
   id: string
   projectId: string
   title: string
   description: string
-  status: "todo" | "in_progress" | "done" | "backlog"
+  status: TaskStatus
+  priority: TaskPriority
   orderIndex: number
-  assignedTo: string
+  assignedTo: string | null
   dueDate: string | null
+  completed: boolean
+  subtasks: TaskSubtask[]
   createdAt: string
   createdBy: string
   updatedBy: string
@@ -71,22 +115,21 @@ export interface CreateTaskInput {
   projectId: string
   title: string
   description?: string
-  status?: string
+  status?: TaskStatus
+  priority?: TaskPriority
   orderIndex?: number
-  assignedTo?: string
+  assignedTo?: string | null
   dueDate?: string | null
-  createdBy?: string
 }
 
 export interface UpdateTaskInput {
-  projectId?: string
   title?: string
   description?: string
-  status?: string
+  status?: TaskStatus
+  priority?: TaskPriority
   orderIndex?: number
-  assignedTo?: string
+  assignedTo?: string | null
   dueDate?: string | null
-  updatedBy?: string
 }
 
 // API Functions
@@ -95,61 +138,150 @@ export async function getTasks(filters?: { projectId?: string; status?: string; 
   if (filters?.projectId) params.append("project_id", filters.projectId)
   if (filters?.status) params.append("status", filters.status)
   if (filters?.assignedTo) params.append("assigned_to", filters.assignedTo)
-  
+
   const query = params.toString() ? `?${params.toString()}` : ""
-  const { res, json } = await fetchJsonWithRetry<Envelope<any[]>>(`${API_BASE}/api/tasks${query}`, {}, { ...options, retries: 1 })
+  const { res, json } = await fetchJsonWithRetry<Envelope<Task[]>>(`${API_BASE}/api/tasks${query}`, {}, { ...options, retries: 1 })
+
   if (!res.ok) throw extractApiError(res.status, "Failed to fetch tasks", json)
   if (!json) throw new Error("Failed to parse tasks response")
-  if (!json.success) throw new Error(json.error || "Failed to fetch tasks")
-  return (json.data ?? []).map(toTask)
+  if (!json.success && json.error) throw new Error(json.error)
+
+  const data = pickPayload(json) ?? []
+  return Array.isArray(data) ? data.map(normalizeTask) : []
 }
 
-export async function getTask(id: string): Promise<Task> {
-  const res = await fetch(`${API_BASE}/api/tasks/${id}`)
-  if (!res.ok) throw new Error(`Failed to fetch task: ${res.status}`)
-  const json = (await res.json()) as Envelope<any>
-  if (!json.success) throw new Error(json.error || "Failed to fetch task")
-  return toTask(json.data)
+export async function getTask(id: string, options?: RequestOptions): Promise<Task> {
+  const { res, json } = await fetchJsonWithRetry<Envelope<Task>>(`${API_BASE}/api/tasks/${id}`, {}, { ...options })
+
+  if (!res.ok) throw extractApiError(res.status, "Failed to fetch task", json)
+  if (!json) throw new Error("Failed to parse task response")
+  if (!json.success && json.error) throw new Error(json.error)
+
+  const data = pickPayload(json)
+  if (!data) throw new Error("No task data in response")
+
+  return normalizeTask(data)
 }
 
-export async function createTask(data: CreateTaskInput): Promise<Task> {
+export async function createTask(input: CreateTaskInput, options?: RequestOptions): Promise<Task> {
   const payload = {
-    projectId: data.projectId,
-    title: data.title,
-    description: data.description || "",
-    status: data.status || "todo",
-    orderIndex: data.orderIndex || 0,
-    assignedTo: data.assignedTo || "",
-    dueDate: data.dueDate,
-    createdBy: data.createdBy || "",
+    project_id: input.projectId,
+    title: input.title,
+    description: input.description || "",
+    status: input.status || "todo",
+    priority: input.priority || "medium",
+    order_index: input.orderIndex || 0,
+    assigned_to: input.assignedTo || null,
+    due_date: input.dueDate || null,
   }
-  
-  const res = await fetch(`${API_BASE}/api/tasks`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(toTaskPayload(payload)),
-  })
-  if (!res.ok) throw new Error(`Failed to create task: ${res.status}`)
-  const json = (await res.json()) as Envelope<any>
-  if (!json.success) throw new Error(json.error || "Failed to create task")
-  return toTask(json.data)
+
+  const { res, json } = await fetchJsonWithRetry<Envelope<Task>>(`${API_BASE}/api/tasks`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }, { ...options })
+
+  if (!res.ok) throw extractApiError(res.status, "Failed to create task", json)
+  if (!json) throw new Error("Failed to parse create response")
+  if (!json.success && json.error) throw new Error(json.error)
+
+  const data = pickPayload(json)
+  if (!data) throw new Error("No task data in response")
+
+  return normalizeTask(data)
 }
 
-export async function updateTask(id: string, data: UpdateTaskInput): Promise<Task> {
-  const res = await fetch(`${API_BASE}/api/tasks/${id}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(toTaskPayload(data)),
-  })
-  if (!res.ok) throw new Error(`Failed to update task: ${res.status}`)
-  const json = (await res.json()) as Envelope<any>
-  if (!json.success) throw new Error(json.error || "Failed to update task")
-  return toTask(json.data)
+export async function updateTask(id: string, input: UpdateTaskInput, options?: RequestOptions): Promise<Task> {
+  const payload: Record<string, unknown> = {}
+  if (input.title !== undefined) payload.title = input.title
+  if (input.description !== undefined) payload.description = input.description
+  if (input.status !== undefined) payload.status = input.status
+  if (input.priority !== undefined) payload.priority = input.priority
+  if (input.orderIndex !== undefined) payload.order_index = input.orderIndex
+  if (input.assignedTo !== undefined) payload.assigned_to = input.assignedTo
+  if (input.dueDate !== undefined) payload.due_date = input.dueDate
+
+  const { res, json } = await fetchJsonWithRetry<Envelope<Task>>(`${API_BASE}/api/tasks/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }, { ...options })
+
+  if (!res.ok) throw extractApiError(res.status, "Failed to update task", json)
+  if (!json) throw new Error("Failed to parse update response")
+  if (!json.success && json.error) throw new Error(json.error)
+
+  const data = pickPayload(json)
+  if (!data) throw new Error("No task data in response")
+
+  return normalizeTask(data)
 }
 
-export async function deleteTask(id: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/api/tasks/${id}`, { method: "DELETE" })
-  if (!res.ok) throw new Error(`Failed to delete task: ${res.status}`)
+export async function deleteTask(id: string, options?: RequestOptions): Promise<void> {
+  const { res, json } = await fetchJsonWithRetry<Envelope<unknown>>(`${API_BASE}/api/tasks/${id}`, { method: "DELETE" }, { ...options })
+
+  if (!res.ok) throw extractApiError(res.status, "Failed to delete task", json)
+  if (json && !json.success && json.error) throw new Error(json.error)
+}
+
+export interface ReorderTaskUpdate {
+  id: string
+  orderIndex: number
+}
+
+export async function reorderTasks(updates: ReorderTaskUpdate[], options?: RequestOptions): Promise<Task[]> {
+  const payload = {
+    updates: updates.map((u) => ({
+      id: u.id,
+      order_index: u.orderIndex,
+    })),
+  }
+
+  const { res, json } = await fetchJsonWithRetry<Envelope<Task[]>>(`${API_BASE}/api/tasks/batch/reorder`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }, { ...options })
+
+  if (!res.ok) throw extractApiError(res.status, "Failed to reorder tasks", json)
+  if (!json) throw new Error("Failed to parse reorder response")
+  if (!json.success && json.error) throw new Error(json.error)
+
+  const data = pickPayload(json) ?? []
+  return Array.isArray(data) ? data.map(normalizeTask) : []
+}
+
+// Subtask Functions
+export async function createSubtask(taskId: string, title: string, options?: RequestOptions): Promise<TaskSubtask> {
+  const payload = {
+    task_id: taskId,
+    title,
+    completed: false,
+  }
+
+  const { res, json } = await fetchJsonWithRetry<Envelope<TaskSubtask>>(`${API_BASE}/api/task-subtasks`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }, { ...options })
+
+  if (!res.ok) throw extractApiError(res.status, "Failed to create subtask", json)
+  if (!json) throw new Error("Failed to parse create response")
+  if (!json.success && json.error) throw new Error(json.error)
+
+  const data = pickPayload(json)
+  if (!data) throw new Error("No subtask data in response")
+
+  return normalizeSubtask(data)
+}
+
+export async function updateSubtask(id: string, input: Partial<TaskSubtask>, options?: RequestOptions): Promise<TaskSubtask> {
+  const payload: Record<string, unknown> = {}
+  if (input.title !== undefined) payload.title = input.title
+  if (input.completed !== undefined) payload.completed = input.completed
+  if (input.orderIndex !== undefined) payload.order_index = input.orderIndex
+
+  const { res, json } = await fetchJsonWithRetry<Envelope<TaskSubtask>>(`${API_BASE}/api/task-subtasks/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }, { ...options })
+
+  if (!res.ok) throw extractApiError(res.status, "Failed to update subtask", json)
+  if (!json) throw new Error("Failed to parse update response")
+  if (!json.success && json.error) throw new Error(json.error)
+
+  const data = pickPayload(json)
+  if (!data) throw new Error("No subtask data in response")
+
+  return normalizeSubtask(data)
+}
+
+export async function deleteSubtask(id: string, options?: RequestOptions): Promise<void> {
+  const { res, json } = await fetchJsonWithRetry<Envelope<unknown>>(`${API_BASE}/api/task-subtasks/${id}`, { method: "DELETE" }, { ...options })
+
+  if (!res.ok) throw extractApiError(res.status, "Failed to delete subtask", json)
+  if (json && !json.success && json.error) throw new Error(json.error)
 }
 
 // Task Comments
