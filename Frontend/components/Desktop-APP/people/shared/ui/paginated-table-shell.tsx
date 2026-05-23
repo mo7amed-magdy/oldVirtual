@@ -42,9 +42,11 @@ export function PaginatedTableShell({
           {emptyContent}
         </div>
       ) : (
-        <div className={cn("flex min-h-0 flex-col", "flex-1")}>{children}</div>
+        <>
+          <div className="min-h-0 flex-1 overflow-hidden">{children}</div>
+          {footer}
+        </>
       )}
-      {footer}
     </div>
   )
 }

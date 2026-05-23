@@ -2,6 +2,8 @@
 "use client"
 
 import { useState, useMemo } from "react"
+import { useActivityFeed } from "@/hooks/use-activity-feed"
+import { ActivityEmptyState } from "./activity-empty-state"
 import { motion, AnimatePresence } from "framer-motion"
 import {
   Calendar,
@@ -33,6 +35,9 @@ export interface Screenshot {
   time: string
   activityLevel: number
   activeApp: string
+  imageData?: string
+  pageTitle?: string
+  memberId?: string
 }
 
 const CORE_APPS = ["VS Code", "IntelliJ IDEA", "Xcode", "Terminal", "Postman"]
@@ -42,16 +47,8 @@ const FOCUS_THRESHOLD = 75
 const HIGH_ACTIVITY_THRESHOLD = 90
 const LOW_ACTIVITY_THRESHOLD = 50
 
-export const activityScreenshotsData: Screenshot[] = [
-  { id: "1", member: "Sarah Johnson", avatar: "SJ", project: "Frontend Architecture", timestamp: "Jan 15, 2024", time: "09:15 AM", activityLevel: 87, activeApp: "VS Code" },
-  { id: "2", member: "Mike Chen", avatar: "MC", project: "API Development", timestamp: "Jan 15, 2024", time: "10:30 AM", activityLevel: 92, activeApp: "IntelliJ IDEA" },
-  { id: "3", member: "Emily Davis", avatar: "ED", project: "UI/UX Design", timestamp: "Jan 15, 2024", time: "11:45 AM", activityLevel: 78, activeApp: "Figma" },
-  { id: "4", member: "Alex Thompson", avatar: "AT", project: "Backend Services", timestamp: "Jan 15, 2024", time: "02:00 PM", activityLevel: 65, activeApp: "Terminal" },
-  { id: "5", member: "Lisa Wang", avatar: "LW", project: "Mobile App", timestamp: "Jan 15, 2024", time: "03:15 PM", activityLevel: 94, activeApp: "Xcode" },
-  { id: "6", member: "Sarah Johnson", avatar: "SJ", project: "Frontend Architecture", timestamp: "Jan 15, 2024", time: "04:30 PM", activityLevel: 81, activeApp: "Chrome DevTools" },
-  { id: "7", member: "Mike Chen", avatar: "MC", project: "API Development", timestamp: "Jan 15, 2024", time: "05:00 PM", activityLevel: 73, activeApp: "Postman" },
-  { id: "8", member: "Emily Davis", avatar: "ED", project: "UI/UX Design", timestamp: "Jan 15, 2024", time: "05:45 PM", activityLevel: 88, activeApp: "Adobe XD" },
-]
+/** @deprecated Use API feed; kept empty so dashboard widget does not show demo rows */
+export const activityScreenshotsData: Screenshot[] = []
 
 export const getScreenshotActivityColor = (level: number) => {
   if (level >= 80) return "bg-emerald-500"
@@ -321,13 +318,25 @@ const insightCards = [
 export function ActivityScreenshots() {
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid")
   const [selectedScreenshot, setSelectedScreenshot] = useState<Screenshot | null>(null)
-  const [selectedMember, setSelectedMember] = useState("all")
+  const [selectedMemberId, setSelectedMemberId] = useState("all")
+  const { data: liveRows, members: liveMembers, loading } = useActivityFeed<Screenshot[]>(
+    "screenshots",
+    selectedMemberId,
+  )
 
-  const members = ["all", ...new Set(activityScreenshotsData.map((s) => s.member))]
-  const filteredScreenshots =
-    selectedMember === "all"
-      ? activityScreenshotsData
-      : activityScreenshotsData.filter((s) => s.member === selectedMember)
+  const filteredScreenshots = liveRows ?? []
+  const memberOptions = [
+    { id: "all", name: "All members" },
+    ...liveMembers.map((m) => ({ id: m.id, name: m.name })),
+  ]
+  const displayScreenshots =
+    selectedMemberId === "all"
+      ? filteredScreenshots
+      : filteredScreenshots.filter(
+          (s) =>
+            s.memberId === selectedMemberId ||
+            s.member === liveMembers.find((m) => m.id === selectedMemberId)?.name,
+        )
 
   return (
     <div className="p-6 space-y-6">
@@ -365,7 +374,7 @@ export function ActivityScreenshots() {
               <span className="text-slate-400">{icon}</span>
               <span className="text-[10px] font-semibold tracking-widest uppercase text-slate-400">{title}</span>
             </div>
-            <Component data={filteredScreenshots} />
+            <Component data={displayScreenshots} />
           </motion.div>
         ))}
       </motion.div>
@@ -399,15 +408,15 @@ export function ActivityScreenshots() {
             />
           </div>
           <select
-            value={selectedMember}
-            onChange={(e) => setSelectedMember(e.target.value)}
+            value={selectedMemberId}
+            onChange={(e) => setSelectedMemberId(e.target.value)}
             className="px-4 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#22C55E]/20 focus:border-[#22C55E]"
           >
-            <option value="all">All Members</option>
-            {members.slice(1).map((member) => (
-              <option key={member} value={member}>{member}</option>
+            {memberOptions.map((m) => (
+              <option key={m.id} value={m.id}>{m.name}</option>
             ))}
           </select>
+          {loading ? <span className="text-xs text-slate-400 self-center">Loading…</span> : null}
           <div className="flex items-center bg-slate-100 rounded-lg p-1">
             <button
               onClick={() => setViewMode("grid")}
@@ -425,15 +434,22 @@ export function ActivityScreenshots() {
         </div>
       </motion.div>
 
+      {!loading && displayScreenshots.length === 0 ? (
+        <ActivityEmptyState
+          title="No screenshots yet"
+          description="Start the desktop agent, click Start timer, and work for a few minutes. Real screen captures will appear here."
+        />
+      ) : null}
+
       {/* Screenshots Grid/List */}
-      {viewMode === "grid" ? (
+      {!loading && displayScreenshots.length > 0 && viewMode === "grid" ? (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.2 }}
           className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"
         >
-          {filteredScreenshots.map((screenshot, index) => (
+          {displayScreenshots.map((screenshot, index) => (
             <motion.div
               key={screenshot.id}
               initial={{ opacity: 0, scale: 0.95 }}
@@ -444,9 +460,17 @@ export function ActivityScreenshots() {
               onClick={() => setSelectedScreenshot(screenshot)}
             >
               <div className="relative aspect-video bg-gradient-to-br from-slate-100 to-slate-200">
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <Monitor className="w-12 h-12 text-slate-300" />
-                </div>
+                {screenshot.imageData ? (
+                  <img
+                    src={screenshot.imageData}
+                    alt=""
+                    className="absolute inset-0 h-full w-full object-cover object-top"
+                  />
+                ) : (
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <Monitor className="w-12 h-12 text-slate-300" />
+                  </div>
+                )}
                 <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                   <Maximize2 className="w-8 h-8 text-white" />
                 </div>
@@ -474,7 +498,7 @@ export function ActivityScreenshots() {
             </motion.div>
           ))}
         </motion.div>
-      ) : (
+      ) : !loading && displayScreenshots.length > 0 ? (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -491,7 +515,7 @@ export function ActivityScreenshots() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredScreenshots.map((screenshot) => (
+              {displayScreenshots.map((screenshot) => (
                 <tr
                   key={screenshot.id}
                   className="hover:bg-slate-50 transition-colors cursor-pointer"
@@ -531,7 +555,7 @@ export function ActivityScreenshots() {
             </tbody>
           </table>
         </motion.div>
-      )}
+      ) : null}
 
       {/* Screenshot Modal */}
       <AnimatePresence>

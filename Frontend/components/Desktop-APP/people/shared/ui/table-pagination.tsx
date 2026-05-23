@@ -29,7 +29,13 @@ export function TablePagination({
   const rangeEnd = Math.min(currentPage * rowsPerPage, totalItems)
 
   return (
-    <div className={cn("mt-auto flex shrink-0 items-center justify-between border-t px-5 py-3", border)}>
+    <div
+      className={cn(
+        "relative z-10 flex shrink-0 items-center justify-between border-t px-5 py-3",
+        border,
+        isDark ? "bg-[#151b2d]" : "bg-white",
+      )}
+    >
       <div className={cn("text-sm", isDark ? "text-[#bccbb9]" : "text-slate-500")}>
         Showing {rangeStart}–{rangeEnd} of {totalItems}
       </div>

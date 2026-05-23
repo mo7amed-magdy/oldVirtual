@@ -9,6 +9,7 @@ import {
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/Desktop-APP/theme-context"
 import { useAuth } from "@/components/Desktop-APP/auth-context"
+import { useActivityTracking } from "@/components/Desktop-APP/activity/activity-tracking-context"
 import {
   NAV_SECTIONS, getSectionForPage, getPageLabel, getSubsectionForPage,
   PAGE_PARENTS, sortedItems, type NavSection, type NavSubItem,
@@ -93,9 +94,9 @@ export function Topbar({ activeItem, onNavigate, isCollapsed = false, searchPlac
   const { isDark } = useTheme()
   const t = isDark ? dark : light
   const { user } = useAuth()
+  const { phase, activeSeconds, isTimerRunning, startTracking, setIdle, resumeTracking, toggleTimer } =
+    useActivityTracking()
 
-  const [isTimerRunning, setIsTimerRunning] = useState(false)
-  const [time, setTime] = useState(0)
   const [showPopup, setShowPopup] = useState(false)
   const [showTimerTooltip, setShowTimerTooltip] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
@@ -162,12 +163,6 @@ export function Topbar({ activeItem, onNavigate, isCollapsed = false, searchPlac
   const placeholder = searchPlaceholder ?? (currentSection ? `Search ${currentSection.label.toLowerCase()}...` : "Search...")
 
   useEffect(() => {
-    if (!isTimerRunning) return
-    const id = setInterval(() => setTime(s => s + 1), 1000)
-    return () => clearInterval(id)
-  }, [isTimerRunning])
-
-  useEffect(() => {
     function onDown(e: MouseEvent) {
       if (sectionRef.current && !sectionRef.current.contains(e.target as Node)) setSectionOpen(false)
       if (notifRef.current   && !notifRef.current.contains(e.target as Node))   setNotifOpen(false)
@@ -181,9 +176,18 @@ export function Topbar({ activeItem, onNavigate, isCollapsed = false, searchPlac
     return `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}`
   }
 
-  function handleTimerClick() {
-    if (!isTimerRunning) { setIsTimerRunning(true); setShowPopup(true) }
-    else setShowPopup(v => !v)
+  async function handleTimerClick() {
+    if (phase === "online") {
+      await startTracking()
+      setShowPopup(true)
+      return
+    }
+    if (phase === "idle") {
+      await resumeTracking()
+      setShowPopup(true)
+      return
+    }
+    setShowPopup((v) => !v)
   }
 
   function navigateTo(id: string) { onNavigate(id); setSectionOpen(false); setShowSubsectionDropdown(false) }
@@ -473,13 +477,13 @@ export function Topbar({ activeItem, onNavigate, isCollapsed = false, searchPlac
             onMouseLeave={() => setShowTimerTooltip(false)}
           >
             <AnimatePresence>
-              {showTimerTooltip && !isTimerRunning && time > 0 && (
+              {showTimerTooltip && phase === "idle" && activeSeconds > 0 && (
                 <motion.div
                   initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 4 }}
                   transition={{ duration: 0.12 }}
                   className={cn("absolute bottom-full mb-2 left-1/2 -translate-x-1/2 text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap shadow-lg z-50 pointer-events-none", t.timerTooltip)}
                 >
-                  Paused · {fmt(time)}
+                  Idle · {fmt(activeSeconds)}
                   <span className={cn("absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent", t.timerArrow)} />
                 </motion.div>
               )}
@@ -505,11 +509,11 @@ export function Topbar({ activeItem, onNavigate, isCollapsed = false, searchPlac
                 : <Play  className={cn("shrink-0 fill-white", isCollapsed ? "w-5 h-5 ml-0.5" : "w-4 h-4 ml-0.5")} />}
               {!isCollapsed && (
                 <motion.span
-                  key={isTimerRunning ? "running" : time > 0 ? "resume" : "start"}
+                  key={isTimerRunning ? "running" : phase === "idle" ? "resume" : "start"}
                   initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}
                   className={cn("whitespace-nowrap", isTimerRunning ? "" : isDark ? "text-[#0c1324]" : "text-white")}
                 >
-                  {isTimerRunning ? fmt(time) : time > 0 ? "Resume timer" : "Start timer"}
+                  {isTimerRunning ? fmt(activeSeconds) : phase === "idle" ? "Resume timer" : "Start timer"}
                 </motion.span>
               )}
               {!isCollapsed && isTimerRunning && (
@@ -525,10 +529,13 @@ export function Topbar({ activeItem, onNavigate, isCollapsed = false, searchPlac
       <AnimatePresence>
         {showPopup && (
           <TimerPopup
-            time={time}
+            time={activeSeconds}
             isRunning={isTimerRunning}
-            onToggle={() => setIsTimerRunning(v => !v)}
-            onClose={() => { if (!isTimerRunning) setTime(0); setShowPopup(false) }}
+            onToggle={() => void toggleTimer()}
+            onClose={() => {
+              if (phase === "idle") void setIdle()
+              setShowPopup(false)
+            }}
             fmt={fmt}
           />
         )}

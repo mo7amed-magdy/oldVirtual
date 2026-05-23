@@ -1,6 +1,6 @@
 export type MemberStatus = "active" | "inactive" | "paused"
 export type MemberRole = "Admin" | "Manager" | "Employee" | "Viewer" | "User"
-export type TrackingStatus = "tracking" | "idle" | "offline"
+export type TrackingStatus = "online" | "active" | "tracking" | "idle" | "offline"
 export type InviteStatus = "Pending" | "Expired" | "Joined" | "Awaiting signup" | "Pending sign-in"
 
 export type InviteListKind = "invite" | "pending_account"

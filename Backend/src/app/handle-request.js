@@ -6,6 +6,7 @@ import { routeMemberRelationships } from "../modules/member-relationships/routes
 import { routeMemberOnboarding } from "../modules/member-onboarding/routes.js";
 import { routeSchemaCrud } from "../modules/schema/routes.js";
 import { routeCompatibility } from "../modules/compat/routes.js";
+import { routeActivity } from "../modules/activity/routes.js";
 
 export async function handleRequest(req, res) {
   const origin = req.headers.origin;
@@ -52,6 +53,7 @@ export async function handleRequest(req, res) {
     if (await routeMemberInvites(req, res, url, origin)) return;
     if (await routeMemberRelationships(req, res, url, origin)) return;
     if (await routeMemberOnboarding(req, res, url, origin)) return;
+    if (await routeActivity(req, res, url, origin)) return;
     if (await routeCompatibility(req, res, url, db, origin)) return;
     if (await routeSchemaCrud(req, res, url, db, origin)) return;
   }

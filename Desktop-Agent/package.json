@@ -1,0 +1,21 @@
+{
+  "name": "virtual-tracker-desktop-agent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Virtual Tracker desktop agent — screenshots, apps, URLs while timer is active",
+  "main": "src/main.js",
+  "type": "module",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron ."
+  },
+  "dependencies": {
+    "active-win": "^8.2.1",
+    "electron-store": "^10.0.0",
+    "screenshot-desktop": "^1.15.0",
+    "sharp": "^0.33.5"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1"
+  }
+}

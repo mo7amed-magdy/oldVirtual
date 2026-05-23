@@ -26,10 +26,21 @@ import {
   Ban,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { getProjects, getTasks, createTask, updateTask as updateTaskApi, deleteTask as deleteTaskApi, reorderTasks, type TaskSubtask } from "@/lib/api"
+import {
+  getProjects,
+  getProjectMembers,
+  getTasks,
+  createTask,
+  updateTask as updateTaskApi,
+  deleteTask as deleteTaskApi,
+  reorderTasks,
+  type TaskSubtask,
+} from "@/lib/api"
+import { getMembers } from "@/lib/api/members"
 import { useTheme } from "@/components/Desktop-APP/theme-context"
 import { dark, light } from "@/constants/ui/people"
 import { useCachedMultiList } from "@/components/Desktop-APP/people/shared/hooks"
+import { hasCachedData } from "@/components/Desktop-APP/people/shared/hooks/list-cache-registry"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent, DropdownMenuPortal, DropdownMenuSeparator } from "@/components/Desktop-APP/ui/dropdown-menu"
 import { toolbarEnter, viewSwitch, rowTransition } from "../lib"
 import { TasksSkeleton } from "../skeletons"
@@ -513,7 +524,7 @@ function ListView({
 
   const groups = useMemo(() => {
     const visible = tasks.filter((t) => {
-      if (!showCompleted && t.completed) return false
+      if (!showCompleted && (t.completed || t.status === "done")) return false
       if (search && !t.title.toLowerCase().includes(search.toLowerCase())) return false
       return true
     })
@@ -670,7 +681,7 @@ function BoardView({
 
   const columns = useMemo(() => {
     const visible = tasks.filter((t) => {
-      if (!showCompleted && t.completed) return false
+      if (!showCompleted && (t.completed || t.status === "done")) return false
       if (search && !t.title.toLowerCase().includes(search.toLowerCase())) return false
       return true
     })
@@ -734,16 +745,47 @@ async function fetchTasksList(): Promise<Task[]> {
 }
 
 async function fetchProjectsList(): Promise<Project[]> {
-  const rows = await getProjects()
-  const mapped = (rows ?? []).map((r, i) => mapApiProject(r as unknown as Record<string, unknown>, i))
-  return mapped
+  const [rows, links, allMembers] = await Promise.all([
+    getProjects(),
+    getProjectMembers(),
+    getMembers(),
+  ])
+  const memberById = new Map(allMembers.map((m) => [m.id, m]))
+  return (rows ?? []).map((row, i) => {
+    const projectId = String(row.id ?? "")
+    const members = links
+      .filter((link) => link.projectId === projectId)
+      .map((link, j) => {
+        const m = memberById.get(link.memberId)
+        const name = m?.name ?? "Unknown"
+        const initials =
+          name
+            .split(/\s+/)
+            .map((p) => p[0])
+            .join("")
+            .slice(0, 2)
+            .toUpperCase() || "??"
+        return {
+          id: link.memberId,
+          name,
+          avatar: m?.avatar ?? initials,
+          color: m?.avatarColor ?? MEMBER_COLORS[j % MEMBER_COLORS.length]!,
+        }
+      })
+    return {
+      id: projectId,
+      name: String(row.name ?? `Project ${i + 1}`),
+      color: TASK_PROJECT_COLORS[i % TASK_PROJECT_COLORS.length]!,
+      members,
+    }
+  })
 }
 
 export function TasksPage() {
   const { isDark } = useTheme()
   const t = isDark ? dark : light
   const [view, setView] = useState<ViewMode>("list")
-  const [selectedProjectId, setSelectedProjectId] = useState<string>("p1")
+  const [selectedProjectId, setSelectedProjectId] = useState<string>("")
   const [selectedAssigneeId, setSelectedAssigneeId] = useState<string | null>(null)
   const [showCompleted, setShowCompleted] = useState(false)
   const [search, setSearch] = useState("")
@@ -771,7 +813,7 @@ export function TasksPage() {
   }
 
   function handleCreateTask() {
-    if (!newTaskTitle.trim()) return
+    if (!newTaskTitle.trim() || !selectedProjectId) return
 
     const createPayload = {
       projectId: selectedProjectId,
@@ -837,7 +879,10 @@ export function TasksPage() {
     }
   }, [projectList, selectedProjectId])
 
-  const activeProject = projectList.find((p: Project) => p.id === selectedProjectId) ?? projectList[0]!
+  const projectsCacheReady = hasCachedData("pm-tasks:projects")
+  const activeProject =
+    projectList.find((p: Project) => p.id === selectedProjectId) ?? projectList[0] ?? null
+  const projectMembers = activeProject?.members ?? []
 
   const projectTasks = useMemo(
     () =>
@@ -853,20 +898,19 @@ export function TasksPage() {
     const task = projectTasks.find((t: Task) => t.id === id)
     if (!task) return
 
-    // Optimistic update
     const newStatus: TaskStatus = task.completed ? "todo" : "done"
+    if (newStatus === "done") setShowCompleted(true)
+
     setTasks((prev) =>
       prev.map((t) =>
         t.id === id ? { ...t, completed: !t.completed, status: newStatus } : t,
       ),
     )
 
-    // Sync with backend
     updateTaskApi(id, { status: newStatus }).catch(() => {
-      // Revert on error
       setTasks((prev) =>
         prev.map((t) =>
-          t.id === id ? { ...t, completed: !t.completed, status: task.status } : t,
+          t.id === id ? { ...t, completed: task.completed, status: task.status } : t,
         ),
       )
     })
@@ -886,7 +930,8 @@ export function TasksPage() {
   }
 
   function updateTask(id: string, patch: Partial<Task>) {
-    // Optimistic update
+    if (patch.status === "done" || patch.completed === true) setShowCompleted(true)
+
     setTasks((prev) => {
       const exists = prev.some((task) => task.id === id)
       if (!exists) return [...prev, patch as Task]
@@ -937,9 +982,21 @@ export function TasksPage() {
   return (
     <motion.div className="flex h-full min-h-0 flex-col overflow-hidden">
       <motion.div className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-2" {...toolbarEnter}>
-        {isLoading ? (
+        {isLoading || !projectsCacheReady ? (
           <motion.div className="flex min-h-0 flex-1 flex-col" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}>
             <TasksSkeleton isDark={isDark} fillHeight />
+          </motion.div>
+        ) : !activeProject ? (
+          <motion.div
+            className={cn(
+              "flex flex-1 flex-col items-center justify-center rounded-xl border px-6 text-center",
+              isDark ? "border-[#3d4a3d]/40 bg-[#151b2d]" : "border-slate-100 bg-white",
+            )}
+          >
+            <p className={cn("text-sm font-medium", t.tableCell)}>No projects yet</p>
+            <p className={cn("mt-1 text-xs", isDark ? "text-[#bccbb9]" : "text-slate-500")}>
+              Create a project first, then add tasks here.
+            </p>
           </motion.div>
         ) : (
           <>
@@ -1009,7 +1066,7 @@ export function TasksPage() {
                   placeholder="Assignee"
                   width="w-40"
                   isDark={isDark}
-                  options={activeProject.members.map((m: Member) => ({
+                  options={projectMembers.map((m: Member) => ({
                     value: m.id,
                     label: m.name,
                     meta: <AvatarBubble member={m} />,
@@ -1074,7 +1131,7 @@ export function TasksPage() {
                   {view === "list" && (
                     <ListView
                       tasks={projectTasks}
-                      members={activeProject.members}
+                      members={projectMembers}
                       onToggle={toggleTask}
                       onDelete={deleteTask}
                       onUpdate={updateTask}
@@ -1087,7 +1144,7 @@ export function TasksPage() {
                   {view === "board" && (
                     <BoardView
                       tasks={projectTasks}
-                      members={activeProject.members}
+                      members={projectMembers}
                       onDelete={deleteTask}
                       onUpdate={updateTask}
                       showCompleted={showCompleted}
@@ -1099,7 +1156,7 @@ export function TasksPage() {
                   {view === "timeline" && (
                     <TasksTimelineCalendar
                       tasks={projectTasks}
-                      members={activeProject.members}
+                      members={projectMembers}
                       showCompleted={showCompleted}
                       onShowCompletedChange={setShowCompleted}
                       search={search}

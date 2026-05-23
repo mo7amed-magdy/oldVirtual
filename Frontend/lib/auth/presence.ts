@@ -2,7 +2,7 @@ import { getApiBaseUrl } from "@/lib/api/url"
 
 const API_BASE = getApiBaseUrl()
 
-export type MemberPresenceState = "idle" | "tracking" | "active" | "offline"
+export type MemberPresenceState = "idle" | "tracking" | "active" | "online" | "offline"
 
 /**
  * Updates this user's `members` row (`tracking_status` + `last_presence_at`) for live status on the members list.

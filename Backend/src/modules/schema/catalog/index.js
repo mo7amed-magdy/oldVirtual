@@ -5,6 +5,7 @@ import { clientSchemas } from "./clients/index.js";
 import { projectSchemas } from "./projects/index.js";
 import { taskSchemas } from "./tasks/index.js";
 import { teamSchemas } from "./teams/index.js";
+import { activitySchemas } from "./activity/index.js";
 import { schemaRulesByKey } from "./rules.js";
 
 export const schemaEntities = [
@@ -14,6 +15,7 @@ export const schemaEntities = [
   ...projectSchemas,
   ...taskSchemas,
   ...teamSchemas,
+  ...activitySchemas,
 ];
 export const schemaByKey = new Map(schemaEntities.map((entity) => [entity.key, entity]));
 export const foreignKeyCollectionByField = {

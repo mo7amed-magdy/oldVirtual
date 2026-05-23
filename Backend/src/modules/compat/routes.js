@@ -18,7 +18,7 @@ function formatDate(date) {
 
 /**
  * @param {Record<string, unknown>} doc
- * @returns {"tracking"|"idle"|"offline"}
+ * @returns {"online"|"active"|"tracking"|"idle"|"offline"}
  */
 function effectiveTrackingStatusFromDoc(doc) {
   const raw = (typeof doc.tracking_status === "string" ? doc.tracking_status : "offline").toLowerCase();
@@ -35,8 +35,8 @@ function effectiveTrackingStatusFromDoc(doc) {
   if (Number.isNaN(t.getTime())) return "offline";
   const STALE_MS = 120_000;
   if (Date.now() - t.getTime() > STALE_MS) return "offline";
-  if (raw === "active") return "tracking";
-  if (raw === "tracking" || raw === "idle") return raw;
+  if (raw === "active" || raw === "tracking") return "active";
+  if (raw === "online" || raw === "idle") return raw;
   return "offline";
 }
 

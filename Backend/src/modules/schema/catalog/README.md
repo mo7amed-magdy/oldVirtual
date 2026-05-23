@@ -44,6 +44,12 @@ This catalog is organized by ERD domain while preserving exact table coverage.
   - `team_members`
   - `team_projects`
 
+- `activity/index.js`
+  - `activity_sessions`
+  - `activity_screenshots`
+  - `activity_app_logs`
+  - `activity_url_logs`
+
 ## Composition
 
 - `index.js`

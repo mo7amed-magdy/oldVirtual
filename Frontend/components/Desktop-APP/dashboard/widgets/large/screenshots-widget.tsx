@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import {
   Clock,
@@ -12,11 +12,8 @@ import {
   User,
   X,
 } from "lucide-react"
-import {
-  activityScreenshotsData,
-  getScreenshotActivityColor,
-  type Screenshot,
-} from "@/components/Desktop-APP/activity/screenshots"
+import { getScreenshotActivityColor, type Screenshot } from "@/components/Desktop-APP/activity/screenshots"
+import { useActivityFeed } from "@/hooks/use-activity-feed"
 import { cn } from "@/lib/utils"
 import { widgetItemMotion } from "../_shared/motion"
 
@@ -32,17 +29,16 @@ function shuffle<T>(items: T[]): T[] {
   return copy
 }
 
-/** One recent capture per member, up to `WIDGET_PREVIEW_COUNT`, stable for this mount. */
-function pickWidgetScreenshots(): Screenshot[] {
+function pickWidgetScreenshots(rows: Screenshot[]): Screenshot[] {
   const seen = new Set<string>()
   const out: Screenshot[] = []
-  for (const s of shuffle(activityScreenshotsData)) {
+  for (const s of shuffle(rows)) {
     if (seen.has(s.member)) continue
     seen.add(s.member)
     out.push(s)
     if (out.length >= WIDGET_PREVIEW_COUNT) break
   }
-  return out.length > 0 ? out : [activityScreenshotsData[0]!]
+  return out
 }
 
 export function ScreenshotsWidget({
@@ -50,7 +46,8 @@ export function ScreenshotsWidget({
 }: {
   onNavigate?: (id: string) => void
 }) {
-  const [previews] = useState(pickWidgetScreenshots)
+  const { data, loading } = useActivityFeed<Screenshot[]>("screenshots")
+  const previews = useMemo(() => pickWidgetScreenshots(data ?? []), [data])
   const [selected, setSelected] = useState<Screenshot | null>(null)
 
   useEffect(() => {
@@ -100,6 +97,11 @@ export function ScreenshotsWidget({
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col justify-center">
+          {!loading && previews.length === 0 ? (
+            <p className="text-center text-sm text-slate-500 py-8">
+              No captures yet. Start the desktop agent and timer.
+            </p>
+          ) : null}
           <div className="grid grid-cols-3 gap-4">
             {previews.map((shot, index) => (
               <motion.button
@@ -112,9 +114,13 @@ export function ScreenshotsWidget({
                 className="group overflow-hidden rounded-xl border border-slate-100 bg-white text-left shadow-sm transition-shadow hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
               >
                 <div className="relative aspect-video bg-gradient-to-br from-slate-100 to-slate-200">
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    <Monitor className="h-8 w-8 text-slate-300" />
-                  </div>
+                  {shot.imageData ? (
+                    <img src={shot.imageData} alt="" className="absolute inset-0 h-full w-full object-cover object-top" />
+                  ) : (
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <Monitor className="h-8 w-8 text-slate-300" />
+                    </div>
+                  )}
                   <div className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
                     <Maximize2 className="h-6 w-6 text-white" />
                   </div>

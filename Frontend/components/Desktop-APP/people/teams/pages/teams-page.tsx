@@ -248,35 +248,34 @@ export function TeamsPage() {
                 )}
               </motion.div>
             ) : (
-              <PeopleTableScroll fillsRemaining={fillsRemaining} visibleRowCount={paginatedTeams.length}>
-                {(rowH) => (
-            <table className="w-full">
-              <thead className={cn("border-b", t.tableBorder)}>
-                <tr className={t.tableHeader}>
-                  <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider">Name</th>
-                  <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider">Members</th>
-                  <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider">Projects</th>
-                  <th className="w-10 px-2" />
-                </tr>
-              </thead>
-              <tbody className={cn("divide-y", t.tableBorder)}>
-                <TeamsTable teams={paginatedTeams} onDelete={deleteTeam} isDark={isDark} distributedRowHeight={rowH} />
-              </tbody>
-            </table>
-                )}
-              </PeopleTableScroll>
-            )}
-
-            {filtered.length > 0 && (
-              <TablePagination
-                currentPage={currentPage}
-                totalPages={totalPages}
-                totalItems={filtered.length}
-                rowsPerPage={rowsPerPage}
-                onPageChange={setCurrentPage}
-                isDark={isDark}
-                borderClassName={t.tableBorder}
-              />
+              <>
+                <PeopleTableScroll fillsRemaining={fillsRemaining} visibleRowCount={paginatedTeams.length}>
+                  {() => (
+                    <table className="w-full">
+                      <thead className={cn("sticky top-0 z-10 border-b", t.tableBorder, t.tableBg)}>
+                        <tr className={t.tableHeader}>
+                          <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Name</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Members</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Projects</th>
+                          <th className="w-10 px-2" />
+                        </tr>
+                      </thead>
+                      <tbody className={cn("divide-y", t.tableBorder)}>
+                        <TeamsTable teams={paginatedTeams} onDelete={deleteTeam} isDark={isDark} />
+                      </tbody>
+                    </table>
+                  )}
+                </PeopleTableScroll>
+                <TablePagination
+                  currentPage={currentPage}
+                  totalPages={totalPages}
+                  totalItems={filtered.length}
+                  rowsPerPage={rowsPerPage}
+                  onPageChange={setCurrentPage}
+                  isDark={isDark}
+                  borderClassName={t.tableBorder}
+                />
+              </>
             )}
           </motion.div>
           )}

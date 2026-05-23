@@ -1,6 +1,8 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { useActivityFeed } from "@/hooks/use-activity-feed"
+import { ActivityEmptyState } from "./activity-empty-state"
 import { motion } from "framer-motion"
 import { Search, TrendingUp, TrendingDown, Clock, Minus } from "lucide-react"
 import { useStandardReportLayout } from "@/components/Desktop-APP/reports/standard-report-layout"
@@ -17,7 +19,7 @@ interface AppUsage {
   sessions: number
 }
 
-const appUsageData: AppUsage[] = [
+const DEMO_APP_USAGE: AppUsage[] = [
   {
     id: "1",
     name: "VS Code",
@@ -100,7 +102,7 @@ interface MemberAppUsage {
   topApp: string
 }
 
-const memberAppUsage: MemberAppUsage[] = [
+const DEMO_MEMBER_APP_USAGE: MemberAppUsage[] = [
   {
     member: "Sarah Johnson",
     avatar: "SJ",
@@ -160,12 +162,20 @@ const getCategoryBgColor = (category: string) => {
   return "bg-red-100 text-red-700"
 }
 
+type AppsFeed = { apps: AppUsage[]; members: MemberAppUsage[] }
+
 export function ActivityAppsContent() {
   const { dateLabel, rangeStart, registerExportHandler } = useStandardReportLayout()
   const [selectedCategory, setSelectedCategory] = useState("all")
+  const [selectedMemberId, setSelectedMemberId] = useState("all")
+  const { data: feed, members: memberOpts, loading } = useActivityFeed<AppsFeed>("apps", selectedMemberId)
+
+  const appsSource = feed?.apps ?? []
+  const membersSource = feed?.members ?? []
 
   const filteredApps =
-    selectedCategory === "all" ? appUsageData : appUsageData.filter((app) => app.category === selectedCategory)
+    selectedCategory === "all" ? appsSource : appsSource.filter((app) => app.category === selectedCategory)
+  const hasData = appsSource.length > 0 || membersSource.length > 0
 
   const productiveTime = "28h 05m"
   const neutralTime = "26h 30m"
@@ -214,7 +224,7 @@ export function ActivityAppsContent() {
       { header: "Unproductive Time", key: "unproductiveTime", width: 18 },
     ]
     
-    const memberRows = memberAppUsage.map((member) => ({
+    const memberRows = membersSource.map((member) => ({
       member: member.member,
       topApp: member.topApp,
       productiveTime: member.productiveTime,
@@ -241,6 +251,15 @@ export function ActivityAppsContent() {
     })
     return () => registerExportHandler(null)
   }, [handleExport, registerExportHandler])
+
+  if (!loading && !hasData) {
+    return (
+      <ActivityEmptyState
+        title="No app activity yet"
+        description="Desktop app usage is recorded while your timer is Active. Install and link the desktop agent, then start tracking."
+      />
+    )
+  }
 
   return (
     <div className="space-y-6">
@@ -421,7 +440,7 @@ export function ActivityAppsContent() {
             <p className="text-sm text-slate-500">Productivity breakdown per team member</p>
           </div>
           <div className="divide-y divide-slate-100">
-            {memberAppUsage.map((member, index) => (
+            {membersSource.map((member, index) => (
               <motion.div
                 key={member.member}
                 initial={{ opacity: 0, x: 20 }}

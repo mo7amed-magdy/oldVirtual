@@ -446,3 +446,14 @@ erDiagram
 | Invoicing | Custom, notes, net terms, tax rate | CLIENT_INVOICING.* | When custom override enabled |
 | Invoicing | Auto invoicing + amount basis, fixed amount, frequency, delay, reminder, line items, toggles | CLIENT_INVOICING.* | Includes auto_fixed_amount |
 | (list) | Active / archived | CLIENTS.status | Not in modal; used on clients table |
+
+## Activity tracking (sessions, screenshots, apps, URLs)
+
+| Collection | Purpose |
+|------------|---------|
+| ACTIVITY_SESSIONS | Per-member timer session (`active` / `idle` / `stopped`), `active_seconds`, `idle_seconds` |
+| ACTIVITY_SCREENSHOTS | Captured thumbnails while tracking (`member_id`, `session_id`, `image_data`, `app_name`) |
+| ACTIVITY_APP_LOGS | App/tab usage segments while active |
+| ACTIVITY_URL_LOGS | URL visits while active |
+
+**Member presence:** `members.tracking_status` = `online` (logged in), `active` (timer running), `idle` (paused), `offline` (signed out). Stale after 120s without `last_presence_at` update.

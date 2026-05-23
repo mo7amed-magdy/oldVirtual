@@ -25,6 +25,7 @@ import { formatAuthError } from "@/lib/auth/format-auth-error"
 import { VT_EMAIL_FOR_SIGNIN, VT_REMEMBER_ME_FOR_SIGNIN } from "@/lib/auth/storage-keys"
 import { AuthErrorToastHost } from "@/components/Desktop-APP/auth-error-toast-host"
 import { MemberPresenceReporter } from "@/components/Desktop-APP/auth/member-presence-reporter"
+import { ActivityTrackingProvider } from "@/components/Desktop-APP/activity/activity-tracking-context"
 import {
   assertCanRegisterWithEmailAndPassword,
   assertCanSendEmailSignInLink,
@@ -359,6 +360,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
     withError(async () => {
       // Set presence to offline before signing out
       const { postMemberPresence } = await import("@/lib/auth/presence")
+      const { postActivitySession } = await import("@/lib/api/activity")
+      await postActivitySession("stop").catch(() => {})
       await postMemberPresence("offline")
       const auth = getFirebaseAuth()
       await firebaseSignOut(auth)
@@ -394,7 +397,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   return (
     <AuthContext.Provider value={value}>
-      {children}
+      <ActivityTrackingProvider>
+        {children}
+      </ActivityTrackingProvider>
       <AuthErrorToastHost message={authError} onDismiss={clearAuthError} />
       <MemberPresenceReporter />
     </AuthContext.Provider>

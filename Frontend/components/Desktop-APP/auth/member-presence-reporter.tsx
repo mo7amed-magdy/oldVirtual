@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef } from "react"
 import { useAuth } from "@/components/Desktop-APP/auth-context"
 import { postMemberPresence } from "@/lib/auth/presence"
 import { getApiBaseUrl } from "@/lib/api/url"
+import { getManualPresenceMode } from "@/lib/activity/presence-mode"
 
 const API_BASE = getApiBaseUrl()
 
@@ -24,7 +25,7 @@ export function MemberPresenceReporter() {
   const activityTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastActivityAtRef = useRef<number>(Date.now())
   const lastSentAtRef = useRef<number>(0)
-  const lastSentStatusRef = useRef<"tracking" | "idle" | "offline">("offline")
+  const lastSentStatusRef = useRef<"tracking" | "idle" | "active" | "online" | "offline">("offline")
   const consecutiveFailuresRef = useRef<number>(0)
   const lastFailureTimeRef = useRef<number>(0)
 
@@ -42,8 +43,18 @@ export function MemberPresenceReporter() {
       consecutiveFailuresRef.current = 0
     }
 
-    const msSinceActivity = now - lastActivityAtRef.current
-    const nextStatus: "tracking" | "idle" = msSinceActivity <= ACTIVE_WINDOW_MS ? "tracking" : "idle"
+    const manual = getManualPresenceMode()
+    let nextStatus: "tracking" | "idle" | "active" | "online"
+    if (manual === "active") {
+      nextStatus = "active"
+    } else if (manual === "idle") {
+      nextStatus = "idle"
+    } else if (manual === "online") {
+      nextStatus = "online"
+    } else {
+      const msSinceActivity = now - lastActivityAtRef.current
+      nextStatus = msSinceActivity <= ACTIVE_WINDOW_MS ? "tracking" : "idle"
+    }
     const unchanged = nextStatus === lastSentStatusRef.current
     const tooSoon = now - lastSentAtRef.current < MIN_SEND_GAP_MS
     if (!force && unchanged && tooSoon) return
@@ -72,7 +83,7 @@ export function MemberPresenceReporter() {
       clearTimeout(activityTimerRef.current)
     }
     activityTimerRef.current = setTimeout(() => {
-      if (lastSentStatusRef.current !== "tracking") {
+      if (getManualPresenceMode() == null && lastSentStatusRef.current !== "tracking") {
         sendPresence()
       }
     }, ACTIVITY_DEBOUNCE_MS)

@@ -276,7 +276,7 @@ export function TasksTimelineCalendar({
     () =>
       tasks
         .filter((task) => {
-          if (!showCompleted && task.completed) return false
+          if (!showCompleted && (task.completed || task.status === "done")) return false
           if (search && !task.title.toLowerCase().includes(search.toLowerCase())) return false
           return !!task.dueDate
         })
@@ -287,7 +287,7 @@ export function TasksTimelineCalendar({
   const withoutDue = useMemo(
     () =>
       tasks.filter((task) => {
-        if (!showCompleted && task.completed) return false
+        if (!showCompleted && (task.completed || task.status === "done")) return false
         if (search && !task.title.toLowerCase().includes(search.toLowerCase())) return false
         return !task.dueDate
       }),

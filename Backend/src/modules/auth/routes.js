@@ -131,8 +131,8 @@ export async function routeAuth(req, res, url, origin) {
       return true;
     }
     const raw = typeof body.trackingStatus === "string" ? body.trackingStatus.trim().toLowerCase() : "idle";
-    const allowed = new Set(["idle", "tracking", "active", "offline"]);
-    const trackingStatus = raw === "active" ? "tracking" : allowed.has(raw) ? raw : "idle";
+    const allowed = new Set(["idle", "tracking", "active", "offline", "online"]);
+    const trackingStatus = allowed.has(raw) ? raw : "idle";
     try {
       const decoded = await auth.verifyIdToken(idToken);
       const userRecord = await auth.getUser(decoded.uid);

@@ -1,6 +1,8 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { useActivityFeed } from "@/hooks/use-activity-feed"
+import { ActivityEmptyState } from "./activity-empty-state"
 import { motion } from "framer-motion"
 import { Search, Globe, ExternalLink, Clock, TrendingUp, TrendingDown, Eye, EyeOff, Shield } from "lucide-react"
 import { useStandardReportLayout } from "@/components/Desktop-APP/reports/standard-report-layout"
@@ -173,16 +175,20 @@ const getCategoryBadge = (category: string) => {
 export function ActivityURLsContent() {
   const { dateLabel, rangeStart, registerExportHandler } = useStandardReportLayout()
   const [selectedCategory, setSelectedCategory] = useState("all")
+  const [selectedMemberId, setSelectedMemberId] = useState("all")
   const [showBlocked, setShowBlocked] = useState(false)
+  const { data: liveUrls, loading } = useActivityFeed<URLUsage[]>("urls", selectedMemberId)
+
+  const urlsSource = liveUrls ?? []
 
   const filteredURLs =
-    selectedCategory === "all" ? urlData : urlData.filter((url) => url.category === selectedCategory)
+    selectedCategory === "all" ? urlsSource : urlsSource.filter((url) => url.category === selectedCategory)
+  const hasData = urlsSource.length > 0
 
-  // Calculate totals
+  const totalVisits = urlsSource.reduce((acc, url) => acc + url.visits, 0)
   const productiveTime = "24h 20m"
   const neutralTime = "2h 50m"
   const unproductiveTime = "2h 55m"
-  const totalVisits = urlData.reduce((acc, url) => acc + url.visits, 0)
 
   const handleExport = useCallback(async () => {
     const ExcelJS = await import("exceljs")
@@ -256,6 +262,15 @@ export function ActivityURLsContent() {
     })
     return () => registerExportHandler(null)
   }, [handleExport, registerExportHandler])
+
+  if (!loading && !hasData) {
+    return (
+      <ActivityEmptyState
+        title="No URL activity yet"
+        description="Browser URLs are captured by the desktop agent while your timer is Active (Chrome/Edge on Windows)."
+      />
+    )
+  }
 
   return (
     <div className="space-y-6">
