@@ -3,6 +3,23 @@ export type RequestOptions = {
   retries?: number
 }
 
+/** Standard Backend JSON envelope (`compat`, `schema`, feature routes). */
+export type ApiEnvelope<T> = {
+  success?: boolean
+  error?: string
+  data?: T
+  members?: T
+  member?: T
+  invites?: T
+  invite?: T
+  options?: T
+}
+
+export function pickEnvelopePayload<T>(json: ApiEnvelope<T> | null | undefined): T | undefined {
+  if (!json) return undefined
+  return json.data ?? json.member ?? json.members ?? json.invite ?? json.invites ?? json.options
+}
+
 export async function readJsonSafe<T>(res: Response): Promise<T | null> {
   try {
     return (await res.json()) as T

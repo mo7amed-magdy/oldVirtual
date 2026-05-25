@@ -3,6 +3,10 @@ import type { FirebaseOptions } from "firebase/app"
 
 let cached: FirebaseOptions | null = null
 
+export function clearFirebaseWebConfigCache(): void {
+  cached = null
+}
+
 /**
  * Fetches the public Firebase web config from the Backend (not embedded in the client bundle as secrets).
  * Same values the Firebase client SDK would read from `NEXT_PUBLIC_*` in a monolithic app.

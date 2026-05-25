@@ -1,14 +1,24 @@
 import crypto from "node:crypto";
 import { FieldValue } from "firebase-admin/firestore";
-import { getAuthAdmin, getDb } from "../../config/firebase.js";
-import { readJsonBody } from "../../shared/http/read-json-body.js";
-import { sendJson } from "../../shared/http/response.js";
-import { normalizeDoc } from "../schema/service/schema-crud.service.js";
-import { USER_PROFILES_COLLECTION } from "../auth/profile-collection-name.js";
-import { upsertProfileFromUserRecord } from "../auth/profile-sync.js";
-import { assertEmailCanUseMemberInviteOrPreprovision, validateEmailsForAddMembersFlow } from "./eligibility.js";
-import { recordMemberRelationship } from "../member-relationships/service.js";
-import { ensureMemberLinkedRecordsForUserRecord } from "./ensure-member-linked-records.js";
+import { getAuthAdmin, getDb } from "../../../config/firebase.js";
+import { readJsonBody } from "../../../http/read-json-body.js";
+import { sendJson } from "../../../http/response.js";
+import { normalizeDoc } from "../../schema/service/schema-crud.service.js";
+import { USER_PROFILES_COLLECTION } from "../../auth/profile-collection-name.js";
+import { upsertProfileFromUserRecord } from "../../auth/profile-sync.js";
+import { assertEmailCanUseMemberInviteOrPreprovision, validateEmailsForAddMembersFlow } from "../services/eligibility.js";
+import { recordMemberRelationship } from "../../member-relationships/service.js";
+import { ensureMemberLinkedRecordsForUserRecord } from "../services/ensure-member-linked-records.js";
+import {
+  deletePendingAuthProjects,
+  getInviteProjectIds,
+  getPendingAuthProjectIds,
+  resolveRoleIdByName,
+  syncInviteProjects,
+  syncMemberPrimaryRole,
+  syncPendingAuthProjects,
+  syncProjectMembersForMember,
+} from "../services/relation-sync.js";
 
 const PENDING_AUTH = "pending_auth_members";
 
@@ -74,21 +84,18 @@ async function promotePendingMemberCore(db, auth, uid) {
     updated_by: "",
     updated_at: new Date(),
     firebase_uid: uid,
-    role: "User",
   };
-  if (typeof p.role_name === "string" && p.role_name) memberPayload.role = p.role_name;
+  const roleName = typeof p.role_name === "string" && p.role_name ? p.role_name : "User";
+  memberPayload.role_id = await resolveRoleIdByName(db, roleName);
   if (typeof p.pay_rate === "number" && !Number.isNaN(p.pay_rate)) memberPayload.pay_rate = p.pay_rate;
 
-  // Extract projects from CSV field
-  const projectIdsCsv = typeof p.project_ids_csv === "string" ? p.project_ids_csv : "";
-  const projects = projectIdsCsv ? projectIdsCsv.split(",").filter((x) => x.trim()) : [];
-
-  // Add projects to member payload
-  if (projects.length > 0) {
-    memberPayload.projects = projects;
-  }
+  const projects = await getPendingAuthProjectIds(db, uid);
 
   await db.collection("members").doc(memberId).set(memberPayload);
+  await syncMemberPrimaryRole(db, memberId, roleName, typeof p.created_by_uid === "string" ? p.created_by_uid : "");
+  if (projects.length > 0) {
+    await syncProjectMembersForMember(db, memberId, projects, typeof p.created_by_uid === "string" ? p.created_by_uid : "");
+  }
 
   // Record relationship: who added this member
   const createdByUid = typeof p.created_by_uid === "string" ? p.created_by_uid : "";
@@ -113,6 +120,7 @@ async function promotePendingMemberCore(db, auth, uid) {
   }
 
   await pendRef.delete();
+  await deletePendingAuthProjects(db, uid);
   const profileRef = db.collection(USER_PROFILES_COLLECTION).doc(uid);
   await profileRef.set({ must_change_password: false, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
   const userRecord = await auth.getUser(uid);
@@ -167,6 +175,7 @@ export async function routeMemberInvites(req, res, url, origin) {
     }
     try {
       await pendRef.delete();
+      await deletePendingAuthProjects(db, uid);
       try {
         await auth.deleteUser(uid);
       } catch (e) {
@@ -289,6 +298,7 @@ export async function routeMemberInvites(req, res, url, origin) {
       const memberId = crypto.randomUUID();
       const roleName = typeof row.role_name === "string" ? row.role_name : "User";
       const payRate = typeof row.pay_rate === "number" && !Number.isNaN(row.pay_rate) ? row.pay_rate : 0;
+      const inviteProjects = await getInviteProjectIds(db, inv.id);
       const memberPayload = {
         id: memberId,
         first_name: email.split("@")[0] || "Member",
@@ -303,16 +313,23 @@ export async function routeMemberInvites(req, res, url, origin) {
         created_by_uid: typeof row.created_by_uid === "string" ? row.created_by_uid : "",
         updated_by: "",
         updated_at: new Date(),
-        role: roleName,
+        role_id: await resolveRoleIdByName(db, roleName),
         pay_rate: payRate,
         firebase_uid: uid,
-        projects: row.projects || [],
       };
       await db.collection("members").doc(memberId).set(memberPayload);
+      await syncMemberPrimaryRole(db, memberId, roleName, typeof row.created_by_uid === "string" ? row.created_by_uid : "");
+      if (inviteProjects.length > 0) {
+        await syncProjectMembersForMember(
+          db,
+          memberId,
+          inviteProjects,
+          typeof row.created_by_uid === "string" ? row.created_by_uid : "",
+        );
+      }
 
       // Record relationship: who invited this member
       const inviterUid = typeof row.created_by_uid === "string" ? row.created_by_uid : "";
-      const inviteProjects = row.projects || [];
       if (inviterUid) {
         try {
           const inviterQuery = await db.collection("members").where("firebase_uid", "==", inviterUid).limit(1).get();
@@ -369,13 +386,14 @@ export async function routeMemberInvites(req, res, url, origin) {
     const payRate = typeof body.payRate === "number" && !Number.isNaN(body.payRate) ? body.payRate : 0;
     const token = randomInviteToken();
     const id = crypto.randomUUID();
+    const role_id = await resolveRoleIdByName(db, roleName);
     const payload = {
       id,
       email: "",
       invite_token: token,
       invite_kind: "open_link",
       role_name: roleName,
-      project_ids_csv: projects.join(","),
+      role_id,
       pay_rate: payRate,
       currency: "USD",
       status: "pending_signup",
@@ -386,6 +404,9 @@ export async function routeMemberInvites(req, res, url, origin) {
       updated_by: "",
     };
     await db.collection("invites").doc(id).set(payload);
+    if (projects.length > 0) {
+      await syncInviteProjects(db, id, projects, typeof body.createdBy === "string" ? body.createdBy : "");
+    }
     const base =
       typeof body.appOrigin === "string" && body.appOrigin.startsWith("http")
         ? body.appOrigin.replace(/\/$/, "")
@@ -442,11 +463,13 @@ export async function routeMemberInvites(req, res, url, origin) {
         email,
         display_name: name,
         role_name: roleName,
-        project_ids_csv: projects.join(","),
         pay_rate: payRate,
         created_by_uid: createdByUid,
         created_at: new Date(),
       });
+      if (projects.length > 0) {
+        await syncPendingAuthProjects(db, uid, projects);
+      }
       await db.collection(USER_PROFILES_COLLECTION).doc(uid).set(
         {
           uid,

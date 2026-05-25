@@ -4,9 +4,10 @@ import { useMemo, useRef, type Dispatch, type SetStateAction } from "react"
 import { motion } from "framer-motion"
 import { ChevronUp, ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { ALL_MEMBER_COLS } from "@/constants/people/members"
 import type { Member, MemberPatchBody, MemberEntryAction } from "@/types/people/members"
 import { PEOPLE_TABLE_ROWS_PER_PAGE } from "../../shared/constants"
-import { usePaginatedTable } from "../../shared/hooks"
+import { usePaginatedTable, useAutoHiddenTableColumns, MEMBER_COL_AUTO_HIDE_PRIORITY, MEMBER_COL_MIN_WIDTH } from "../../shared/hooks"
 import {
   PaginatedTableShell,
   PeopleTableScroll,
@@ -21,6 +22,7 @@ export function MembersTab({
   members,
   onRemoveMember,
   onPatchMember,
+  onSaveProfile,
   onNavigate,
   enabledCols,
   selected,
@@ -44,6 +46,7 @@ export function MembersTab({
   members: Member[]
   onRemoveMember: (id: string) => void | Promise<void>
   onPatchMember: (id: string, body: MemberPatchBody) => Promise<Member | undefined>
+  onSaveProfile?: (id: string, payload: import("@/lib/api/members").MemberProfilePayload) => Promise<Member>
   onNavigate?: (id: string) => void
   enabledCols: Set<string>
   selected: Set<string>
@@ -106,8 +109,12 @@ export function MembersTab({
             bVal = b.dateAdded
             break
           case "teams":
-            aVal = (a.teams || []).join(", ")
-            bVal = (b.teams || []).join(", ")
+            aVal = a.teams ?? 0
+            bVal = b.teams ?? 0
+            break
+          case "phone":
+            aVal = a.phone || ""
+            bVal = b.phone || ""
             break
           case "email":
             aVal = a.email
@@ -135,22 +142,28 @@ export function MembersTab({
     return result
   }, [members, search, sortCol, sortDir, currentUserMemberId])
 
-  const colConfig = [
-    { key: "status", label: "Status" },
-    { key: "role", label: "Role" },
-    { key: "projects", label: "Projects" },
-    { key: "payment", label: "Payment" },
-    { key: "limits", label: "Limits" },
-    { key: "date_added", label: "Date added" },
-    { key: "teams", label: "Teams" },
-    { key: "email", label: "Email" },
-  ]
+  const colConfig = ALL_MEMBER_COLS
 
-  const containerRef = useRef<HTMLDivElement>(null)
+  const tableBodyRef = useRef<HTMLDivElement>(null)
   const { currentPage, setCurrentPage, totalPages, visibleRows, fillsRemaining } = usePaginatedTable(
     filtered,
     rowsPerPage,
-    containerRef
+    tableBodyRef,
+  )
+
+  const fixedTableWidth =
+    (canManage ? 52 : 0) + 260 + (showActionsColumn ? 52 : 0)
+  const autoHiddenCols = useAutoHiddenTableColumns(
+    tableBodyRef,
+    enabledCols,
+    colOrder,
+    MEMBER_COL_AUTO_HIDE_PRIORITY,
+    MEMBER_COL_MIN_WIDTH,
+    fixedTableWidth,
+  )
+  const visibleColKeys = useMemo(
+    () => colOrder.filter((key) => enabledCols.has(key) && !autoHiddenCols.has(key)),
+    [colOrder, enabledCols, autoHiddenCols],
   )
 
   const allSelected = canManage && visibleRows.length > 0 && visibleRows.every(m => selected.has(m.id))
@@ -162,7 +175,7 @@ export function MembersTab({
   function toggleOne(id: string) { setSelected(prev => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s }) }
 
   return (
-    <div ref={containerRef} className="flex h-full min-h-0 w-full flex-1 flex-col">
+    <div className="flex h-full min-h-0 w-full flex-1 flex-col">
       <PaginatedTableShell
         isDark={isDark}
         fillsRemaining={fillsRemaining}
@@ -182,7 +195,7 @@ export function MembersTab({
         }
       >
         {filtered.length > 0 ? (
-          <PeopleTableScroll fillsRemaining={fillsRemaining} visibleRowCount={visibleRows.length}>
+          <PeopleTableScroll visibleRowCount={visibleRows.length} scrollRef={tableBodyRef}>
             {(rowH) => (
           <table className="w-full">
             <thead>
@@ -198,7 +211,7 @@ export function MembersTab({
                     {sortCol === "name" && (sortDir === "asc" ? <ChevronUp className={cn("w-3.5 h-3.5", isDark ? "text-[#4be277]" : "text-blue-500")} /> : <ChevronDown className={cn("w-3.5 h-3.5", isDark ? "text-[#4be277]" : "text-blue-500")} />)}
                   </button>
                 </th>
-                {colOrder.filter(key => enabledCols.has(key)).map(key => {
+                {visibleColKeys.map(key => {
                   const config = colConfig.find(c => c.key === key)
                   if (!config) return null
                   return (
@@ -240,14 +253,14 @@ export function MembersTab({
                     )}
                     <td className={peopleTableCellClass("px-4", rowH)}>
                       <div className="flex items-center gap-3">
-                        <Avatar initials={member.avatar} color={member.avatarColor} isDark={isDark} />
+                        <Avatar initials={member.avatar} color={member.avatarColor} imageUrl={member.avatarUrl} alt={member.name} isDark={isDark} />
                         <div>
                           <p className={cn("text-sm font-semibold", isDark ? "text-[#dce1fb]" : "text-slate-700")}>{member.name}</p>
                           <p className={cn("text-xs", isDark ? "text-[#bccbb9]" : "text-slate-400")}>{member.email}</p>
                         </div>
                       </div>
                     </td>
-                    {colOrder.filter(key => enabledCols.has(key)).map(key => {
+                    {visibleColKeys.map(key => {
                       if (key === "status") return <td key="status" className={peopleTableCellClass("px-4", rowH)}><StatusDot status={member.trackingStatus} isDark={isDark} /></td>
                       if (key === "role") {
                         const displayRole = member.role === "User" ? "Viewer" : member.role
@@ -257,7 +270,8 @@ export function MembersTab({
                       if (key === "payment") return <td key="payment" className={peopleTableCellClass(cn("px-4 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600"), rowH)}>{member.payment}</td>
                       if (key === "limits") return <td key="limits" className={peopleTableCellClass(cn("px-4 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600"), rowH)}>{member.limits}</td>
                       if (key === "date_added") return <td key="date_added" className={peopleTableCellClass(cn("px-4 text-sm whitespace-nowrap", isDark ? "text-[#bccbb9]" : "text-slate-600"), rowH)}>{member.dateAdded}</td>
-                      if (key === "teams") return <td key="teams" className={peopleTableCellClass(cn("px-4 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600"), rowH)}>{(member.teams || []).join(", ")}</td>
+                      if (key === "teams") return <td key="teams" className={peopleTableCellClass(cn("px-4 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600"), rowH)}>{member.teams ?? 0}</td>
+                      if (key === "phone") return <td key="phone" className={peopleTableCellClass(cn("px-4 text-sm whitespace-nowrap", isDark ? "text-[#bccbb9]" : "text-slate-600"), rowH)}>{member.phone?.trim() || "—"}</td>
                       if (key === "email") return <td key="email" className={peopleTableCellClass(cn("px-4 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600"), rowH)}>{member.email}</td>
                       return null
                     })}
@@ -266,6 +280,7 @@ export function MembersTab({
                         <MemberRowMenu
                           member={member}
                           onPatchMember={onPatchMember}
+                          onSaveProfile={onSaveProfile}
                           onRemoveMember={onRemoveMember}
                           onNavigate={onNavigate}
                           allowedEntries={getRowAllowedEntries?.(member)}

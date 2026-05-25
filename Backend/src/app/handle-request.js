@@ -1,12 +1,14 @@
 import { getDb } from "../config/firebase.js";
-import { applyCors, corsHeaders } from "../shared/http/cors.js";
+import { applyCors, corsHeaders } from "../http/cors.js";
 import { routeAuth } from "../modules/auth/routes.js";
-import { routeMemberInvites } from "../modules/members/member-invites.routes.js";
+import { routeMemberInvites } from "../modules/members/routes/member-invites.routes.js";
 import { routeMemberRelationships } from "../modules/member-relationships/routes.js";
 import { routeMemberOnboarding } from "../modules/member-onboarding/routes.js";
 import { routeSchemaCrud } from "../modules/schema/routes.js";
 import { routeCompatibility } from "../modules/compat/routes.js";
 import { routeActivity } from "../modules/activity/routes.js";
+import { routeProjects } from "../modules/projects/routes.js";
+import { routeClients } from "../modules/clients/routes.js";
 
 export async function handleRequest(req, res) {
   const origin = req.headers.origin;
@@ -54,6 +56,8 @@ export async function handleRequest(req, res) {
     if (await routeMemberRelationships(req, res, url, origin)) return;
     if (await routeMemberOnboarding(req, res, url, origin)) return;
     if (await routeActivity(req, res, url, origin)) return;
+    if (await routeProjects(req, res, url, db, origin)) return;
+    if (await routeClients(req, res, url, db, origin)) return;
     if (await routeCompatibility(req, res, url, db, origin)) return;
     if (await routeSchemaCrud(req, res, url, db, origin)) return;
   }

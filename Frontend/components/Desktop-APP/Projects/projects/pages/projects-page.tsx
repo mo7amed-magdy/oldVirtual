@@ -1,28 +1,20 @@
 "use client"
 
-import { useEffect, useMemo, useState, useRef, type FormEvent, type ReactNode } from "react"
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import {
-  Search,
   Upload,
   Plus,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Users,
-  User,
-  CheckSquare,
-  DollarSign,
-  UserCog,
-  MoreHorizontal,
-  Archive,
-  Pencil,
-  Trash2,
-  Copy,
   FolderOpen,
   FolderArchive,
   Info,
   X,
+  Table2,
+  Check,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import {
@@ -30,42 +22,52 @@ import {
   createProjectWithDetails,
   deleteProject as deleteProjectApi,
   fetchEnrichedProjects,
+  fetchProjectForEdit,
+  getProjectFormConfig,
+  getProjectTeams,
+  updateProjectWithDetails,
+  type ProjectTeamOption,
   type CreateProjectFormPayload,
   type EnrichedProjectListContext,
+  type ProjectFormConfig,
+  type ProjectFormTab,
 } from "@/lib/api"
 import type { Team } from "@/lib/api/teams"
 import { useAuth } from "@/components/Desktop-APP/auth-context"
+import { usePageSearch } from "@/components/Desktop-APP/page-search-context"
 import { useTheme } from "@/components/Desktop-APP/theme-context"
 import { dark, light } from "@/constants/ui/people"
-import { PEOPLE_TABLE_ROWS_PER_PAGE } from "@/components/Desktop-APP/people/shared/constants"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/Desktop-APP/ui/dropdown-menu"
-import { useCachedMultiList, usePaginatedTable } from "@/components/Desktop-APP/people/shared/hooks"
 import {
-  PeopleTableScroll,
-  TablePagination,
-  peopleTableCellClass,
-  peopleTableRowStyle,
-} from "@/components/Desktop-APP/people/shared/ui"
-import { FORM_SCROLL_HIDDEN } from "../../shared/form-styles"
-import { DatePickerField, MultiSelectField, SelectField } from "../../shared/primitives"
+  ALL_PROJECT_COLS,
+  DEFAULT_ENABLED_PROJECT_COLS,
+  DEFAULT_PROJECT_COL_ORDER,
+} from "@/constants/Projects/projects-table"
+import { PROJECTS_TABLE_ROW_CAP_BY_BREAKPOINT } from "@/constants/Projects/projects-table"
+import { useResponsiveRowCap } from "@/components/Desktop-APP/people/shared/hooks/use-responsive-row-cap"
+import {
+  PageSearchDismissButton,
+  PageSearchInput,
+  PageSearchToggleButton,
+  useResponsivePageSearch,
+} from "@/components/Desktop-APP/people/shared/ui/responsive-page-search"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/Desktop-APP/ui/dropdown-menu"
+import { useCachedMultiList } from "@/components/Desktop-APP/people/shared/hooks"
+import {
+  FORM_GRID,
+  FORM_STACK,
+  FORM_SCROLL_HIDDEN,
+  useClientFormTheme,
+} from "../../shared/form-styles"
+import { DatePickerField, FormField, IconTooltip, SelectField, Toggle } from "../../shared/primitives"
+import { AddProjectDynamicFields } from "../components/add-project-dynamic-fields"
 import { ProjectNamesPreviewButton } from "../components/project-names-preview-button"
 import { fetchUserTeams } from "../lib/fetch-user-teams"
-import { rowTransition, slideUp, toolbarEnter } from "../lib/motion"
-import { ProjectsSkeleton } from "../skeletons"
+import { rowTransition, toolbarEnter } from "../lib/motion"
+import { ProjectModalSkeleton, ProjectsSkeleton } from "../skeletons"
+import { ProjectsTab } from "../tables/projects-tab"
+import type { ProjectListItem as Project } from "../types/list"
 
-const MODAL_SCROLL_HIDDEN = cn("min-h-0 flex-1 px-7 py-6", FORM_SCROLL_HIDDEN)
-
-interface Project {
-  id: string
-  name: string
-  color: string
-  status: "active" | "archived"
-  teams: string[]
-  members: number
-  memberLimit: number | null
-  todos: { done: number; total: number }
-  budget: { spent: number; total: number | null; currency: string } | null
-}
+const MODAL_BODY_CLASS = cn("min-h-0 flex-1 px-5 py-5", FORM_SCROLL_HIDDEN)
 
 interface AddProjectFormState {
   projectNames: string
@@ -73,12 +75,12 @@ interface AddProjectFormState {
   disableActivity: boolean
   allowProjectTracking: boolean
   disableIdleTime: boolean
-  client: string
+  clientId: string
   teams: string[]
-  managers: string
-  users: string
-  viewers: string
-  members: number
+  managers: string[]
+  users: string[]
+  viewers: string[]
+  members: string[]
   memberLimit: string
   hasBudget: boolean
   budgetType: string
@@ -92,7 +94,7 @@ interface AddProjectFormState {
   budgetNotifyMembers: boolean
   memberLimitNotifyAt: string
   memberLimitNotifyMembers: boolean
-  memberLimitMembers: string
+  memberLimitMembers: string[]
   memberLimitType: string
   memberLimitBasedOn: string
   memberLimitResets: string
@@ -104,119 +106,50 @@ interface AddProjectFormState {
 
 const BATCH_ACTIONS = ["Archive selected", "Delete selected", "Export selected", "Set member limit"]
 const PROJECT_COLOR_POOL = ["#6366f1", "#22c55e", "#f59e0b", "#ec4899", "#14b8a6", "#8b5cf6", "#0ea5e9"]
-const ADD_PROJECT_TABS = ["general", "members", "budget", "teams"] as const
-type AddProjectTab = (typeof ADD_PROJECT_TABS)[number]
+const DEFAULT_ADD_PROJECT_TABS: ProjectFormTab[] = [
+  { key: "general", label: "GENERAL" },
+  { key: "members", label: "MEMBERS" },
+  { key: "budget", label: "BUDGET & LIMITS" },
+  { key: "teams", label: "TEAMS" },
+]
+type AddProjectTab = string
 type BudgetLimitsTab = "project-budget" | "member-limits"
 
-function formatBudget(n: number) {
-  if (n >= 1000) return `$${(n / 1000).toFixed(1)}k`
-  return `$${n}`
-}
-
-function BudgetBar({ spent, total }: { spent: number; total: number }) {
-  const pct = Math.min(Math.round((spent / total) * 100), 100)
-  const color = pct >= 90 ? "bg-red-400" : pct >= 70 ? "bg-amber-400" : "bg-emerald-400"
-  return (
-    <div className="flex items-center gap-2">
-      <div className="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-        <div className={cn("h-full rounded-full", color)} style={{ width: `${pct}%` }} />
-      </div>
-      <span className="text-xs text-slate-500">{formatBudget(spent)}<span className="text-slate-300">/{formatBudget(total)}</span></span>
-    </div>
-  )
-}
-
-function TodoProgress({ done, total, isDark }: { done: number; total: number; isDark: boolean }) {
-  const pct = total === 0 ? 0 : Math.round((done / total) * 100)
-  const all = pct === 100
-  return (
-    <div className="flex items-center gap-2">
-      <span
-        className={cn(
-          "text-xs font-medium",
-          all ? (isDark ? "text-[#4be277]" : "text-emerald-600") : isDark ? "text-[#dce1fb]" : "text-slate-600",
-        )}
-      >
-        {done}
-        <span className={cn("font-normal", isDark ? "text-[#3d4a3d]" : "text-slate-300")}>/{total}</span>
-      </span>
-      {all ? (
-        <span
-          className={cn(
-            "rounded-full px-1.5 py-0.5 text-[10px] font-medium",
-            isDark ? "bg-[#4be277]/15 text-[#4be277]" : "bg-emerald-50 text-emerald-600",
-          )}
-        >
-          Done
-        </span>
-      ) : null}
-    </div>
-  )
-}
-
-function MemberLimit({ members, limit, isDark }: { members: number; limit: number | null; isDark: boolean }) {
-  if (limit === null) return <span className={cn("text-xs", isDark ? "text-[#3d4a3d]" : "text-slate-400")}>—</span>
-  const atLimit = members >= limit
-  return (
-    <span className={cn("text-xs font-medium", atLimit ? "text-red-500" : isDark ? "text-[#dce1fb]" : "text-slate-600")}>
-      {members}
-      <span className={isDark ? "text-[#3d4a3d]" : "text-slate-300"}>/{limit}</span>
-    </span>
-  )
-}
-
-function TeamBadge({ name, isDark }: { name: string; isDark: boolean }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium",
-        isDark ? "bg-[#2e3447] text-[#bccbb9]" : "bg-slate-100 text-slate-500",
-      )}
-    >
-      {name}
-    </span>
-  )
-}
-
-function ModalLabel({
-  children,
-  required,
-  withInfo,
-}: {
-  children: string
-  required?: boolean
-  withInfo?: boolean
-}) {
-  return (
-    <span className="mb-1.5 inline-flex items-center gap-1 text-[12px] font-semibold uppercase tracking-wide text-slate-500">
-      {children}{required ? "*" : ""}
-      {withInfo ? <Info className="h-3.5 w-3.5 text-slate-400" /> : null}
-    </span>
-  )
-}
-
-function ModalTextInput({
-  value,
-  onChange,
-  placeholder,
-  className,
-}: {
-  value: string
-  onChange: (value: string) => void
-  placeholder?: string
-  className?: string
-}) {
-  return (
-    <input
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      placeholder={placeholder}
-      className={cn(
-        "w-full rounded-md border border-slate-300 bg-white px-4 py-2.5 text-base text-slate-800 placeholder:text-slate-400 focus:border-[#2CA3EA] focus:outline-none",
-        className
-      )}
-    />
-  )
+function createDefaultAddForm(): AddProjectFormState {
+  return {
+    projectNames: "",
+    billable: true,
+    disableActivity: false,
+    allowProjectTracking: true,
+    disableIdleTime: false,
+    clientId: "",
+    teams: [],
+    managers: [],
+    users: [],
+    viewers: [],
+    members: [],
+    memberLimit: "",
+    hasBudget: true,
+    budgetType: "",
+    budgetBasedOn: "",
+    budgetResets: "Never",
+    budgetNotifyAt: "",
+    budgetWhoToNotify: "",
+    budgetStopTimersAt: "",
+    budgetStartDate: "",
+    budgetIncludeNonBillable: true,
+    budgetNotifyMembers: false,
+    memberLimitNotifyAt: "80",
+    memberLimitNotifyMembers: true,
+    memberLimitMembers: [],
+    memberLimitType: "",
+    memberLimitBasedOn: "",
+    memberLimitResets: "Never",
+    memberLimitStartDate: "",
+    includeNonBillableTime: true,
+    budgetSpent: 0,
+    budgetTotal: "5000",
+  }
 }
 
 function toSelectOptions(items: string[], placeholder = "Select") {
@@ -237,128 +170,20 @@ function ProjectModalSelect({
   return <SelectField value={value} onChange={onChange} options={toSelectOptions(options, placeholder)} />
 }
 
-function ProjectModalDateField({
+function SettingToggleRow({
+  checked,
+  onChange,
   label,
-  withInfo,
-  value,
-  onChange,
-}: {
-  label: string
-  withInfo?: boolean
-  value: string
-  onChange: (date: string) => void
-}) {
-  return (
-    <div className="min-w-0">
-      <ModalLabel withInfo={withInfo}>{label}</ModalLabel>
-      <DatePickerField value={value} onChange={onChange} placeholder="Select date" />
-    </div>
-  )
-}
-
-function ToggleSwitch({
-  checked,
-  onChange,
-  disabled,
 }: {
   checked: boolean
   onChange: (next: boolean) => void
-  disabled?: boolean
+  label: ReactNode
 }) {
+  const theme = useClientFormTheme()
   return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={cn(
-        "relative inline-flex h-5 w-8 items-center rounded-full transition-colors",
-        checked ? "bg-[#39A4E8]" : "bg-slate-300",
-        disabled && "cursor-not-allowed opacity-60"
-      )}
-      aria-pressed={checked}
-    >
-      <span
-        className={cn(
-          "inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform",
-          checked ? "translate-x-4" : "translate-x-0.5"
-        )}
-      />
-    </button>
-  )
-}
-
-function ModalBudgetToggleRow({
-  checked,
-  onChange,
-  children,
-}: {
-  checked: boolean
-  onChange: (next: boolean) => void
-  children: ReactNode
-}) {
-  return (
-    <div className="flex items-center gap-3 text-sm text-slate-700">
-      <ToggleSwitch checked={checked} onChange={onChange} />
-      {children}
-    </div>
-  )
-}
-
-function RowMenu({
-  project,
-  onArchive,
-  onDelete,
-  isDark,
-}: {
-  project: Project
-  onArchive: () => void
-  onDelete: () => void
-  isDark: boolean
-}) {
-  const t = isDark ? dark : light
-  const [open, setOpen] = useState(false)
-  const items = [
-    { icon: <Pencil className="w-3.5 h-3.5" />, label: "Edit", action: () => setOpen(false) },
-    { icon: <Copy className="w-3.5 h-3.5" />, label: "Duplicate", action: () => setOpen(false) },
-    { icon: <Archive className="w-3.5 h-3.5" />, label: project.status === "active" ? "Archive" : "Unarchive", action: () => { onArchive(); setOpen(false) } },
-    { icon: <Trash2 className="w-3.5 h-3.5" />, label: "Delete", action: () => { onDelete(); setOpen(false) }, danger: true },
-  ]
-  return (
-    <div className="relative">
-      <DropdownMenu open={open} onOpenChange={setOpen}>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation()
-            }}
-            className={cn(
-              "rounded-lg p-1.5 opacity-0 transition-all group-hover:opacity-100 data-[state=open]:opacity-100",
-              isDark ? "hover:bg-[#2e3447]" : "hover:bg-slate-100",
-            )}
-          >
-            <MoreHorizontal className={cn("h-4 w-4", isDark ? "text-[#bccbb9]" : "text-slate-400")} />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className={cn("w-40 rounded-xl border py-1 shadow-lg", t.menuBg)}>
-          {items.map((item) => (
-            <DropdownMenuItem
-              key={item.label}
-              onClick={(e) => {
-                e.stopPropagation()
-                item.action()
-              }}
-              className={cn(
-                "flex items-center gap-2.5 px-3 py-2 text-xs transition-colors cursor-pointer rounded-none",
-                item.danger ? t.menuItemDanger : t.menuItem,
-              )}
-            >
-              {item.icon}
-              {item.label}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
+    <div className="flex items-center justify-between gap-3">
+      <span className={cn("inline-flex items-center gap-1 text-sm", theme.bodyText)}>{label}</span>
+      <Toggle checked={checked} onChange={() => onChange(!checked)} />
     </div>
   )
 }
@@ -412,11 +237,13 @@ function formStateToPayload(
     disableActivity: addForm.disableActivity,
     allowProjectTracking: addForm.allowProjectTracking,
     disableIdleTime: addForm.disableIdleTime,
-    clientName: addForm.client,
+    clientId: addForm.clientId,
     teamIds: addForm.teams,
-    managersNotes: addForm.managers,
-    usersNotes: addForm.users,
-    viewersNotes: addForm.viewers,
+    managerIds: addForm.managers,
+    userIds: addForm.users,
+    viewerIds: addForm.viewers,
+    memberIds: addForm.members,
+    memberLimitMemberIds: addForm.memberLimitMembers,
     hasBudget: addForm.hasBudget,
     budgetType: addForm.budgetType,
     budgetBasedOn: addForm.budgetBasedOn,
@@ -434,7 +261,7 @@ function formStateToPayload(
     memberLimitStartDate: addForm.memberLimitStartDate,
     memberLimitNotifyAt: addForm.memberLimitNotifyAt,
     memberLimitNotifyMembers: addForm.memberLimitNotifyMembers,
-    memberLimitMembers: addForm.memberLimitMembers,
+    memberLimitMembers: addForm.memberLimit,
     budgetSpent: addForm.budgetSpent,
   }
 }
@@ -442,11 +269,64 @@ function formStateToPayload(
 export function ProjectsPage() {
   const { isDark } = useTheme()
   const t = isDark ? dark : light
+  const formTheme = useClientFormTheme()
   const { user } = useAuth()
   const [tab, setTab] = useState<"active" | "archived">("active")
-  const [search, setSearch] = useState("")
+  const { query: search, setQuery: setSearch } = usePageSearch()
+  const { toolbarRef, compact: compactSearch, expanded: searchExpanded, setExpanded: setSearchExpanded } =
+    useResponsivePageSearch()
+  const searchTheme = { searchWrap: t.searchWrap, searchIcon: t.searchIcon, searchInput: t.searchInput }
+  const hasSearchQuery = search.trim().length > 0
+  const showCompactSearchRow = compactSearch && searchExpanded
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [batchOpen, setBatchOpen] = useState(false)
+  const [enabledCols, setEnabledCols] = useState<Set<string>>(() => new Set(DEFAULT_ENABLED_PROJECT_COLS))
+  const [colOrder, setColOrder] = useState<string[]>([...DEFAULT_PROJECT_COL_ORDER])
+  const [sortCol, setSortCol] = useState<string | null>(null)
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc")
+  const [draggedCol, setDraggedCol] = useState<string | null>(null)
+  const [showColPicker, setShowColPicker] = useState(false)
+  const projectsTableRowCap = useResponsiveRowCap(PROJECTS_TABLE_ROW_CAP_BY_BREAKPOINT)
+
+  function toggleProjectCol(key: string) {
+    setEnabledCols((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+
+  function handleSort(col: string) {
+    if (sortCol === col) setSortDir(sortDir === "asc" ? "desc" : "asc")
+    else {
+      setSortCol(col)
+      setSortDir("asc")
+    }
+  }
+
+  function handleDragStart(col: string) {
+    setDraggedCol(col)
+  }
+
+  function handleDragOver(e: React.DragEvent, _col: string) {
+    e.preventDefault()
+  }
+
+  function handleDrop(col: string) {
+    if (!draggedCol || draggedCol === col) return
+    const newOrder = [...colOrder]
+    const draggedIdx = newOrder.indexOf(draggedCol)
+    const targetIdx = newOrder.indexOf(col)
+    newOrder.splice(draggedIdx, 1)
+    newOrder.splice(targetIdx, 0, draggedCol)
+    setColOrder(newOrder)
+    setDraggedCol(null)
+  }
+
+  function handleDragEnd() {
+    setDraggedCol(null)
+  }
 
   const {
     data: { projects: data },
@@ -471,47 +351,142 @@ export function ProjectsPage() {
   }
 
   const [isAddOpen, setIsAddOpen] = useState(false)
+  const [editingProjectId, setEditingProjectId] = useState<string | null>(null)
+  const [editingBudgetId, setEditingBudgetId] = useState<string | undefined>(undefined)
+  const [editFormLoading, setEditFormLoading] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const isEditMode = editingProjectId !== null
   const [availableTeams, setAvailableTeams] = useState<Team[]>([])
+  const [linkedTeamOptions, setLinkedTeamOptions] = useState<ProjectTeamOption[]>([])
   const [teamsLoading, setTeamsLoading] = useState(false)
   const [teamsLoadError, setTeamsLoadError] = useState<string | null>(null)
+  const [formConfig, setFormConfig] = useState<ProjectFormConfig | null>(null)
+  const [formConfigLoading, setFormConfigLoading] = useState(false)
+  const [formConfigError, setFormConfigError] = useState<string | null>(null)
   const [addProjectTab, setAddProjectTab] = useState<AddProjectTab>("general")
   const [budgetLimitsTab, setBudgetLimitsTab] = useState<BudgetLimitsTab>("project-budget")
-  const [addForm, setAddForm] = useState<AddProjectFormState>({
-    projectNames: "",
-    billable: true,
-    disableActivity: false,
-    allowProjectTracking: true,
-    disableIdleTime: false,
-    client: "",
-    teams: [],
-    managers: "",
-    users: "",
-    viewers: "",
-    members: 1,
-    memberLimit: "",
-    hasBudget: true,
-    budgetType: "",
-    budgetBasedOn: "",
-    budgetResets: "Never",
-    budgetNotifyAt: "",
-    budgetWhoToNotify: "",
-    budgetStopTimersAt: "",
-    budgetStartDate: "",
-    budgetIncludeNonBillable: true,
-    budgetNotifyMembers: false,
-    memberLimitNotifyAt: "80",
-    memberLimitNotifyMembers: true,
-    memberLimitMembers: "",
-    memberLimitType: "",
-    memberLimitBasedOn: "",
-    memberLimitResets: "Never",
-    memberLimitStartDate: "",
-    includeNonBillableTime: true,
-    budgetSpent: 0,
-    budgetTotal: "5000",
-  })
+  const [addForm, setAddForm] = useState<AddProjectFormState>(createDefaultAddForm)
+
+  function closeProjectModal() {
+    setIsAddOpen(false)
+    setEditingProjectId(null)
+    setEditingBudgetId(undefined)
+    setSubmitError(null)
+    setEditFormLoading(false)
+    setLinkedTeamOptions([])
+  }
+
+  function openAddProjectModal() {
+    setEditingProjectId(null)
+    setEditingBudgetId(undefined)
+    setLinkedTeamOptions([])
+    setAddForm(createDefaultAddForm())
+    setAddProjectTab("general")
+    setBudgetLimitsTab("project-budget")
+    setSubmitError(null)
+    setIsAddOpen(true)
+  }
+
+  async function openEditProject(id: string) {
+    setEditingProjectId(id)
+    setEditingBudgetId(undefined)
+    setIsAddOpen(true)
+    setEditFormLoading(true)
+    setSubmitError(null)
+    setAddProjectTab("general")
+    setBudgetLimitsTab("project-budget")
+    try {
+      const [loaded, linkedTeams] = await Promise.all([
+        fetchProjectForEdit(id),
+        getProjectTeams(id),
+      ])
+      setLinkedTeamOptions(linkedTeams)
+      const { budgetId, ...payload } = loaded
+      setEditingBudgetId(budgetId)
+      setAddForm({
+        projectNames: payload.name,
+        billable: payload.billable,
+        disableActivity: payload.disableActivity,
+        allowProjectTracking: payload.allowProjectTracking,
+        disableIdleTime: payload.disableIdleTime,
+        clientId: payload.clientId,
+        teams: payload.teamIds,
+        managers: payload.managerIds,
+        users: payload.userIds,
+        viewers: payload.viewerIds,
+        members: payload.memberIds,
+        memberLimit: payload.memberLimitMembers ?? "",
+        memberLimitMembers: payload.memberLimitMemberIds,
+        hasBudget: payload.hasBudget,
+        budgetType: payload.budgetType,
+        budgetBasedOn: payload.budgetBasedOn,
+        budgetResets: payload.budgetResets,
+        budgetNotifyAt: payload.budgetNotifyAt,
+        budgetWhoToNotify: payload.budgetWhoToNotify,
+        budgetStopTimersAt: payload.budgetStopTimersAt,
+        budgetStartDate: payload.budgetStartDate,
+        budgetIncludeNonBillable: payload.budgetIncludeNonBillable,
+        budgetNotifyMembers: payload.budgetNotifyMembers,
+        memberLimitNotifyAt: payload.memberLimitNotifyAt,
+        memberLimitNotifyMembers: payload.memberLimitNotifyMembers,
+        memberLimitType: payload.memberLimitType,
+        memberLimitBasedOn: payload.memberLimitBasedOn,
+        memberLimitResets: payload.memberLimitResets,
+        memberLimitStartDate: payload.memberLimitStartDate,
+        includeNonBillableTime: payload.budgetIncludeNonBillable,
+        budgetSpent: payload.budgetSpent,
+        budgetTotal: payload.budgetTotal,
+      })
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : "Failed to load project")
+      closeProjectModal()
+    } finally {
+      setEditFormLoading(false)
+    }
+  }
+
+  const addProjectTabs = formConfig?.tabs ?? DEFAULT_ADD_PROJECT_TABS
+  const modalContentLoading = editFormLoading || formConfigLoading
+
+  const teamPickerOptions = useMemo((): Team[] => {
+    const map = new Map<string, Team>()
+    for (const team of availableTeams) map.set(team.id, team)
+    for (const team of linkedTeamOptions) {
+      if (!map.has(team.id)) {
+        map.set(team.id, { id: team.id, name: team.name, schedule_weekly_report: false })
+      }
+    }
+    for (const teamId of addForm.teams) {
+      if (!map.has(teamId)) {
+        map.set(teamId, { id: teamId, name: teamId, schedule_weekly_report: false })
+      }
+    }
+    return [...map.values()].sort((a, b) => a.name.localeCompare(b.name))
+  }, [availableTeams, linkedTeamOptions, addForm.teams])
+
+  useEffect(() => {
+    if (!isAddOpen) return
+    let cancelled = false
+    setFormConfigLoading(true)
+    setFormConfigError(null)
+    getProjectFormConfig()
+      .then((config) => {
+        if (!cancelled) setFormConfig(config)
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setFormConfig(null)
+          setFormConfigError(err instanceof Error ? err.message : "Failed to load form fields")
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setFormConfigLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [isAddOpen])
 
   useEffect(() => {
     if (!isAddOpen) return
@@ -536,30 +511,21 @@ export function ProjectsPage() {
     }
   }, [isAddOpen, user?.uid, user?.email])
 
-  const filtered = useMemo(() => {
-    return data.filter(
-      (p) => p.status === tab && p.name.toLowerCase().includes(search.toLowerCase())
-    )
-  }, [data, tab, search])
+  const tabProjects = useMemo(() => data.filter((p) => p.status === tab), [data, tab])
+
+  const searchFiltered = useMemo(() => {
+    const q = search.toLowerCase()
+    return tabProjects.filter((p) => {
+      const name = p.name.toLowerCase()
+      const teams = (p.teams || []).join(" ").toLowerCase()
+      return name.includes(q) || teams.includes(q)
+    })
+  }, [tabProjects, search])
 
   const counts = useMemo(() => ({
     active: data.filter((p) => p.status === "active").length,
     archived: data.filter((p) => p.status === "archived").length,
   }), [data])
-
-  const allSelected = filtered.length > 0 && filtered.every((p) => selected.has(p.id))
-
-  function toggleAll() {
-    if (allSelected) {
-      setSelected((prev) => { const s = new Set(prev); filtered.forEach((p) => s.delete(p.id)); return s })
-    } else {
-      setSelected((prev) => { const s = new Set(prev); filtered.forEach((p) => s.add(p.id)); return s })
-    }
-  }
-
-  function toggleOne(id: string) {
-    setSelected((prev) => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s })
-  }
 
   async function archiveProject(id: string) {
     const project = data.find((p) => p.id === id)
@@ -611,7 +577,7 @@ export function ProjectsPage() {
     ]
     
     // Add data rows
-    const rows = filtered.map((p) => ({
+    const rows = searchFiltered.map((p) => ({
       name: p.name,
       status: p.status,
       teams: p.teams.join(", "),
@@ -655,56 +621,39 @@ export function ProjectsPage() {
     return names
   }
 
-  async function handleSubmitAddProject(e: FormEvent<HTMLFormElement>) {
+  async function handleSubmitProjectForm(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const projectNames = parseProjectNamesFromInput(addForm.projectNames)
     if (projectNames.length === 0) return
     setIsSubmitting(true)
     setSubmitError(null)
+    const actor = { firebaseUid: user?.uid, email: user?.email ?? undefined }
     try {
-      for (const name of projectNames) {
-        await createProjectWithDetails(formStateToPayload(addForm, name), user?.uid)
+      if (editingProjectId) {
+        await updateProjectWithDetails(
+          editingProjectId,
+          formStateToPayload(addForm, projectNames[0]!),
+          actor,
+          { budgetId: editingBudgetId },
+        )
+      } else {
+        for (const name of projectNames) {
+          await createProjectWithDetails(formStateToPayload(addForm, name), actor)
+        }
       }
       await refetchProjects()
-      setIsAddOpen(false)
+      closeProjectModal()
+      setAddForm(createDefaultAddForm())
       setAddProjectTab("general")
       setBudgetLimitsTab("project-budget")
-      setAddForm({
-        projectNames: "",
-        billable: true,
-        disableActivity: false,
-        allowProjectTracking: true,
-        disableIdleTime: false,
-        client: "",
-        teams: [],
-        managers: "",
-        users: "",
-        viewers: "",
-        members: 1,
-        memberLimit: "",
-        hasBudget: true,
-        budgetType: "",
-        budgetBasedOn: "",
-        budgetResets: "Never",
-        budgetNotifyAt: "",
-        budgetWhoToNotify: "",
-        budgetStopTimersAt: "",
-        budgetStartDate: "",
-        budgetIncludeNonBillable: true,
-        budgetNotifyMembers: false,
-        memberLimitNotifyAt: "80",
-        memberLimitNotifyMembers: true,
-        memberLimitMembers: "",
-        memberLimitType: "",
-        memberLimitBasedOn: "",
-        memberLimitResets: "Never",
-        memberLimitStartDate: "",
-        includeNonBillableTime: true,
-        budgetSpent: 0,
-        budgetTotal: "5000",
-      })
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : "Failed to create project")
+      setSubmitError(
+        err instanceof Error
+          ? err.message
+          : editingProjectId
+            ? "Failed to update project"
+            : "Failed to create project",
+      )
     } finally {
       setIsSubmitting(false)
     }
@@ -715,16 +664,34 @@ export function ProjectsPage() {
     [addForm.projectNames],
   )
 
-  const selectedInView = filtered.filter((p) => selected.has(p.id)).length
+  const selectedInView = searchFiltered.filter((p) => selected.has(p.id)).length
 
-  const containerRef = useRef<HTMLDivElement>(null)
-  const { currentPage, setCurrentPage, totalPages, visibleRows: paginatedProjects, fillsRemaining, rowsPerPage } =
-    usePaginatedTable(filtered, undefined, containerRef)
-
-  const tableContentKey = `${tab}-${search}-${currentPage}`
-  const checkboxClass = cn(
-    "h-4 w-4 cursor-pointer rounded border",
-    isDark ? "border-[#3d4a3d]/60 accent-[#4be277]" : "border-slate-300 accent-blue-500",
+  const projectsEmptyContent = (
+    <>
+      <motion.div
+        initial={{ scale: 0.9, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={{ delay: 0.06, duration: 0.2 }}
+        className={cn(
+          "mb-2 flex h-10 w-10 items-center justify-center rounded-full",
+          isDark ? "bg-[#191f31]" : "bg-slate-100",
+        )}
+      >
+        <FolderOpen className={cn("h-5 w-5", isDark ? "text-[#3d4a3d]" : "text-slate-300")} />
+      </motion.div>
+      <p className={cn("text-sm", isDark ? "text-[#bccbb9]" : "text-slate-500")}>
+        {search ? `No ${tab} projects matching "${search}"` : `No ${tab} projects yet`}
+      </p>
+      {!search && tab === "active" ? (
+        <button
+          type="button"
+          onClick={openAddProjectModal}
+          className={cn("mt-2 text-sm font-medium hover:underline", isDark ? "text-[#4be277]" : "text-blue-500")}
+        >
+          + Add project
+        </button>
+      ) : null}
+    </>
   )
 
   return (
@@ -737,56 +704,115 @@ export function ProjectsPage() {
             animate={{ opacity: 1 }}
             transition={{ duration: 0.2 }}
           >
-            <ProjectsSkeleton isDark={isDark} rowCount={PEOPLE_TABLE_ROWS_PER_PAGE} fillHeight />
+            <ProjectsSkeleton isDark={isDark} rowCount={projectsTableRowCap} fillHeight />
           </motion.div>
         ) : (
           <>
-            <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3">
-              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
-                {(["active", "archived"] as const).map((statusTab) => (
+            <motion.div ref={toolbarRef} className="mb-3 flex shrink-0 flex-col gap-2">
+              <div className="flex min-w-0 items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden sm:gap-3">
+                {(["active", "archived"] as const).map((statusTab) => {
+                  const tabLabel = statusTab.charAt(0).toUpperCase() + statusTab.slice(1)
+                  return (
+                    <IconTooltip key={statusTab} text={tabLabel} isDark={isDark}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTab(statusTab)
+                          setSelected(new Set())
+                          setSearch("")
+                          setSearchExpanded(false)
+                        }}
+                        aria-label={tabLabel}
+                        className={cn(
+                          "flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm font-semibold transition-colors",
+                          tab === statusTab ? t.tabActive : t.tabInactive,
+                        )}
+                      >
+                        {statusTab === "active" ? (
+                          <FolderOpen className="h-4 w-4 shrink-0" />
+                        ) : (
+                          <FolderArchive className="h-4 w-4 shrink-0" />
+                        )}
+                        <span
+                          className={cn(
+                            "inline-flex min-w-7 justify-center rounded-full px-2 py-0.5 text-xs tabular-nums",
+                            t.tabBadge,
+                          )}
+                        >
+                          {counts[statusTab]}
+                        </span>
+                      </button>
+                    </IconTooltip>
+                  )
+                })}
+                  {!compactSearch ? (
+                    <PageSearchInput
+                      value={search}
+                      onChange={setSearch}
+                      placeholder="Search projects..."
+                      theme={searchTheme}
+                      className="w-56 shrink-0 sm:w-64"
+                    />
+                  ) : null}
+                </div>
+
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                  {compactSearch ? (
+                    <PageSearchToggleButton
+                      active={searchExpanded}
+                      hasQuery={hasSearchQuery}
+                      onClick={() => setSearchExpanded((open) => !open)}
+                      isDark={isDark}
+                    />
+                  ) : null}
+                <div className="relative">
                   <button
-                    key={statusTab}
                     type="button"
-                    onClick={() => {
-                      setTab(statusTab)
-                      setSelected(new Set())
-                      setSearch("")
-                    }}
+                    onClick={() => setShowColPicker((v) => !v)}
                     className={cn(
-                      "flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors",
-                      tab === statusTab ? t.tabActive : t.tabInactive,
+                      "flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium shadow-sm transition-colors",
+                      isDark
+                        ? "border-[#3d4a3d]/40 bg-[#191f31] text-[#bccbb9] hover:bg-[#2e3447]"
+                        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
                     )}
                   >
-                    {statusTab === "active" ? (
-                      <FolderOpen className="h-4 w-4" />
-                    ) : (
-                      <FolderArchive className="h-4 w-4" />
-                    )}
-                    {statusTab.charAt(0).toUpperCase() + statusTab.slice(1)}
-                    <motion.span
-                      key={`${statusTab}-${counts[statusTab]}`}
-                      initial={{ scale: 0.85, opacity: 0.6 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      transition={{ type: "spring", stiffness: 400, damping: 22 }}
-                      className={cn("ml-1 rounded-full px-2 py-0.5 text-xs", t.tabBadge)}
-                    >
-                      {counts[statusTab]}
-                    </motion.span>
+                    <Table2 className="h-4 w-4" />
+                    <span className="hidden sm:inline">Columns</span>
                   </button>
-                ))}
-                <div className={cn("relative max-w-md min-w-[12rem] flex-1 rounded-lg border", t.searchWrap)}>
-                  <Search className={cn("absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2", t.searchIcon)} />
-                  <input
-                    type="text"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Search projects..."
-                    className={cn("w-full bg-transparent py-2 pl-10 pr-4 text-sm focus:outline-none", t.searchInput)}
-                  />
+                  {showColPicker && (
+                    <>
+                      <div className="fixed inset-0" onClick={() => setShowColPicker(false)} />
+                      <div className={cn("absolute right-0 top-full z-20 mt-1 w-48 rounded-xl border py-2 shadow-xl", t.dropdown)}>
+                        <div className={cn("px-3 py-1.5 text-xs font-semibold uppercase tracking-wider", t.dropdownHeader)}>
+                          Show columns
+                        </div>
+                        {ALL_PROJECT_COLS.map((col) => (
+                          <button
+                            key={col.key}
+                            type="button"
+                            onClick={() => toggleProjectCol(col.key)}
+                            className={cn(
+                              "flex w-full items-center justify-between px-3 py-2 text-sm transition-colors",
+                              enabledCols.has(col.key)
+                                ? isDark
+                                  ? "text-[#dce1fb] hover:bg-[#2e3447]"
+                                  : "text-slate-800 hover:bg-slate-50"
+                                : isDark
+                                  ? "text-[#bccbb9] hover:bg-[#2e3447]"
+                                  : "text-slate-400 hover:bg-slate-50",
+                            )}
+                          >
+                            {col.label}
+                            {enabledCols.has(col.key) && (
+                              <Check className={cn("h-3.5 w-3.5", isDark ? "text-[#4be277]" : "text-blue-500")} />
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
                 </div>
-              </div>
-
-              <motion.div className="flex flex-wrap items-center gap-2" layout>
                 <div className="relative">
                   <button
                     type="button"
@@ -803,7 +829,7 @@ export function ProjectsPage() {
                           : "cursor-not-allowed border-slate-100 bg-slate-50 text-slate-300",
                     )}
                   >
-                    Batch actions
+                    <span className="hidden md:inline">Batch actions</span>
                     <ChevronDown className="h-4 w-4" />
                   </button>
                   <AnimatePresence>
@@ -835,222 +861,81 @@ export function ProjectsPage() {
                     ) : null}
                   </AnimatePresence>
                 </div>
-                <span className={cn("text-xs", t.tableCellMuted)}>
+                <span
+                  className={cn(
+                    "hidden min-w-30 text-xs tabular-nums lg:inline",
+                    t.tableCellMuted,
+                  )}
+                >
                   <span className={cn("font-semibold", selectedInView > 0 ? t.tableCell : t.tableCellMuted)}>
                     {selectedInView}
                   </span>
-                  /{filtered.length} selected
+                  /{searchFiltered.length} selected
                 </span>
                 <button
                   type="button"
                   onClick={() => void handleExportProjects()}
-                  className={cn("flex items-center gap-2 px-3 py-2 text-sm font-medium transition-colors", t.btnSecondary)}
+                  aria-label="Export projects"
+                  title="Export projects"
+                  className={cn(
+                    "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border transition-colors",
+                    isDark
+                      ? "border-[#3d4a3d]/40 bg-[#191f31] text-[#bccbb9] hover:bg-[#2e3447]"
+                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
+                  )}
                 >
                   <Upload className="h-4 w-4" />
-                  Export projects
                 </button>
                 <button
                   type="button"
-                  onClick={() => setIsAddOpen(true)}
-                  className={cn("flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors", t.btnPrimary)}
+                  onClick={openAddProjectModal}
+                  className={cn("flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors sm:px-4", t.btnPrimary)}
                 >
                   <Plus className="h-4 w-4" />
-                  Add project
+                  <span className="hidden sm:inline">Add project</span>
                 </button>
-              </motion.div>
-            </div>
+                </div>
+              </div>
 
+              {showCompactSearchRow ? (
+                <div className="flex min-w-0 items-center gap-2">
+                  <PageSearchInput
+                    value={search}
+                    onChange={setSearch}
+                    placeholder="Search projects..."
+                    theme={searchTheme}
+                    className="min-w-0 flex-1 sm:max-w-md"
+                    autoFocus={searchExpanded}
+                  />
+                  <PageSearchDismissButton
+                    onClick={() => setSearchExpanded(false)}
+                    isDark={isDark}
+                  />
+                </div>
+              ) : null}
+            </motion.div>
             <div className="flex min-h-0 flex-1 flex-col">
-              <motion.div
-                ref={containerRef}
-                className={cn(
-                  "flex min-h-0 flex-col overflow-hidden rounded-lg border",
-                  "flex-1",
-                  t.tableBorder,
-                  t.tableBg,
-                )}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 0.15 }}
-              >
-                <AnimatePresence mode="wait">
-                  {filtered.length === 0 ? (
-                    <motion.div
-                      key={`empty-${tab}-${search}`}
-                      {...slideUp}
-                      className={cn("flex flex-1 flex-col items-center justify-center", fillsRemaining ? "px-4" : "px-4 py-16")}
-                    >
-                      <motion.div
-                        initial={{ scale: 0.9, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        transition={{ delay: 0.06, duration: 0.2 }}
-                        className={cn(
-                          "mb-2 flex h-10 w-10 items-center justify-center rounded-full",
-                          isDark ? "bg-[#191f31]" : "bg-slate-100",
-                        )}
-                      >
-                        <FolderOpen className={cn("h-5 w-5", isDark ? "text-[#3d4a3d]" : "text-slate-300")} />
-                      </motion.div>
-                      <p className={cn("text-sm", isDark ? "text-[#bccbb9]" : "text-slate-500")}>
-                        {search ? `No ${tab} projects matching "${search}"` : `No ${tab} projects yet`}
-                      </p>
-                      {!search && tab === "active" ? (
-                        <motion.button
-                          type="button"
-                          initial={{ opacity: 0 }}
-                          animate={{ opacity: 1 }}
-                          transition={{ delay: 0.12 }}
-                          onClick={() => setIsAddOpen(true)}
-                          className={cn("mt-2 text-sm font-medium hover:underline", isDark ? "text-[#4be277]" : "text-blue-500")}
-                        >
-                          + Add project
-                        </motion.button>
-                      ) : null}
-                    </motion.div>
-                  ) : (
-                    <motion.div
-                      key={tableContentKey}
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                      transition={{ duration: 0.15 }}
-                      className={cn("flex min-h-0 flex-col", "flex-1")}
-                    >
-                      <PeopleTableScroll fillsRemaining={fillsRemaining} visibleRowCount={paginatedProjects.length}>
-                        {(rowH) => (
-                          <table className="w-full">
-                            <thead className={cn("border-b", t.tableBorder)}>
-                              <tr className={t.tableHeader}>
-                                <th className="w-10 px-4 py-3">
-                                  <input type="checkbox" checked={allSelected} onChange={toggleAll} className={checkboxClass} />
-                                </th>
-                                {[
-                                  { label: "Name", icon: <FolderOpen className="h-3.5 w-3.5" /> },
-                                  { label: "Teams", icon: <Users className="h-3.5 w-3.5" /> },
-                                  { label: "Members", icon: <User className="h-3.5 w-3.5" /> },
-                                  { label: "To-dos", icon: <CheckSquare className="h-3.5 w-3.5" /> },
-                                  { label: "Budget", icon: <DollarSign className="h-3.5 w-3.5" /> },
-                                  { label: "Member limits", icon: <UserCog className="h-3.5 w-3.5" /> },
-                                ].map((col) => (
-                                  <th key={col.label} className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">
-                                    <motion.div
-                                      className="flex items-center gap-1.5"
-                                      initial={{ opacity: 0, y: -4 }}
-                                      animate={{ opacity: 1, y: 0 }}
-                                      transition={{ duration: 0.15 }}
-                                    >
-                                      <span className={isDark ? "text-[#3d4a3d]" : "text-slate-300"}>{col.icon}</span>
-                                      {col.label}
-                                    </motion.div>
-                                  </th>
-                                ))}
-                                <th className="w-10 px-2" />
-                              </tr>
-                            </thead>
-                            <tbody className={cn("divide-y", t.tableBorder)}>
-                              <AnimatePresence initial={false}>
-                                {paginatedProjects.map((project, index) => (
-                                  <motion.tr
-                                    key={project.id}
-                                    layout
-                                    initial={{ opacity: 0, y: 8 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    exit={{ opacity: 0, x: -12 }}
-                                    transition={rowTransition(index)}
-                                    style={peopleTableRowStyle(rowH)}
-                                    className={cn(
-                                      "group transition-colors",
-                                      t.tableRowHover,
-                                      selected.has(project.id) && (isDark ? "bg-[#4be277]/10" : "bg-blue-50/80"),
-                                    )}
-                                  >
-                                    <td className={peopleTableCellClass("px-4", rowH)}>
-                                      <input
-                                        type="checkbox"
-                                        checked={selected.has(project.id)}
-                                        onChange={() => toggleOne(project.id)}
-                                        className={checkboxClass}
-                                      />
-                                    </td>
-                                    <td className={peopleTableCellClass("px-4", rowH)}>
-                                      <motion.div layout className="flex items-center gap-3">
-                                        <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: project.color }} />
-                                        <span className={cn("text-sm font-semibold", t.tableCell)}>{project.name}</span>
-                                      </motion.div>
-                                    </td>
-                                    <td className={peopleTableCellClass("px-4", rowH)}>
-                                      <div className="flex flex-wrap gap-1">
-                                        {project.teams.map((team) => (
-                                          <TeamBadge key={team} name={team} isDark={isDark} />
-                                        ))}
-                                      </div>
-                                    </td>
-                                    <td className={peopleTableCellClass("px-4", rowH)}>
-                                      <motion.div layout className="flex items-center gap-1.5">
-                                        <User className={cn("h-3.5 w-3.5", isDark ? "text-[#3d4a3d]" : "text-slate-300")} />
-                                        <span className={cn("text-sm", t.tableCell)}>{project.members}</span>
-                                      </motion.div>
-                                    </td>
-                                    <td className={peopleTableCellClass("px-4", rowH)}>
-                                      <TodoProgress done={project.todos.done} total={project.todos.total} isDark={isDark} />
-                                    </td>
-                                    <td className={peopleTableCellClass("px-4", rowH)}>
-                                      {project.budget ? (
-                                        project.budget.total ? (
-                                          <BudgetBar spent={project.budget.spent} total={project.budget.total} />
-                                        ) : (
-                                          <span className={cn("text-xs", t.tableCellMuted)}>
-                                            {formatBudget(project.budget.spent)}
-                                          </span>
-                                        )
-                                      ) : (
-                                        <span className={cn("text-xs", isDark ? "text-[#3d4a3d]" : "text-slate-300")}>—</span>
-                                      )}
-                                    </td>
-                                    <td className={peopleTableCellClass("px-4", rowH)}>
-                                      <MemberLimit members={project.members} limit={project.memberLimit} isDark={isDark} />
-                                    </td>
-                                    <td className={peopleTableCellClass("px-2", rowH)}>
-                                      <RowMenu
-                                        project={project}
-                                        onArchive={() => archiveProject(project.id)}
-                                        onDelete={() => deleteProject(project.id)}
-                                        isDark={isDark}
-                                      />
-                                    </td>
-                                  </motion.tr>
-                                ))}
-                              </AnimatePresence>
-                            </tbody>
-                          </table>
-                        )}
-                      </PeopleTableScroll>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-
-                <AnimatePresence>
-                  {filtered.length > 0 ? (
-                    <motion.div
-                      key="pagination"
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0 }}
-                      transition={{ duration: 0.15 }}
-                    >
-                      <TablePagination
-                        currentPage={currentPage}
-                        totalPages={totalPages}
-                        totalItems={filtered.length}
-                        rowsPerPage={rowsPerPage}
-                        onPageChange={setCurrentPage}
-                        isDark={isDark}
-                        borderClassName={t.tableBorder}
-                      />
-                    </motion.div>
-                  ) : null}
-                </AnimatePresence>
-              </motion.div>
+              <ProjectsTab
+                projects={tabProjects}
+                search={search}
+                enabledCols={enabledCols}
+                selected={selected}
+                setSelected={setSelected}
+                sortCol={sortCol}
+                sortDir={sortDir}
+                onSort={handleSort}
+                colOrder={colOrder}
+                draggedCol={draggedCol}
+                onDragStart={handleDragStart}
+                onDragOver={handleDragOver}
+                onDrop={handleDrop}
+                onDragEnd={handleDragEnd}
+                onEdit={openEditProject}
+                onArchive={archiveProject}
+                onDelete={deleteProject}
+                isDark={isDark}
+                emptyContent={projectsEmptyContent}
+              />
             </div>
           </>
         )}
@@ -1063,340 +948,438 @@ export function ProjectsPage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-100 flex items-center justify-center bg-black/40 p-4"
+            className={cn("fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6", formTheme.modal.overlay)}
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) closeProjectModal()
+            }}
           >
             <motion.div
-              initial={{ y: 14, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={{ y: 14, opacity: 0 }}
-              className="flex h-[min(680px,calc(100vh-2rem))] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"
+              initial={{ scale: 0.95, opacity: 0, y: 8 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.95, opacity: 0, y: 8 }}
+              transition={{ duration: 0.18 }}
+              className={cn(
+                "flex h-[min(680px,calc(100vh-2rem))] w-full max-w-3xl flex-col overflow-hidden rounded-2xl shadow-2xl",
+                formTheme.modal.panel,
+              )}
+              onClick={(e) => e.stopPropagation()}
             >
-              <form onSubmit={handleSubmitAddProject} className="flex min-h-0 flex-1 flex-col">
-                <div className="shrink-0 flex items-center justify-between px-7 pb-3 pt-6">
-                  <h3 className="text-2xl font-semibold leading-none text-slate-800">New project</h3>
-                  <button type="button" onClick={() => setIsAddOpen(false)} className="text-slate-300 hover:text-slate-500">
-                    <X className="h-6 w-6" />
+              <form onSubmit={handleSubmitProjectForm} className="flex min-h-0 flex-1 flex-col">
+                <div className={cn("flex shrink-0 items-center justify-between border-b px-5 py-4", formTheme.modal.headerBorder)}>
+                  <div>
+                    <h2 className={cn("text-lg font-bold", formTheme.modal.title)}>
+                      {isEditMode ? "Edit project" : "New project"}
+                    </h2>
+                    <p className={cn("mt-0.5 text-sm", formTheme.modal.subtitle)}>
+                      {isEditMode
+                        ? "Update project settings, members, and budget"
+                        : "Add one or more projects — enter each name on a new line"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={closeProjectModal}
+                    className={cn(
+                      "rounded-lg p-2 transition-colors",
+                      formTheme.isDark ? "hover:bg-[#2e3447]" : "hover:bg-slate-100",
+                    )}
+                  >
+                    <X className={cn("h-5 w-5", formTheme.isDark ? "text-[#bccbb9]" : "text-slate-400")} />
                   </button>
                 </div>
 
-                <div className="shrink-0 border-b border-slate-200 px-7">
-                  <div className="flex items-center gap-6 text-sm font-medium text-slate-500">
-                    {ADD_PROJECT_TABS.map((item) => {
-                      const label =
-                        item === "general"
-                          ? "GENERAL"
-                          : item === "members"
-                            ? "MEMBERS"
-                            : item === "budget"
-                              ? "BUDGET & LIMITS"
-                              : "TEAMS"
-                      return (
-                        <button
-                          key={item}
-                          type="button"
-                          onClick={() => setAddProjectTab(item)}
-                          className={cn(
-                            "border-b-2 pb-3 pt-1 transition-colors",
-                            addProjectTab === item
-                              ? "border-[#2CA3EA] text-[#2CA3EA]"
-                              : "border-transparent text-slate-500 hover:text-slate-700"
-                          )}
-                        >
-                          {label}
-                        </button>
-                      )
-                    })}
-                  </div>
+                <div className={cn("flex shrink-0 gap-1 overflow-x-auto border-b px-5", formTheme.modal.headerBorder)}>
+                  {addProjectTabs.map((item) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => setAddProjectTab(item.key)}
+                      className={cn(
+                        "whitespace-nowrap border-b-2 px-3 py-3 text-xs font-semibold transition-colors",
+                        addProjectTab === item.key ? formTheme.tab.active : formTheme.tab.inactive,
+                      )}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
                 </div>
 
-                <div className={MODAL_SCROLL_HIDDEN}>
-                  {addProjectTab === "general" ? (
-                    <div className="space-y-5">
-                      <label className="block">
-                        <ModalLabel required>Project names</ModalLabel>
-                        <textarea
-                          required
-                          value={addForm.projectNames}
-                          onChange={(e) => setAddForm((p) => ({ ...p, projectNames: e.target.value }))}
-                          rows={3}
-                          placeholder="Add project names separated by new lines"
-                          className="w-full resize-none rounded-md border border-slate-300 px-4 py-3 text-base text-slate-800 placeholder:text-slate-400 focus:border-[#2CA3EA] focus:outline-none scrollbar-hide [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+                <div className={MODAL_BODY_CLASS}>
+                  {modalContentLoading ? (
+                    <ProjectModalSkeleton
+                      isDark={formTheme.isDark}
+                      activeTab={addProjectTab}
+                      budgetSubTab={budgetLimitsTab}
+                    />
+                  ) : formConfigError ? (
+                    <p className="text-sm text-red-500">{formConfigError}</p>
+                  ) : null}
+
+                  {!modalContentLoading && !formConfigError && addProjectTab === "general" ? (
+                    <div className={FORM_STACK}>
+                      <FormField
+                        label={isEditMode ? "Project name" : "Project names"}
+                        required
+                        hint={
+                          isEditMode
+                            ? undefined
+                            : "Create multiple projects by adding each name on a separate line"
+                        }
+                      >
+                        {isEditMode ? (
+                          <input
+                            required
+                            value={addForm.projectNames}
+                            onChange={(e) => setAddForm((p) => ({ ...p, projectNames: e.target.value }))}
+                            placeholder="Project name"
+                            className={formTheme.control}
+                          />
+                        ) : (
+                          <>
+                            <textarea
+                              required
+                              value={addForm.projectNames}
+                              onChange={(e) => setAddForm((p) => ({ ...p, projectNames: e.target.value }))}
+                              rows={3}
+                              placeholder="Add project names separated by new lines"
+                              className={formTheme.textarea}
+                            />
+                            {previewProjectNames.length > 0 ? (
+                              <div className="mt-2 flex justify-end">
+                                <ProjectNamesPreviewButton names={previewProjectNames} />
+                              </div>
+                            ) : null}
+                          </>
+                        )}
+                      </FormField>
+
+                      <div className={cn("space-y-3 rounded-xl border p-3", formTheme.card)}>
+                        <SettingToggleRow
+                          checked={addForm.billable}
+                          onChange={(next) => setAddForm((p) => ({ ...p, billable: next }))}
+                          label="Billable"
                         />
-                        <motion.div className="mt-1.5 flex flex-wrap items-start justify-between gap-2">
-                          <p className="text-xs text-slate-500">
-                            Create multiple projects by adding project names on separate lines.
-                          </p>
-                          <ProjectNamesPreviewButton names={previewProjectNames} />
-                        </motion.div>
-                      </label>
-
-                      <div className="space-y-4">
-                        <div className="flex items-center gap-3 text-base text-slate-700">
-                          <ToggleSwitch checked={addForm.billable} onChange={(next) => setAddForm((p) => ({ ...p, billable: next }))} />
-                          <span>Billable</span>
-                        </div>
-                        <div className="flex items-center gap-3 text-base text-slate-700">
-                          <ToggleSwitch checked={addForm.disableActivity} onChange={(next) => setAddForm((p) => ({ ...p, disableActivity: next }))} />
-                          <span className="inline-flex items-center gap-1">Disable activity <Info className="h-4 w-4 text-slate-400" /></span>
-                        </div>
-                        <div className="flex items-center gap-3 text-base text-slate-700">
-                          <ToggleSwitch checked={addForm.allowProjectTracking} onChange={(next) => setAddForm((p) => ({ ...p, allowProjectTracking: next }))} />
-                          <span className="inline-flex items-center gap-1">Allow project tracking <Info className="h-4 w-4 text-slate-400" /></span>
-                        </div>
-                        <div className="flex items-center gap-3 text-base text-slate-700">
-                          <ToggleSwitch checked={addForm.disableIdleTime} onChange={(next) => setAddForm((p) => ({ ...p, disableIdleTime: next }))} />
-                          <span className="inline-flex items-center gap-1">Disable idle time <Info className="h-4 w-4 text-slate-400" /></span>
-                        </div>
+                        <SettingToggleRow
+                          checked={addForm.disableActivity}
+                          onChange={(next) => setAddForm((p) => ({ ...p, disableActivity: next }))}
+                          label={
+                            <>
+                              Disable activity
+                              <Info className={cn("h-3.5 w-3.5", formTheme.isDark ? "text-[#bccbb9]" : "text-slate-400")} />
+                            </>
+                          }
+                        />
+                        <SettingToggleRow
+                          checked={addForm.allowProjectTracking}
+                          onChange={(next) => setAddForm((p) => ({ ...p, allowProjectTracking: next }))}
+                          label={
+                            <>
+                              Allow project tracking
+                              <Info className={cn("h-3.5 w-3.5", formTheme.isDark ? "text-[#bccbb9]" : "text-slate-400")} />
+                            </>
+                          }
+                        />
+                        <SettingToggleRow
+                          checked={addForm.disableIdleTime}
+                          onChange={(next) => setAddForm((p) => ({ ...p, disableIdleTime: next }))}
+                          label={
+                            <>
+                              Disable idle time
+                              <Info className={cn("h-3.5 w-3.5", formTheme.isDark ? "text-[#bccbb9]" : "text-slate-400")} />
+                            </>
+                          }
+                        />
                       </div>
 
-                      <label className="block">
-                        <ModalLabel>Client</ModalLabel>
-                        <ModalTextInput value={addForm.client} onChange={(value) => setAddForm((p) => ({ ...p, client: value }))} placeholder="Select a client" />
-                      </label>
+                      {formConfig ? (
+                        <AddProjectDynamicFields
+                          fields={formConfig.fields}
+                          tab="general"
+                          values={addForm}
+                          onChange={(key, value) => setAddForm((p) => ({ ...p, [key]: value }))}
+                          clientOptions={formConfig.options.clients}
+                          memberOptions={formConfig.options.members}
+                          availableTeams={teamPickerOptions}
+                          teamsLoading={teamsLoading}
+                          teamsLoadError={teamsLoadError}
+                        />
+                      ) : null}
                     </div>
                   ) : null}
 
-                  {addProjectTab === "members" ? (
-                    <div className="space-y-5">
-                      <label className="block">
-                        <ModalLabel>Managers</ModalLabel>
-                        <p className="mb-1 text-base text-slate-500">Oversees and manages the project</p>
-                        <ModalTextInput value={addForm.managers} onChange={(value) => setAddForm((p) => ({ ...p, managers: value }))} placeholder="Select members" />
-                      </label>
-                      <label className="block">
-                        <ModalLabel withInfo>Users</ModalLabel>
-                        <p className="mb-1 text-base text-slate-500">Works on the project, will not see other users (most common)</p>
-                        <ModalTextInput value={addForm.users} onChange={(value) => setAddForm((p) => ({ ...p, users: value }))} placeholder="Select members" />
-                      </label>
-                      <label className="block">
-                        <ModalLabel>Viewers</ModalLabel>
-                        <p className="mb-1 text-base text-slate-500">Can view team reports for this project</p>
-                        <ModalTextInput value={addForm.viewers} onChange={(value) => setAddForm((p) => ({ ...p, viewers: value }))} placeholder="Select members" />
-                      </label>
-                    </div>
+                  {!modalContentLoading && !formConfigError && addProjectTab === "members" && formConfig ? (
+                    <AddProjectDynamicFields
+                      fields={formConfig.fields}
+                      tab="members"
+                      values={addForm}
+                      onChange={(key, value) => setAddForm((p) => ({ ...p, [key]: value }))}
+                      clientOptions={formConfig.options.clients}
+                      memberOptions={formConfig.options.members}
+                      availableTeams={teamPickerOptions}
+                      teamsLoading={teamsLoading}
+                      teamsLoadError={teamsLoadError}
+                    />
                   ) : null}
 
-                  {addProjectTab === "budget" ? (
-                    <div className="space-y-4">
-                      <div className="flex justify-center">
-                      <div className="inline-flex w-full max-w-sm rounded-full bg-slate-100 p-0.5 text-sm">
-                        <button
-                          type="button"
-                          onClick={() => setBudgetLimitsTab("project-budget")}
-                          className={cn(
-                            "flex-1 rounded-full px-3 py-1.5 text-center transition-colors",
-                            budgetLimitsTab === "project-budget" ? "bg-white shadow-sm text-slate-800" : "text-slate-600"
-                          )}
-                        >
-                          Project budget
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setBudgetLimitsTab("member-limits")}
-                          className={cn(
-                            "flex-1 rounded-full px-3 py-1.5 text-center transition-colors",
-                            budgetLimitsTab === "member-limits" ? "bg-white shadow-sm text-slate-800" : "text-slate-600"
-                          )}
-                        >
-                          Member limits
-                        </button>
-                      </div>
+                  {!modalContentLoading && !formConfigError && addProjectTab === "budget" ? (
+                    <div className={FORM_STACK}>
+                      <div
+                        className={cn(
+                          "flex w-full max-w-md rounded-full p-0.5 text-sm font-medium",
+                          formTheme.isDark ? "bg-[#191f31]" : "bg-slate-100",
+                        )}
+                      >
+                        {(["project-budget", "member-limits"] as const).map((key) => (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => setBudgetLimitsTab(key)}
+                            className={cn(
+                              "flex-1 rounded-full px-3 py-2 text-center transition-colors",
+                              budgetLimitsTab === key
+                                ? formTheme.isDark
+                                  ? "bg-[#2e3447] text-[#dce1fb] shadow-sm"
+                                  : "bg-white text-slate-800 shadow-sm"
+                                : formTheme.mutedText,
+                            )}
+                          >
+                            {key === "project-budget" ? "Project budget" : "Member limits"}
+                          </button>
+                        ))}
                       </div>
 
                       {budgetLimitsTab === "project-budget" ? (
-                        <div className="space-y-4">
-                          <div className="grid grid-cols-2 gap-3">
-                            <label className="block min-w-0">
-                              <ModalLabel required>Type</ModalLabel>
+                        <div className={FORM_STACK}>
+                          <div className={FORM_GRID}>
+                            <FormField label="Type" required>
                               <ProjectModalSelect
                                 value={addForm.budgetType}
                                 onChange={(value) => setAddForm((p) => ({ ...p, budgetType: value }))}
                                 placeholder="Select a type"
                                 options={["Total cost", "Hours limit", "Amount limit"]}
                               />
-                            </label>
-                            <label className="block min-w-0">
-                              <ModalLabel required>Based on</ModalLabel>
+                            </FormField>
+                            <FormField label="Based on" required>
                               <ProjectModalSelect
                                 value={addForm.budgetBasedOn}
                                 onChange={(value) => setAddForm((p) => ({ ...p, budgetBasedOn: value }))}
                                 placeholder="Select a rate"
                                 options={["Bill rate", "Pay rate"]}
                               />
-                            </label>
-                            <label className="col-span-2 block min-w-0">
-                              <ModalLabel required>Cost</ModalLabel>
-                              <div className="flex overflow-hidden rounded-md border border-slate-300">
-                                <span className="flex shrink-0 items-center border-r border-slate-300 px-3 text-sm text-slate-500">$</span>
+                            </FormField>
+                            <FormField label="Cost" required className="sm:col-span-2">
+                              <div className="relative">
+                                <span
+                                  className={cn(
+                                    "absolute left-3 top-1/2 -translate-y-1/2 text-sm",
+                                    formTheme.isDark ? "text-[#bccbb9]" : "text-slate-400",
+                                  )}
+                                >
+                                  $
+                                </span>
                                 <input
                                   type="number"
                                   min={0}
                                   value={addForm.budgetTotal}
                                   onChange={(e) => setAddForm((p) => ({ ...p, budgetTotal: e.target.value }))}
-                                  className="min-w-0 w-full px-3 py-2 text-sm text-slate-800 focus:outline-none"
+                                  className={cn(formTheme.control, "pl-7")}
                                 />
                               </div>
-                            </label>
+                            </FormField>
                           </div>
 
-                          <ModalBudgetToggleRow
+                          <SettingToggleRow
                             checked={addForm.budgetNotifyMembers}
                             onChange={(next) => setAddForm((p) => ({ ...p, budgetNotifyMembers: next }))}
-                          >
-                            <span className="inline-flex items-center gap-1">
-                              Notify project members
-                              <Info className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                            </span>
-                          </ModalBudgetToggleRow>
+                            label={
+                              <>
+                                Notify project members
+                                <Info className={cn("h-3.5 w-3.5", formTheme.isDark ? "text-[#bccbb9]" : "text-slate-400")} />
+                              </>
+                            }
+                          />
 
-                          <div className="grid grid-cols-2 gap-3">
-                            <label className="block min-w-0">
-                              <ModalLabel>Notify at</ModalLabel>
-                              <div className="flex overflow-hidden rounded-md border border-slate-300">
+                          <div className={FORM_GRID}>
+                            <FormField label="Notify at">
+                              <div className="relative">
                                 <input
                                   value={addForm.budgetNotifyAt}
                                   onChange={(e) => setAddForm((p) => ({ ...p, budgetNotifyAt: e.target.value }))}
-                                  className="min-w-0 w-full px-3 py-2 text-sm focus:outline-none"
+                                  className={cn(formTheme.control, "pr-20")}
                                 />
-                                <span className="shrink-0 border-l border-slate-300 px-2.5 py-2 text-xs text-slate-600">% budget</span>
+                                <span
+                                  className={cn(
+                                    "absolute right-3 top-1/2 -translate-y-1/2 text-xs",
+                                    formTheme.isDark ? "text-[#bccbb9]" : "text-slate-400",
+                                  )}
+                                >
+                                  % budget
+                                </span>
                               </div>
-                            </label>
-                            <label className="block min-w-0">
-                              <ModalLabel>Who to notify</ModalLabel>
+                            </FormField>
+                            <FormField label="Who to notify">
                               <ProjectModalSelect
                                 value={addForm.budgetWhoToNotify}
                                 onChange={(value) => setAddForm((p) => ({ ...p, budgetWhoToNotify: value }))}
-                                placeholder="Select a type"
+                                placeholder="Select"
                                 options={["Org management", "All members"]}
                               />
-                            </label>
+                            </FormField>
                           </div>
 
-                          <ModalBudgetToggleRow
+                          <SettingToggleRow
                             checked={addForm.hasBudget}
                             onChange={(next) => setAddForm((p) => ({ ...p, hasBudget: next }))}
-                          >
-                            <span>Stop timers when budget is reached</span>
-                          </ModalBudgetToggleRow>
+                            label="Stop timers when budget is reached"
+                          />
 
-                          <label className="block min-w-0">
-                            <ModalLabel withInfo>Stop timers at</ModalLabel>
-                            <div className="flex max-w-xs overflow-hidden rounded-md border border-slate-300">
+                          <FormField label="Stop timers at" className="max-w-xs">
+                            <div className="relative">
                               <input
                                 value={addForm.budgetStopTimersAt}
                                 onChange={(e) => setAddForm((p) => ({ ...p, budgetStopTimersAt: e.target.value }))}
-                                className="min-w-0 w-full px-3 py-2 text-sm focus:outline-none"
+                                className={cn(formTheme.control, "pr-20")}
                               />
-                              <span className="shrink-0 border-l border-slate-300 px-2.5 py-2 text-xs text-slate-600">% budget</span>
+                              <span
+                                className={cn(
+                                  "absolute right-3 top-1/2 -translate-y-1/2 text-xs",
+                                  formTheme.isDark ? "text-[#bccbb9]" : "text-slate-400",
+                                )}
+                              >
+                                % budget
+                              </span>
                             </div>
-                          </label>
+                          </FormField>
 
-                          <div className="grid grid-cols-2 gap-3">
-                            <label className="block min-w-0">
-                              <ModalLabel required>Resets</ModalLabel>
+                          <div className={FORM_GRID}>
+                            <FormField label="Resets" required>
                               <ProjectModalSelect
                                 value={addForm.budgetResets}
                                 onChange={(value) => setAddForm((p) => ({ ...p, budgetResets: value }))}
                                 options={["Never", "Weekly", "Monthly"]}
                               />
-                            </label>
-                            <ProjectModalDateField
-                              label="Start date"
-                              withInfo
-                              value={addForm.budgetStartDate}
-                              onChange={(date) => setAddForm((p) => ({ ...p, budgetStartDate: date }))}
-                            />
+                            </FormField>
+                            <FormField label="Start date">
+                              <DatePickerField
+                                value={addForm.budgetStartDate}
+                                onChange={(date) => setAddForm((p) => ({ ...p, budgetStartDate: date }))}
+                                placeholder="Select date"
+                              />
+                            </FormField>
                           </div>
 
-                          <ModalBudgetToggleRow
+                          <SettingToggleRow
                             checked={addForm.budgetIncludeNonBillable}
                             onChange={(next) => setAddForm((p) => ({ ...p, budgetIncludeNonBillable: next }))}
-                          >
-                            <span>Include non-billable time</span>
-                          </ModalBudgetToggleRow>
+                            label="Include non-billable time"
+                          />
                         </div>
                       ) : (
-                        <div className="space-y-4">
-                          <p className="text-sm leading-relaxed text-slate-600">
-                            Member limits aim to stop time tracking at the set amount. While uncommon, technical factors such as network connectivity may occasionally cause a slight overrun.
+                        <div className={FORM_STACK}>
+                          <p className={formTheme.mutedText}>
+                            Member limits aim to stop time tracking at the set amount. While uncommon,
+                            technical factors such as network connectivity may occasionally cause a slight overrun.
                           </p>
-                          <label className="block min-w-0 max-w-xs">
-                            <ModalLabel>Notify at</ModalLabel>
-                            <div className="flex overflow-hidden rounded-md border border-slate-300">
+
+                          <FormField label="Notify at" className="max-w-xs">
+                            <div className="relative">
                               <input
                                 value={addForm.memberLimitNotifyAt}
                                 onChange={(e) => setAddForm((p) => ({ ...p, memberLimitNotifyAt: e.target.value }))}
-                                className="min-w-0 w-full px-3 py-2 text-sm focus:outline-none"
+                                className={cn(formTheme.control, "pr-16")}
                               />
-                              <span className="shrink-0 border-l border-slate-300 px-2.5 py-2 text-xs text-slate-600">% limit</span>
+                              <span
+                                className={cn(
+                                  "absolute right-3 top-1/2 -translate-y-1/2 text-xs",
+                                  formTheme.isDark ? "text-[#bccbb9]" : "text-slate-400",
+                                )}
+                              >
+                                % limit
+                              </span>
                             </div>
-                          </label>
-                          <ModalBudgetToggleRow
+                          </FormField>
+
+                          <SettingToggleRow
                             checked={addForm.memberLimitNotifyMembers}
                             onChange={(next) => setAddForm((p) => ({ ...p, memberLimitNotifyMembers: next }))}
-                          >
-                            <span>Notify project members</span>
-                          </ModalBudgetToggleRow>
-                          <div className="rounded-lg border border-slate-300 p-3">
-                            <label className="block">
-                              <ModalLabel>Members</ModalLabel>
-                              <ModalTextInput
-                                value={addForm.memberLimitMembers}
-                                onChange={(value) => setAddForm((p) => ({ ...p, memberLimitMembers: value }))}
-                                placeholder="Select members"
-                              />
-                            </label>
-                            <div className="mt-3 grid grid-cols-2 gap-3">
-                              <label className="block min-w-0">
-                                <ModalLabel required>Type</ModalLabel>
+                            label="Notify project members"
+                          />
+
+                          {formConfig ? (
+                            <AddProjectDynamicFields
+                              fields={formConfig.fields}
+                              tab="budget"
+                              budgetSubTab="member-limits"
+                              values={addForm}
+                              onChange={(key, value) => setAddForm((p) => ({ ...p, [key]: value }))}
+                              clientOptions={formConfig.options.clients}
+                              memberOptions={formConfig.options.members}
+                              availableTeams={teamPickerOptions}
+                              teamsLoading={teamsLoading}
+                              teamsLoadError={teamsLoadError}
+                            />
+                          ) : null}
+
+                          <div className={cn("rounded-xl border p-4", formTheme.card)}>
+                            <div className={FORM_GRID}>
+                              <FormField label="Type" required>
                                 <ProjectModalSelect
                                   value={addForm.memberLimitType}
                                   onChange={(value) => setAddForm((p) => ({ ...p, memberLimitType: value }))}
                                   placeholder="Select a type"
                                   options={["Total cost", "Hours limit", "Amount limit"]}
                                 />
-                              </label>
-                              <label className="block min-w-0">
-                                <ModalLabel required>Based on</ModalLabel>
+                              </FormField>
+                              <FormField label="Based on" required>
                                 <ProjectModalSelect
                                   value={addForm.memberLimitBasedOn}
                                   onChange={(value) => setAddForm((p) => ({ ...p, memberLimitBasedOn: value }))}
                                   placeholder="Select a rate"
                                   options={["Bill rate", "Pay rate"]}
                                 />
-                              </label>
-                              <label className="col-span-2 block min-w-0">
-                                <ModalLabel required>Cost</ModalLabel>
-                                <div className="flex overflow-hidden rounded-md border border-slate-300">
-                                  <span className="flex shrink-0 items-center border-r border-slate-300 px-3 text-sm text-slate-500">$</span>
+                              </FormField>
+                              <FormField label="Cost" required className="sm:col-span-2">
+                                <div className="relative">
+                                  <span
+                                    className={cn(
+                                      "absolute left-3 top-1/2 -translate-y-1/2 text-sm",
+                                      formTheme.isDark ? "text-[#bccbb9]" : "text-slate-400",
+                                    )}
+                                  >
+                                    $
+                                  </span>
                                   <input
                                     type="number"
                                     min={0}
                                     value={addForm.budgetSpent}
-                                    onChange={(e) => setAddForm((p) => ({ ...p, budgetSpent: Number(e.target.value) }))}
-                                    className="min-w-0 w-full px-3 py-2 text-sm focus:outline-none"
+                                    onChange={(e) =>
+                                      setAddForm((p) => ({ ...p, budgetSpent: Number(e.target.value) }))
+                                    }
+                                    className={cn(formTheme.control, "pl-7")}
                                   />
                                 </div>
-                              </label>
-                            </div>
-                            <div className="mt-3 grid grid-cols-2 gap-3">
-                              <label className="block min-w-0">
-                                <ModalLabel required>Resets</ModalLabel>
+                              </FormField>
+                              <FormField label="Resets" required>
                                 <ProjectModalSelect
                                   value={addForm.memberLimitResets}
                                   onChange={(value) => setAddForm((p) => ({ ...p, memberLimitResets: value }))}
                                   options={["Never", "Weekly", "Monthly"]}
                                 />
-                              </label>
-                              <ProjectModalDateField
-                                label="Start date"
-                                withInfo
-                                value={addForm.memberLimitStartDate}
-                                onChange={(date) => setAddForm((p) => ({ ...p, memberLimitStartDate: date }))}
-                              />
+                              </FormField>
+                              <FormField label="Start date">
+                                <DatePickerField
+                                  value={addForm.memberLimitStartDate}
+                                  onChange={(date) => setAddForm((p) => ({ ...p, memberLimitStartDate: date }))}
+                                  placeholder="Select date"
+                                />
+                              </FormField>
                             </div>
                           </div>
-                          <button type="button" className="text-sm text-[#2CA3EA] hover:underline">
+
+                          <button
+                            type="button"
+                            className={cn("text-sm font-medium hover:underline", formTheme.accent.link)}
+                          >
                             + Add member limit
                           </button>
                         </div>
@@ -1404,43 +1387,73 @@ export function ProjectsPage() {
                     </div>
                   ) : null}
 
-                  {addProjectTab === "teams" ? (
-                    <label className="block">
-                      <ModalLabel>Teams</ModalLabel>
-                      {teamsLoading ? (
-                        <p className="text-sm text-slate-400">Loading teams…</p>
-                      ) : teamsLoadError ? (
-                        <p className="text-sm text-red-500">{teamsLoadError}</p>
-                      ) : (
-                        <MultiSelectField
-                          placeholder={availableTeams.length === 0 ? "No teams available" : "Select teams"}
-                          options={availableTeams.map((team) => ({ label: team.name, value: team.id }))}
-                          selected={addForm.teams}
-                          onChange={(teams) => setAddForm((p) => ({ ...p, teams }))}
-                        />
-                      )}
-                    </label>
+                  {!modalContentLoading && !formConfigError && addProjectTab === "teams" && formConfig ? (
+                    <AddProjectDynamicFields
+                      fields={formConfig.fields}
+                      tab="teams"
+                      values={addForm}
+                      onChange={(key, value) => setAddForm((p) => ({ ...p, [key]: value }))}
+                      clientOptions={formConfig.options.clients}
+                      memberOptions={formConfig.options.members}
+                      availableTeams={teamPickerOptions}
+                      teamsLoading={teamsLoading}
+                      teamsLoadError={teamsLoadError}
+                    />
                   ) : null}
                 </div>
 
-                <div className="flex shrink-0 flex-col gap-2 border-t border-slate-200 px-7 py-4">
-                  {submitError ? <p className="text-sm text-red-500">{submitError}</p> : null}
-                  <div className="flex justify-end gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setIsAddOpen(false)}
-                    disabled={isSubmitting}
-                    className="rounded-lg border border-slate-300 px-6 py-2 text-base font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                {submitError ? (
+                  <div
+                    className={cn(
+                      "mx-5 mb-2 rounded-lg border px-3 py-2 text-sm",
+                      formTheme.isDark
+                        ? "border-red-500/30 bg-red-500/10 text-red-300"
+                        : "border-red-200 bg-red-50 text-red-800",
+                    )}
                   >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="rounded-lg bg-[#2CA3EA] px-7 py-2 text-base font-semibold text-white hover:bg-[#1f8fd3] disabled:opacity-50"
-                  >
-                    {isSubmitting ? "Saving…" : "Save"}
-                  </button>
+                    {submitError}
+                  </div>
+                ) : null}
+                <div
+                  className={cn(
+                    "flex shrink-0 items-center justify-between border-t px-5 py-4",
+                    formTheme.footer.border,
+                    formTheme.modal.footerBg,
+                  )}
+                >
+                  <div className="flex gap-1">
+                    {addProjectTabs.map((item) => (
+                      <div
+                        key={item.key}
+                        className={cn(
+                          "h-1.5 w-1.5 rounded-full transition-colors",
+                          addProjectTab === item.key ? formTheme.accent.dot : formTheme.footer.dotInactive,
+                        )}
+                      />
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={closeProjectModal}
+                      disabled={isSubmitting || modalContentLoading}
+                      className={cn(
+                        "rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:opacity-50",
+                        formTheme.footer.cancel,
+                      )}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isSubmitting || modalContentLoading}
+                      className={cn(
+                        "rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                        formTheme.accent.primarySolid,
+                      )}
+                    >
+                      {isSubmitting ? "Saving…" : isEditMode ? "Save changes" : "Save"}
+                    </button>
                   </div>
                 </div>
               </form>

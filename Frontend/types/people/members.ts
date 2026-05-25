@@ -1,5 +1,5 @@
 export type MemberStatus = "active" | "inactive" | "paused"
-export type MemberRole = "Admin" | "Manager" | "Employee" | "Viewer" | "User"
+export type MemberRole = "Admin" | "Manager" | "Employee" | "Viewer" | "Client" | "User"
 export type TrackingStatus = "online" | "active" | "tracking" | "idle" | "offline"
 export type InviteStatus = "Pending" | "Expired" | "Joined" | "Awaiting signup" | "Pending sign-in"
 
@@ -34,7 +34,10 @@ export interface Member {
   limits: string
   trackingStatus: TrackingStatus
   dateAdded: string
-  teams: string[]
+  /** Number of teams this member belongs to (list view). */
+  teams: number
+  /** Team display names for manage modal / detail (from API `team_names`). */
+  teamNames?: string[]
   weeklyLimit: string
 }
 

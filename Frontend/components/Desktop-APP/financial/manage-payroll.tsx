@@ -5,6 +5,7 @@ import { AnimatePresence } from "framer-motion"
 import { Check, ChevronDown, Layers, Search } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/Desktop-APP/theme-context"
+import { usePageSearch } from "@/components/Desktop-APP/page-search-context"
 import { CreatePayrollAdjustmentModal } from "./create-payroll-adjustment-modal"
 
 type PayrollTab = "members" | "adjustments"
@@ -152,7 +153,7 @@ export function ManagePayrollPage({ onNavigate }: { onNavigate: (id: string) => 
   const { isDark } = useTheme()
   const [tab, setTab] = useState<PayrollTab>("members")
   const [showPast, setShowPast] = useState(false)
-  const [searchQ, setSearchQ] = useState("")
+  const { query: searchQ, setQuery: setSearchQ } = usePageSearch()
   const [showCreateModal, setShowCreateModal] = useState(false)
 
   return (

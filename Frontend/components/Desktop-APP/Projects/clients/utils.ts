@@ -4,6 +4,10 @@ export function emptyClient(): ClientFormData {
   return {
     name: "",
     address: "",
+    city: "",
+    state: "",
+    zip: "",
+    country: "",
     phone: "",
     email: "",
     clientMember: "",

@@ -3,3 +3,4 @@ node_modules/
 *.log
 # Local Firebase Admin key (download from Firebase Console → Service accounts)
 firebase-admin.local.json
+firebase-web.local.json

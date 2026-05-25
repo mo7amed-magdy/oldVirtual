@@ -7,11 +7,17 @@ import { MEMBER_ENTRY_ITEMS } from "../config/entry-menu-items"
 import type { Member, MemberEntryAction, MemberPatchBody } from "@/types/people/members"
 import { MemberManageModal } from "../modals/member-manage"
 import { memberEntryToTab } from "@/lib/members"
+import {
+  TABLE_ROW_MENU_ITEM_BASE,
+  tableRowMenuContentClass,
+  tableRowMenuItemClass,
+} from "@/components/Desktop-APP/shared/table-row-menu-styles"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/Desktop-APP/ui/dropdown-menu"
 
 export function MemberRowMenu({
   member,
   onPatchMember,
+  onSaveProfile,
   onRemoveMember,
   onNavigate,
   allowedEntries,
@@ -20,6 +26,7 @@ export function MemberRowMenu({
 }: {
   member: Member
   onPatchMember: (id: string, body: MemberPatchBody) => Promise<Member | undefined>
+  onSaveProfile?: (id: string, payload: import("@/lib/api/members").MemberProfilePayload) => Promise<Member>
   onRemoveMember: (id: string) => void | Promise<void>
   onNavigate?: (id: string) => void
   allowedEntries?: MemberEntryAction[]
@@ -51,10 +58,7 @@ export function MemberRowMenu({
               <MoreHorizontal className="h-4 w-4" />
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="end"
-            className={cn("w-60 rounded-xl border py-1 shadow-lg", isDark ? "border-[#3d4a3d]/40 bg-[#191f31]" : "border-slate-100 bg-white")}
-          >
+          <DropdownMenuContent align="end" className={tableRowMenuContentClass(isDark, "w-60")}>
             {visibleEntries.map((item) => (
               <DropdownMenuItem
                 key={item.id}
@@ -64,12 +68,7 @@ export function MemberRowMenu({
                   setOpenEntry(item.id)
                   setManageOpen(true)
                 }}
-                className={cn(
-                  "flex items-center gap-2.5 px-3 py-2 text-xs transition-colors cursor-pointer rounded-none",
-                  item.danger
-                    ? isDark ? "text-red-400 focus:bg-red-400/10 focus:text-red-400" : "text-red-500 focus:bg-red-50 focus:text-red-500"
-                    : isDark ? "text-[#dce1fb] focus:bg-[#2e3447] focus:text-[#dce1fb]" : "text-slate-600 focus:bg-slate-50 focus:text-slate-600"
-                )}
+                className={cn(TABLE_ROW_MENU_ITEM_BASE, tableRowMenuItemClass(item.danger, isDark))}
               >
                 {item.icon}
                 {item.label}
@@ -87,6 +86,7 @@ export function MemberRowMenu({
         member={member}
         onClose={() => setManageOpen(false)}
         onPatchMember={onPatchMember}
+        onSaveProfile={onSaveProfile}
         onRemoveMember={onRemoveMember}
         onNavigate={onNavigate}
         allowedTabs={allowedTabs}

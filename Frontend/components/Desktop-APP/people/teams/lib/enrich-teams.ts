@@ -15,8 +15,12 @@ export async function fetchEnrichedTeams(): Promise<EnrichedTeam[]> {
   ])
 
   return teamsData.map((team) => {
-    const memberRelations = teamMembersData.filter((tm) => tm.team_id === team.id)
-    const projectRelations = teamProjectsData.filter((tp) => tp.team_id === team.id)
+    const memberRelations = teamMembersData.filter(
+      (tm) => (tm.team_id || (tm as { teamId?: string }).teamId) === team.id,
+    )
+    const projectRelations = teamProjectsData.filter(
+      (tp) => (tp.team_id || (tp as { teamId?: string }).teamId) === team.id,
+    )
 
     const members = memberRelations.map((mr) => {
       const member = membersData.find((m) => m.id === mr.member_id)

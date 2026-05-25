@@ -20,10 +20,46 @@ export interface TeamMember {
   joined_at?: string
   assigned_by?: string
   updated_by?: string
-  // Joined fields from members
   member_name?: string
   member_avatar?: string
+  member_email?: string
   member_color?: string
+}
+
+function normalizeTeamMember(input: Record<string, unknown>): TeamMember {
+  return {
+    id: String(input.id ?? ""),
+    team_id: String(input.team_id ?? input.teamId ?? ""),
+    member_id: String(input.member_id ?? input.memberId ?? ""),
+    is_lead: Boolean(input.is_lead ?? input.isLead),
+    joined_at: input.joined_at != null ? String(input.joined_at) : undefined,
+    assigned_by: input.assigned_by != null ? String(input.assigned_by) : undefined,
+    updated_by: input.updated_by != null ? String(input.updated_by) : undefined,
+    member_name:
+      typeof input.member_name === "string"
+        ? input.member_name
+        : typeof input.memberName === "string"
+          ? input.memberName
+          : undefined,
+    member_avatar:
+      typeof input.member_avatar === "string"
+        ? input.member_avatar
+        : typeof input.memberAvatar === "string"
+          ? input.memberAvatar
+          : undefined,
+    member_email:
+      typeof input.member_email === "string"
+        ? input.member_email
+        : typeof input.memberEmail === "string"
+          ? input.memberEmail
+          : undefined,
+    member_color:
+      typeof input.member_color === "string"
+        ? input.member_color
+        : typeof input.memberColor === "string"
+          ? input.memberColor
+          : undefined,
+  }
 }
 
 export interface TeamProject {
@@ -52,20 +88,26 @@ export interface CreateTeamProjectPayload {
   project_id: string
 }
 
-async function getAuthToken(): Promise<string | null> {
-  const auth = getFirebaseAuth()
-  const user = auth.currentUser
-  if (!user) return null
-  return user.getIdToken()
+async function authHeaders(json = false): Promise<HeadersInit> {
+  const headers: Record<string, string> = {}
+  if (json) headers["Content-Type"] = "application/json"
+  try {
+    const auth = getFirebaseAuth()
+    const user = auth.currentUser
+    if (user) {
+      const token = await user.getIdToken()
+      if (token) headers.Authorization = `Bearer ${token}`
+    }
+  } catch {
+    // Backend accepts unauthenticated schema calls; token is optional.
+  }
+  return headers
 }
 
 // Teams API
 export async function getTeams(): Promise<Team[]> {
-  const token = await getAuthToken()
-  if (!token) throw new Error("Not authenticated")
-
   const res = await fetch(`${API_BASE}/api/teams`, {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: await authHeaders(),
   })
   if (!res.ok) throw new Error(`Failed to fetch teams: ${res.status}`)
   const data = await res.json()
@@ -73,15 +115,9 @@ export async function getTeams(): Promise<Team[]> {
 }
 
 export async function createTeam(payload: CreateTeamPayload): Promise<Team> {
-  const token = await getAuthToken()
-  if (!token) throw new Error("Not authenticated")
-
   const res = await fetch(`${API_BASE}/api/teams`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
+    headers: await authHeaders(true),
     body: JSON.stringify(payload),
   })
   if (!res.ok) throw new Error(`Failed to create team: ${res.status}`)
@@ -90,15 +126,9 @@ export async function createTeam(payload: CreateTeamPayload): Promise<Team> {
 }
 
 export async function updateTeam(id: string, payload: Partial<CreateTeamPayload>): Promise<Team> {
-  const token = await getAuthToken()
-  if (!token) throw new Error("Not authenticated")
-
   const res = await fetch(`${API_BASE}/api/teams/${id}`, {
     method: "PATCH",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
+    headers: await authHeaders(true),
     body: JSON.stringify(payload),
   })
   if (!res.ok) throw new Error(`Failed to update team: ${res.status}`)
@@ -107,40 +137,31 @@ export async function updateTeam(id: string, payload: Partial<CreateTeamPayload>
 }
 
 export async function deleteTeam(id: string): Promise<void> {
-  const token = await getAuthToken()
-  if (!token) throw new Error("Not authenticated")
-
   const res = await fetch(`${API_BASE}/api/teams/${id}`, {
     method: "DELETE",
-    headers: { Authorization: `Bearer ${token}` },
+    headers: await authHeaders(),
   })
   if (!res.ok) throw new Error(`Failed to delete team: ${res.status}`)
 }
 
 // Team Members API
 export async function getTeamMembers(teamId?: string): Promise<TeamMember[]> {
-  const token = await getAuthToken()
-  if (!token) throw new Error("Not authenticated")
-
-  const url = teamId ? `${API_BASE}/api/team-members?teamId=${teamId}` : `${API_BASE}/api/team-members`
+  const url = teamId
+    ? `${API_BASE}/api/team-members?team_id=${encodeURIComponent(teamId)}`
+    : `${API_BASE}/api/team-members`
   const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: await authHeaders(),
   })
   if (!res.ok) throw new Error(`Failed to fetch team members: ${res.status}`)
   const data = await res.json()
-  return data.data || []
+  const rows = Array.isArray(data.data) ? data.data : []
+  return rows.map((row: Record<string, unknown>) => normalizeTeamMember(row))
 }
 
 export async function addTeamMember(payload: CreateTeamMemberPayload): Promise<TeamMember> {
-  const token = await getAuthToken()
-  if (!token) throw new Error("Not authenticated")
-
   const res = await fetch(`${API_BASE}/api/team-members`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
+    headers: await authHeaders(true),
     body: JSON.stringify(payload),
   })
   if (!res.ok) throw new Error(`Failed to add team member: ${res.status}`)
@@ -148,25 +169,35 @@ export async function addTeamMember(payload: CreateTeamMemberPayload): Promise<T
   return data.data
 }
 
-export async function removeTeamMember(id: string): Promise<void> {
-  const token = await getAuthToken()
-  if (!token) throw new Error("Not authenticated")
+export async function updateTeamMember(
+  id: string,
+  payload: Partial<Pick<TeamMember, "is_lead">>,
+): Promise<TeamMember> {
+  const res = await fetch(`${API_BASE}/api/team-members/${id}`, {
+    method: "PATCH",
+    headers: await authHeaders(true),
+    body: JSON.stringify(payload),
+  })
+  if (!res.ok) throw new Error(`Failed to update team member: ${res.status}`)
+  const data = await res.json()
+  return data.data
+}
 
+export async function removeTeamMember(id: string): Promise<void> {
   const res = await fetch(`${API_BASE}/api/team-members/${id}`, {
     method: "DELETE",
-    headers: { Authorization: `Bearer ${token}` },
+    headers: await authHeaders(),
   })
   if (!res.ok) throw new Error(`Failed to remove team member: ${res.status}`)
 }
 
 // Team Projects API
 export async function getTeamProjects(teamId?: string): Promise<TeamProject[]> {
-  const token = await getAuthToken()
-  if (!token) throw new Error("Not authenticated")
-
-  const url = teamId ? `${API_BASE}/api/team-projects?teamId=${teamId}` : `${API_BASE}/api/team-projects`
+  const url = teamId
+    ? `${API_BASE}/api/team-projects?team_id=${encodeURIComponent(teamId)}`
+    : `${API_BASE}/api/team-projects`
   const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: await authHeaders(),
   })
   if (!res.ok) throw new Error(`Failed to fetch team projects: ${res.status}`)
   const data = await res.json()
@@ -174,15 +205,9 @@ export async function getTeamProjects(teamId?: string): Promise<TeamProject[]> {
 }
 
 export async function addTeamProject(payload: CreateTeamProjectPayload): Promise<TeamProject> {
-  const token = await getAuthToken()
-  if (!token) throw new Error("Not authenticated")
-
   const res = await fetch(`${API_BASE}/api/team-projects`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
+    headers: await authHeaders(true),
     body: JSON.stringify(payload),
   })
   if (!res.ok) throw new Error(`Failed to add team project: ${res.status}`)
@@ -191,12 +216,9 @@ export async function addTeamProject(payload: CreateTeamProjectPayload): Promise
 }
 
 export async function removeTeamProject(id: string): Promise<void> {
-  const token = await getAuthToken()
-  if (!token) throw new Error("Not authenticated")
-
   const res = await fetch(`${API_BASE}/api/team-projects/${id}`, {
     method: "DELETE",
-    headers: { Authorization: `Bearer ${token}` },
+    headers: await authHeaders(),
   })
   if (!res.ok) throw new Error(`Failed to remove team project: ${res.status}`)
 }

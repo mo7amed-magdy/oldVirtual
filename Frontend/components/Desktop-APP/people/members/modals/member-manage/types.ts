@@ -6,6 +6,7 @@ export interface MemberManageModalProps {
   member: Member
   onClose: () => void
   onPatchMember: (id: string, body: MemberPatchBody) => Promise<Member | undefined>
+  onSaveProfile?: (id: string, payload: import("@/lib/api/members").MemberProfilePayload) => Promise<Member>
   onRemoveMember: (id: string) => void | Promise<void>
   onNavigate?: (id: string) => void
   allowedTabs?: MemberManageTab[]
@@ -22,6 +23,8 @@ export interface MemberFormState {
   editFirst: string
   editLast: string
   editEmail: string
+  editPersonalEmail: string
+  employeeId: string
   role: Member["role"]
   payRate: string
   weeklyLimit: string
@@ -59,6 +62,8 @@ export const initialFormState: MemberFormState = {
   editFirst: "",
   editLast: "",
   editEmail: "",
+  editPersonalEmail: "",
+  employeeId: "",
   role: "Employee",
   payRate: "",
   weeklyLimit: "",

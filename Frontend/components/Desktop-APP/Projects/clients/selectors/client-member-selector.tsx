@@ -15,10 +15,12 @@ export function ClientMemberSelector({
   selected,
   onChange,
   members,
+  disabled = false,
 }: {
   selected: string
   onChange: (memberId: string) => void
   members: Member[]
+  disabled?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [rect, setRect] = useState<DOMRect | null>(null)
@@ -63,9 +65,11 @@ export function ClientMemberSelector({
           ref={triggerRef}
           type="button"
           onClick={toggle}
+          disabled={disabled}
           className={cn(
             "flex w-full items-center gap-2 rounded-lg border bg-white px-3 py-2 text-left text-sm transition-colors hover:bg-slate-50",
             open ? "border-blue-400 ring-1 ring-blue-400" : "border-slate-200",
+            disabled && "cursor-not-allowed opacity-60 hover:bg-white",
           )}
         >
           <span className="h-5 w-0.5 shrink-0 rounded-full bg-blue-400" />

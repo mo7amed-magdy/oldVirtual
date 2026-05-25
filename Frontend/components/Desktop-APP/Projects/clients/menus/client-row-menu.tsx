@@ -3,70 +3,76 @@
 import { useState } from "react"
 import { Archive, MoreHorizontal, Pencil, Trash2 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import {
+  TABLE_ROW_MENU_ITEM_BASE,
+  tableRowMenuContentClass,
+  tableRowMenuItemClass,
+} from "@/components/Desktop-APP/shared/table-row-menu-styles"
 import type { Client } from "../types"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/Desktop-APP/ui/dropdown-menu"
 
 export function ClientRowMenu({
   client,
+  onEdit,
   onArchive,
   onDelete,
+  isDark = false,
 }: {
   client: Client
+  onEdit: () => void
   onArchive: () => void
   onDelete: () => void
+  isDark?: boolean
 }) {
   const [open, setOpen] = useState(false)
   return (
-    <div className="relative">
-      <DropdownMenu open={open} onOpenChange={setOpen}>
-        <DropdownMenuTrigger asChild>
-          <button
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          onClick={(e) => e.stopPropagation()}
+          className={cn(
+            "rounded-lg p-1.5 opacity-0 transition-all group-hover:opacity-100 data-[state=open]:opacity-100",
+            isDark ? "hover:bg-[#2e3447]" : "hover:bg-slate-100",
+          )}
+        >
+          <MoreHorizontal className={cn("h-4 w-4", isDark ? "text-[#bccbb9]" : "text-slate-400")} />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className={tableRowMenuContentClass(isDark)}>
+        {[
+          { icon: <Pencil className="h-3.5 w-3.5" />, label: "Edit", action: () => { onEdit(); setOpen(false) } },
+          {
+            icon: <Archive className="h-3.5 w-3.5" />,
+            label: client.status === "active" ? "Archive" : "Unarchive",
+            action: () => {
+              onArchive()
+              setOpen(false)
+            },
+          },
+          {
+            icon: <Trash2 className="h-3.5 w-3.5" />,
+            label: "Delete",
+            action: () => {
+              onDelete()
+              setOpen(false)
+            },
+            danger: true,
+          },
+        ].map((item) => (
+          <DropdownMenuItem
+            key={item.label}
             onClick={(e) => {
               e.stopPropagation()
+              item.action()
             }}
-            className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100"
+            className={cn(TABLE_ROW_MENU_ITEM_BASE, tableRowMenuItemClass(item.danger, isDark))}
           >
-            <MoreHorizontal className="w-4 h-4 text-slate-400" />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-40 rounded-xl bg-white border-slate-100 shadow-lg py-1">
-          {[
-            { icon: <Pencil className="w-3.5 h-3.5" />, label: "Edit", action: () => setOpen(false) },
-            {
-              icon: <Archive className="w-3.5 h-3.5" />,
-              label: client.status === "active" ? "Archive" : "Unarchive",
-              action: () => {
-                onArchive()
-                setOpen(false)
-              },
-            },
-            {
-              icon: <Trash2 className="w-3.5 h-3.5" />,
-              label: "Delete",
-              action: () => {
-                onDelete()
-                setOpen(false)
-              },
-              danger: true,
-            },
-          ].map((item) => (
-            <DropdownMenuItem
-              key={item.label}
-              onClick={(e) => {
-                e.stopPropagation()
-                item.action()
-              }}
-              className={cn(
-                "flex items-center gap-2.5 px-3 py-2 text-xs transition-colors cursor-pointer rounded-none",
-                item.danger ? "text-red-500 focus:bg-red-50" : "text-slate-600 focus:bg-slate-50",
-              )}
-            >
-              {item.icon}
-              {item.label}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
+            {item.icon}
+            {item.label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

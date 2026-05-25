@@ -67,7 +67,14 @@ function normalizeMember(input: Partial<Member> & Record<string, unknown>): Memb
     limits: asString(input.limits) || asString(input.weeklyLimit) || "No limit",
     trackingStatus: (asString(input.trackingStatus || input.tracking_status, "offline") as Member["trackingStatus"]),
     dateAdded: asString(input.dateAdded || input.date_added) || "",
-    teams: asStringArray(input.teams),
+    teams: Array.isArray(input.teams)
+      ? input.teams.length
+      : asNumber(input.teams ?? input.team_count ?? input.teamCount, 0),
+    teamNames: asStringArray(input.team_names ?? input.teamNames).length
+      ? asStringArray(input.team_names ?? input.teamNames)
+      : Array.isArray(input.teams)
+        ? asStringArray(input.teams)
+        : [],
     weeklyLimit: asString(input.weeklyLimit || input.weekly_limit) || "",
   }
 }
@@ -102,7 +109,9 @@ function normalizeInvite(input: Partial<Invite> & Record<string, unknown>): Invi
         ? input.payRate
         : undefined
   const csv = asString(input.project_ids_csv)
-  const projectCount = asNumber(input.projects, projectCountFromCsv(csv))
+  const projectCount =
+    asNumber(input.project_count ?? input.projectCount, NaN) ||
+    asNumber(input.projects, projectCountFromCsv(csv))
   return {
     id,
     email: asString(input.email),
@@ -197,6 +206,108 @@ export async function deleteMember(id: string): Promise<void> {
   if (!res.ok) throw new Error(`Failed to delete member: ${res.status}`)
 }
 
+export type MemberProfilePayload = {
+  updatedBy?: string
+  info?: {
+    editFirst?: string
+    editLast?: string
+    editEmail?: string
+    editPersonalEmail?: string
+    employeeId?: string
+    clientIp?: string
+  }
+  employment?: Record<string, unknown>
+  roles?: { role?: MemberRole }
+  payBill?: { paySegment?: string; payRate?: string; payPeriod?: string }
+  workLimits?: {
+    weeklyLimit?: string
+    dailyLimit?: string
+    disableTrackingSpecificDays?: boolean
+    workDays?: number[]
+  }
+  settings?: {
+    ableToTrack?: boolean
+    idleMode?: string
+    idleTimeout?: string
+    manualTime?: string
+    requireApproval?: boolean
+  }
+}
+
+export type MemberProfileForm = MemberProfilePayload["info"] &
+  MemberProfilePayload["employment"] &
+  MemberProfilePayload["roles"] &
+  MemberProfilePayload["payBill"] &
+  MemberProfilePayload["workLimits"] &
+  MemberProfilePayload["settings"] & {
+    editFirst: string
+    editLast: string
+    editEmail: string
+    editPersonalEmail: string
+    employeeId: string
+    clientIp: string
+    role: MemberRole
+    payRate: string
+    paySegment: "pay" | "bill"
+    payPeriod: string
+    weeklyLimit: string
+    dailyLimit: string
+    disableTrackingSpecificDays: boolean
+    workDays: number[]
+    ableToTrack: boolean
+    idleMode: "Prompt" | "Always" | "Never"
+    idleTimeout: string
+    manualTime: string
+    requireApproval: boolean
+    empJobTitle: string
+    empDepartment: string
+    empJobType: string
+    empWorkAddress: string
+    empMailing: boolean
+    empEmploymentType: string
+    empEmployedThrough: string
+    empWorkplace: string
+    empOfficePct: string
+    empRemotePct: string
+    empTaxInfo: string
+    empAccountCode: string
+    empTaxType: string
+    empStartDate: string
+    empEndDate: string
+    empTermination: string
+    empComments: string
+  }
+
+export async function getMemberProfile(id: string): Promise<{ form: Partial<MemberProfileForm>; member: Member }> {
+  const res = await fetch(`${API_BASE}/api/members/${id}/profile`)
+  const json = (await res.json()) as ApiEnvelope<{ form: Partial<MemberProfileForm>; member: Member }>
+  if (!res.ok || !json.success) throw new Error(json.error || `Failed to load member profile: ${res.status}`)
+  const data = pickPayload(json) ?? { form: {}, member: {} as Member }
+  return {
+    form: (data.form ?? {}) as Partial<MemberProfileForm>,
+    member: normalizeMember((data.member ?? {}) as Record<string, unknown>),
+  }
+}
+
+export async function updateMemberProfile(
+  id: string,
+  payload: MemberProfilePayload,
+  updatedBy?: string,
+): Promise<{ form: Partial<MemberProfileForm>; member: Member }> {
+  const res = await fetch(`${API_BASE}/api/members/${id}/profile`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...payload, updatedBy }),
+  })
+  const json = (await res.json()) as ApiEnvelope<{ form: Partial<MemberProfileForm>; member: Member }>
+  if (!res.ok || !json.success) throw new Error(json.error || `Failed to save member profile: ${res.status}`)
+  const data = pickPayload(json) ?? { form: {}, member: {} as Member }
+  return {
+    form: (data.form ?? {}) as Partial<MemberProfileForm>,
+    member: normalizeMember((data.member ?? {}) as Record<string, unknown>),
+  }
+}
+
 // Invites
 export async function getInvites(options: RequestOptions = {}): Promise<Invite[]> {
   const { res, json } = await fetchJsonWithRetry<ApiEnvelope<Invite[]>>(`${API_BASE}/api/invites`, {}, { ...options, retries: 1 })
@@ -236,10 +347,19 @@ export async function createInvite(data: CreateInviteInput, createdBy?: string):
 }
 
 export async function updateInvite(id: string, data: Partial<CreateInviteInput>, updatedBy?: string): Promise<Invite> {
+  const payload: Record<string, unknown> = {}
+  if (updatedBy) payload.updated_by = updatedBy
+  if (data.email !== undefined) payload.email = data.email
+  if (data.role !== undefined) {
+    payload.role_name = data.role
+  }
+  if (data.payRate !== undefined) payload.pay_rate = data.payRate
+  if (data.weeklyLimit !== undefined) payload.weekly_limit = data.weeklyLimit
+
   const res = await fetch(`${API_BASE}/api/invites/${id}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...data, updatedBy }),
+    body: JSON.stringify(payload),
   })
   if (!res.ok) throw new Error(`Failed to update invite: ${res.status}`)
   const json = (await res.json()) as ApiEnvelope<Invite>

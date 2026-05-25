@@ -43,7 +43,7 @@ export function RolesTab({ member, state, setState }: TabProps) {
           </div>
           <p className="mb-1 text-xs text-slate-500">Member in these teams</p>
           <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
-            {member.teams.length === 0 ? "None" : member.teams.join(", ")}
+            {(member.teamNames?.length ?? 0) === 0 ? "None" : member.teamNames!.join(", ")}
           </div>
         </div>
       </div>

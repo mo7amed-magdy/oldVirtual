@@ -83,7 +83,7 @@ export function ProjectNamesPreviewButton({ names }: { names: string[] }) {
               left: Math.min(rect.left, window.innerWidth - Math.max(rect.width, 220) - 8),
               minWidth: Math.max(rect.width, 220),
               width: Math.max(rect.width, 220),
-              zIndex: 9999,
+              zIndex: 20000,
             }}
           >
             <p

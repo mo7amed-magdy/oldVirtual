@@ -25,6 +25,7 @@ import {
   Target,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { usePageSearch } from "@/components/Desktop-APP/page-search-context"
 
 export interface Screenshot {
   id: string
@@ -316,10 +317,11 @@ const insightCards = [
 ]
 
 export function ActivityScreenshots() {
+  const { query: searchQuery, setQuery: setSearchQuery } = usePageSearch()
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid")
   const [selectedScreenshot, setSelectedScreenshot] = useState<Screenshot | null>(null)
   const [selectedMemberId, setSelectedMemberId] = useState("all")
-  const { data: liveRows, members: liveMembers, loading } = useActivityFeed<Screenshot[]>(
+  const { data: liveRows, members: liveMembers, loading, disabledReason } = useActivityFeed<Screenshot[]>(
     "screenshots",
     selectedMemberId,
   )
@@ -329,7 +331,7 @@ export function ActivityScreenshots() {
     { id: "all", name: "All members" },
     ...liveMembers.map((m) => ({ id: m.id, name: m.name })),
   ]
-  const displayScreenshots =
+  const memberFiltered =
     selectedMemberId === "all"
       ? filteredScreenshots
       : filteredScreenshots.filter(
@@ -337,6 +339,17 @@ export function ActivityScreenshots() {
             s.memberId === selectedMemberId ||
             s.member === liveMembers.find((m) => m.id === selectedMemberId)?.name,
         )
+
+  const searchLower = searchQuery.trim().toLowerCase()
+  const displayScreenshots = searchLower
+    ? memberFiltered.filter(
+        (s) =>
+          s.project.toLowerCase().includes(searchLower) ||
+          s.activeApp.toLowerCase().includes(searchLower) ||
+          s.member.toLowerCase().includes(searchLower) ||
+          (s.pageTitle?.toLowerCase().includes(searchLower) ?? false),
+      )
+    : memberFiltered
 
   return (
     <div className="p-6 space-y-6">
@@ -347,7 +360,9 @@ export function ActivityScreenshots() {
       >
         <div>
           <h1 className="text-2xl font-bold text-slate-800">Screenshots</h1>
-          <p className="text-slate-500 mt-1">View activity screenshots from your team</p>
+          <p className="text-slate-500 mt-1">
+            Task-time screen capture (not enabled). Activity levels use presence in the app.
+          </p>
         </div>
         <button className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors self-start">
           <Download className="w-4 h-4" />
@@ -402,7 +417,9 @@ export function ActivityScreenshots() {
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input
-              type="text"
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search by project or app..."
               className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#22C55E]/20 focus:border-[#22C55E]"
             />
@@ -436,8 +453,11 @@ export function ActivityScreenshots() {
 
       {!loading && displayScreenshots.length === 0 ? (
         <ActivityEmptyState
-          title="No screenshots yet"
-          description="Start the desktop agent, click Start timer, and work for a few minutes. Real screen captures will appear here."
+          title="Screenshot capture is off"
+          description={
+            disabledReason ??
+            "Screen captures will be tied to task tracking when that feature ships. For now, activity levels come from mouse and keyboard presence while you work in the app."
+          }
         />
       ) : null}
 
@@ -459,7 +479,7 @@ export function ActivityScreenshots() {
               className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden group cursor-pointer"
               onClick={() => setSelectedScreenshot(screenshot)}
             >
-              <div className="relative aspect-video bg-gradient-to-br from-slate-100 to-slate-200">
+              <div className="relative aspect-video bg-linear-to-br from-slate-100 to-slate-200">
                 {screenshot.imageData ? (
                   <img
                     src={screenshot.imageData}
@@ -482,7 +502,7 @@ export function ActivityScreenshots() {
               </div>
               <div className="p-4">
                 <div className="flex items-center gap-3 mb-2">
-                  <div className="w-8 h-8 rounded-full bg-gradient-to-br from-slate-200 to-slate-300 flex items-center justify-center text-xs font-semibold text-slate-600">
+                  <div className="w-8 h-8 rounded-full bg-linear-to-br from-slate-200 to-slate-300 flex items-center justify-center text-xs font-semibold text-slate-600">
                     {screenshot.avatar}
                   </div>
                   <div className="flex-1 min-w-0">
@@ -523,7 +543,7 @@ export function ActivityScreenshots() {
                 >
                   <td className="px-5 py-4">
                     <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-gradient-to-br from-slate-200 to-slate-300 flex items-center justify-center text-xs font-semibold text-slate-600">
+                      <div className="w-8 h-8 rounded-full bg-linear-to-br from-slate-200 to-slate-300 flex items-center justify-center text-xs font-semibold text-slate-600">
                         {screenshot.avatar}
                       </div>
                       <span className="text-sm font-medium text-slate-700">{screenshot.member}</span>
@@ -576,7 +596,7 @@ export function ActivityScreenshots() {
             >
               <div className="flex items-center justify-between p-4 border-b border-slate-100">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-slate-200 to-slate-300 flex items-center justify-center font-semibold text-slate-600">
+                  <div className="w-10 h-10 rounded-full bg-linear-to-br from-slate-200 to-slate-300 flex items-center justify-center font-semibold text-slate-600">
                     {selectedScreenshot.avatar}
                   </div>
                   <div>
@@ -588,7 +608,7 @@ export function ActivityScreenshots() {
                   <X className="w-5 h-5 text-slate-500" />
                 </button>
               </div>
-              <div className="aspect-video bg-gradient-to-br from-slate-100 to-slate-200 flex items-center justify-center">
+              <div className="aspect-video bg-linear-to-br from-slate-100 to-slate-200 flex items-center justify-center">
                 <Monitor className="w-24 h-24 text-slate-300" />
               </div>
               <div className="p-4 bg-slate-50 flex items-center justify-between">

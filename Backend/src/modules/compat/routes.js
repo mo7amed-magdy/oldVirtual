@@ -1,9 +1,23 @@
 import crypto from "node:crypto";
 import { getAuthAdmin } from "../../config/firebase.js";
-import { sendJson } from "../../shared/http/response.js";
-import { readJsonBody } from "../../shared/http/read-json-body.js";
+import { sendJson } from "../../http/response.js";
+import { readJsonBody } from "../../http/read-json-body.js";
 import { normalizeDoc } from "../schema/service/schema-crud.service.js";
-import { assertEmailCanUseMemberInviteOrPreprovision } from "../members/eligibility.js";
+import { assertEmailCanUseMemberInviteOrPreprovision } from "../members/services/eligibility.js";
+import {
+  cascadeDeleteMemberRelations,
+  enrichMembersWithRoleNames,
+  resolveRoleIdByName,
+  syncInviteProjects,
+  syncMemberPrimaryRole,
+  syncProjectMembersForMember,
+} from "../members/services/relation-sync.js";
+import {
+  deleteMemberProfileData,
+  getMemberProfileForm,
+  updateMemberProfile,
+  upsertMemberFormSnapshot,
+} from "../members/services/member-profile.service.js";
 
 function parseWithVersion(pathname, base) {
   const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -40,6 +54,61 @@ function effectiveTrackingStatusFromDoc(doc) {
   return "offline";
 }
 
+function applyWeeklyLimitUpdate(updates, weeklyLimit) {
+  if (weeklyLimit === undefined || weeklyLimit === null) return;
+  if (typeof weeklyLimit === "object") {
+    updates.weekly_limit = weeklyLimit;
+    return;
+  }
+  if (typeof weeklyLimit === "string") {
+    const trimmed = weeklyLimit.trim();
+    if (!trimmed || /^no\s/i.test(trimmed)) {
+      updates.weekly_limit = null;
+      return;
+    }
+    const numeric = Number(trimmed.replace(/[^\d.]/g, ""));
+    updates.weekly_limit = Number.isFinite(numeric) ? String(numeric) : trimmed;
+  }
+}
+
+async function enrichMembersWithRelations(db, members) {
+  if (!members.length) return members;
+  const memberIdSet = new Set(members.map((m) => m.id));
+  const [teamMembersSnap, teamsSnap, projectMembersSnap] = await Promise.all([
+    db.collection("team_members").limit(2000).get(),
+    db.collection("teams").limit(500).get(),
+    db.collection("project_members").limit(2000).get(),
+  ]);
+  const teamNameById = new Map(
+    teamsSnap.docs.map((doc) => [doc.id, typeof doc.data()?.name === "string" ? doc.data().name : ""]),
+  );
+  const teamNamesByMember = new Map();
+  const teamCountByMember = new Map();
+  for (const doc of teamMembersSnap.docs) {
+    const row = doc.data() || {};
+    const memberId = typeof row.member_id === "string" ? row.member_id : "";
+    const teamId = typeof row.team_id === "string" ? row.team_id : "";
+    if (!memberIdSet.has(memberId) || !teamId) continue;
+    teamCountByMember.set(memberId, (teamCountByMember.get(memberId) || 0) + 1);
+    const teamName = teamNameById.get(teamId) || teamId;
+    const list = teamNamesByMember.get(memberId) || [];
+    if (!list.includes(teamName)) list.push(teamName);
+    teamNamesByMember.set(memberId, list);
+  }
+  const projectCountByMember = new Map();
+  for (const doc of projectMembersSnap.docs) {
+    const memberId = typeof doc.data()?.member_id === "string" ? doc.data().member_id : "";
+    if (!memberIdSet.has(memberId)) continue;
+    projectCountByMember.set(memberId, (projectCountByMember.get(memberId) || 0) + 1);
+  }
+  return members.map((member) => ({
+    ...member,
+    teams: teamCountByMember.get(member.id) ?? 0,
+    team_names: teamNamesByMember.get(member.id) || [],
+    projects: projectCountByMember.get(member.id) ?? 0,
+  }));
+}
+
 function mapLegacyMember(doc, profilePhotoUrl = "") {
   const first = typeof doc.first_name === "string" ? doc.first_name : "";
   const last = typeof doc.last_name === "string" ? doc.last_name : "";
@@ -72,13 +141,20 @@ function mapLegacyMember(doc, profilePhotoUrl = "") {
     trackingStatus: effectiveTrackingStatusFromDoc(doc),
     role: doc.role || "User",
     payment: doc.pay_rate ? `$${doc.pay_rate}/hr` : "",
-    limits: doc.weekly_limit || null,
+    limits:
+      doc.weekly_limit == null || doc.weekly_limit === ""
+        ? "No limit"
+        : typeof doc.weekly_limit === "object"
+          ? JSON.stringify(doc.weekly_limit)
+          : String(doc.weekly_limit),
     dateAdded: formatDate(doc.date_added),
   };
 }
 
 async function mapMembersWithProfilePhotos(db, docs) {
-  const rows = docs.map((d) => ({ id: d.id, ...d.data() }));
+  const { enrichMembersWithPresenceBatch } = await import("../members/services/member-presence.service.js");
+  let rows = docs.map((d) => ({ id: d.id, ...d.data() }));
+  rows = await enrichMembersWithPresenceBatch(db, rows);
   const uids = [
     ...new Set(
       rows
@@ -114,16 +190,58 @@ export async function routeCompatibility(req, res, url, db, origin) {
     const ids = (Array.isArray((await readJsonBody(req)).ids) ? (await readJsonBody(req)).ids : []).filter((id) => typeof id === "string" && id.length > 0);
     if (!ids.length) return sendJson(res, origin, 400, { success: false, error: "body.ids must be a non-empty array" }), true;
     const batch = db.batch();
-    for (const id of ids.slice(0, 100)) batch.delete(db.collection("members").doc(id));
+    for (const id of ids.slice(0, 100)) {
+      await cascadeDeleteMemberRelations(db, id);
+      batch.delete(db.collection("members").doc(id));
+    }
     await batch.commit();
     sendJson(res, origin, 200, { success: true, data: { deleted: Math.min(ids.length, 100) } });
     return true;
   }
   const membersRoot = url.pathname === "/api/members" || url.pathname === "/api/v1/members";
+  const membersCurrent =
+    url.pathname === "/api/members/current" || url.pathname === "/api/v1/members/current";
+  if (membersCurrent && req.method === "GET") {
+    const authHeader = req.headers.authorization;
+    const token = typeof authHeader === "string" && authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
+    if (!token) return sendJson(res, origin, 401, { success: false, error: "Not authenticated" }), true;
+    const auth = getAuthAdmin();
+    if (!auth) return sendJson(res, origin, 503, { success: false, error: "Auth not configured" }), true;
+    const decoded = await auth.verifyIdToken(token);
+    let snap = await db.collection("members").where("firebase_uid", "==", decoded.uid).limit(1).get();
+    if (snap.empty && typeof decoded.email === "string" && decoded.email) {
+      snap = await db.collection("members").where("work_email", "==", decoded.email).limit(1).get();
+    }
+    if (snap.empty) return sendJson(res, origin, 404, { success: false, error: "Member not found" }), true;
+    const doc = snap.docs[0];
+    const [member] = await mapMembersWithProfilePhotos(db, [doc]);
+    let enriched = await enrichMembersWithRoleNames(db, [member]);
+    enriched = await enrichMembersWithRelations(db, enriched);
+    sendJson(res, origin, 200, { success: true, data: enriched[0] });
+    return true;
+  }
   if (membersRoot && req.method === "GET") {
-    const snapshot = await db.collection("members").orderBy("date_added", "desc").limit(200).get();
-    const members = await mapMembersWithProfilePhotos(db, snapshot.docs);
-    sendJson(res, origin, 200, { success: true, data: members, members });
+    const { normalizeLegacyMemberDocumentIds } = await import("../members/services/normalize-member-doc-ids.js");
+    try {
+      await normalizeLegacyMemberDocumentIds(db);
+    } catch (e) {
+      console.warn("[members] legacy id normalize:", e instanceof Error ? e.message : e);
+    }
+    const snapshot = await db.collection("members").limit(500).get();
+    let members = await mapMembersWithProfilePhotos(db, snapshot.docs);
+    members = await enrichMembersWithRoleNames(db, members);
+    members = await enrichMembersWithRelations(db, members);
+    members.sort((a, b) => {
+      const toMs = (v) => {
+        if (!v) return 0;
+        if (typeof v?.toDate === "function") return v.toDate().getTime();
+        if (v instanceof Date) return v.getTime();
+        const ms = Date.parse(String(v));
+        return Number.isFinite(ms) ? ms : 0;
+      };
+      return toMs(b.date_added ?? b.dateAdded) - toMs(a.date_added ?? a.dateAdded);
+    });
+    sendJson(res, origin, 200, { success: true, data: members.slice(0, 200), members: members.slice(0, 200) });
     return true;
   }
   if (membersRoot && req.method === "POST") {
@@ -144,12 +262,32 @@ export async function routeCompatibility(req, res, url, db, origin) {
       updated_by: "",
       updated_at: new Date(),
     };
-    if (typeof body.role === "string") payload.role = body.role;
+    if (typeof body.role === "string") {
+      payload.role_id = await resolveRoleIdByName(db, body.role);
+    }
     if (typeof body.payRate === "number") payload.pay_rate = body.payRate;
     if (typeof body.payPeriod === "string") payload.pay_period = body.payPeriod;
-    if (typeof body.weeklyLimit === "object" && body.weeklyLimit !== null) payload.weekly_limit = body.weeklyLimit;
+    applyWeeklyLimitUpdate(payload, body.weeklyLimit);
     await db.collection("members").doc(payload.id).set(payload);
-    sendJson(res, origin, 201, { success: true, data: normalizeDoc(payload) });
+    if (typeof body.role === "string") {
+      await syncMemberPrimaryRole(db, payload.id, body.role, typeof body.createdBy === "string" ? body.createdBy : "");
+    }
+    const projectIds = Array.isArray(body.projects) ? body.projects.filter((x) => typeof x === "string") : [];
+    if (projectIds.length > 0) {
+      await syncProjectMembersForMember(
+        db,
+        payload.id,
+        projectIds,
+        typeof body.createdBy === "string" ? body.createdBy : "",
+      );
+    }
+    let created = mapLegacyMember({
+      ...payload,
+      role: typeof body.role === "string" ? body.role : "User",
+    });
+    [created] = await enrichMembersWithRoleNames(db, [created]);
+    [created] = await enrichMembersWithRelations(db, [created]);
+    sendJson(res, origin, 201, { success: true, data: created });
     return true;
   }
   const membersMatch = parseWithVersion(url.pathname, "members");
@@ -158,8 +296,56 @@ export async function routeCompatibility(req, res, url, db, origin) {
     if (id === "events" || id === "batch-delete") return false;
     const doc = await db.collection("members").doc(id).get();
     if (!doc.exists) return sendJson(res, origin, 404, { success: false, error: "Not found" }), true;
-    const [mapped] = await mapMembersWithProfilePhotos(db, [doc]);
+    let [mapped] = await mapMembersWithProfilePhotos(db, [doc]);
+    [mapped] = await enrichMembersWithRoleNames(db, [mapped]);
+    [mapped] = await enrichMembersWithRelations(db, [mapped]);
     sendJson(res, origin, 200, { success: true, data: mapped });
+    return true;
+  }
+  const profileMatch = /^\/api(?:\/v1)?\/members\/([^/]+)\/profile$/.exec(url.pathname);
+  if (profileMatch?.[1] && req.method === "GET") {
+    const id = profileMatch[1];
+    try {
+      const doc = await db.collection("members").doc(id).get();
+      if (!doc.exists) return sendJson(res, origin, 404, { success: false, error: "Not found" }), true;
+      let form = await getMemberProfileForm(db, id);
+      let [member] = await mapMembersWithProfilePhotos(db, [doc]);
+      [member] = await enrichMembersWithRoleNames(db, [member]);
+      [member] = await enrichMembersWithRelations(db, [member]);
+      if (member?.role) form = { ...form, role: member.role };
+      sendJson(res, origin, 200, { success: true, data: { form, member } });
+    } catch (error) {
+      sendJson(res, origin, 400, { success: false, error: error instanceof Error ? error.message : "Failed to load profile" });
+    }
+    return true;
+  }
+  if (profileMatch?.[1] && (req.method === "PATCH" || req.method === "PUT")) {
+    const id = profileMatch[1];
+    try {
+      const body = await readJsonBody(req);
+      const updatedBy = typeof body.updatedBy === "string" ? body.updatedBy : "";
+      const form = await updateMemberProfile(db, id, body, updatedBy);
+      await upsertMemberFormSnapshot(db, id, body, updatedBy);
+      const doc = await db.collection("members").doc(id).get();
+      let [member] = await mapMembersWithProfilePhotos(db, [doc]);
+      [member] = await enrichMembersWithRoleNames(db, [member]);
+      [member] = await enrichMembersWithRelations(db, [member]);
+      sendJson(res, origin, 200, { success: true, data: { form: { ...form, role: member?.role ?? form.role }, member } });
+    } catch (error) {
+      sendJson(res, origin, 400, { success: false, error: error instanceof Error ? error.message : "Failed to save profile" });
+    }
+    return true;
+  }
+  if (membersMatch?.[1] && req.method === "DELETE") {
+    const id = membersMatch[1];
+    if (id === "events" || id === "batch-delete" || id === "current") return false;
+    try {
+      await deleteMemberProfileData(db, id);
+      await db.collection("members").doc(id).delete();
+      sendJson(res, origin, 200, { success: true, data: { id, deleted: true } });
+    } catch (error) {
+      sendJson(res, origin, 500, { success: false, error: error instanceof Error ? error.message : "Delete failed" });
+    }
     return true;
   }
   if (membersMatch?.[1] && (req.method === "PUT" || req.method === "PATCH")) {
@@ -176,15 +362,23 @@ export async function routeCompatibility(req, res, url, db, origin) {
     if (typeof body.status === "string") updates.status = body.status;
     if (typeof body.lastIp === "string") updates.ip_address = body.lastIp;
     if (typeof body.updatedBy === "string") updates.updated_by = body.updatedBy;
-    if (typeof body.role === "string") updates.role = body.role;
+    if (typeof body.role === "string") {
+      updates.role_id = await resolveRoleIdByName(db, body.role);
+    }
     if (typeof body.payRate === "number") updates.pay_rate = body.payRate;
     if (typeof body.payPeriod === "string") updates.pay_period = body.payPeriod;
-    if (typeof body.weeklyLimit === "object" && body.weeklyLimit !== null) updates.weekly_limit = body.weeklyLimit;
+    applyWeeklyLimitUpdate(updates, body.weeklyLimit);
     if (typeof body.trackingStatus === "string") updates.tracking_status = body.trackingStatus;
     updates.updated_at = new Date();
     await db.collection("members").doc(id).update(updates);
+    if (typeof body.role === "string") {
+      await syncMemberPrimaryRole(db, id, body.role, typeof body.updatedBy === "string" ? body.updatedBy : "");
+    }
     const next = await db.collection("members").doc(id).get();
-    sendJson(res, origin, 200, { success: true, data: mapLegacyMember({ id: next.id, ...next.data() }) });
+    let mapped = mapLegacyMember({ id: next.id, ...next.data() });
+    [mapped] = await enrichMembersWithRoleNames(db, [mapped]);
+    [mapped] = await enrichMembersWithRelations(db, [mapped]);
+    sendJson(res, origin, 200, { success: true, data: mapped });
     return true;
   }
   const inviteAccept = parseWithVersion(url.pathname, "invites");
@@ -246,14 +440,14 @@ export async function routeCompatibility(req, res, url, db, origin) {
       const id = crypto.randomUUID();
       const payRaw = typeof row?.pay_rate === "number" ? row.pay_rate : typeof row?.payRate === "number" ? row.payRate : 0;
       const pay_rate = Number.isFinite(payRaw) ? payRaw : 0;
+      const role_id = await resolveRoleIdByName(db, roleName);
       const payload = {
         id,
         email: inviteKind === "email" ? email : "",
         invite_token: token,
         invite_kind: inviteKind,
         role_name: roleName,
-        role_id: typeof row?.role_id === "string" ? row.role_id : typeof row?.roleId === "string" ? row.roleId : "",
-        project_ids_csv: projects.join(","),
+        role_id,
         pay_rate,
         currency: "USD",
         status: "pending_signup",
@@ -264,6 +458,14 @@ export async function routeCompatibility(req, res, url, db, origin) {
         updated_by: "",
       };
       await db.collection("invites").doc(id).set(payload);
+      if (projects.length > 0) {
+        await syncInviteProjects(
+          db,
+          id,
+          projects,
+          typeof body.createdBy === "string" ? body.createdBy : "",
+        );
+      }
       const invitePath = `/invite/${token}`;
       const inviteUrl = appOrigin ? `${appOrigin}${invitePath}` : invitePath;
       created.push({ ...normalizeDoc(payload), inviteUrl });
@@ -304,7 +506,15 @@ export async function routeCompatibility(req, res, url, db, origin) {
         sendJson(res, origin, 400, { success: false, error: "Invalid type" });
         return true;
       }
-      const snapshot = await db.collection("members_field_data").where("type", "==", type).orderBy("position", "asc").limit(200).get();
+      const memberDocId = url.searchParams.get("memberDocId");
+      let query = db.collection("members_field_data").where("type", "==", type);
+      if (memberDocId) query = query.where("memberDocId", "==", memberDocId);
+      let snapshot;
+      try {
+        snapshot = await query.orderBy("position", "asc").limit(200).get();
+      } catch {
+        snapshot = await query.limit(200).get();
+      }
       const options = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
       sendJson(res, origin, 200, { success: true, data: options, options });
       return true;
@@ -314,6 +524,18 @@ export async function routeCompatibility(req, res, url, db, origin) {
       const type = typeof body.type === "string" ? body.type : (typeof body.recordType === "string" ? body.recordType : "");
       if (!validTypes.includes(type)) {
         sendJson(res, origin, 400, { success: false, error: "Invalid type" });
+        return true;
+      }
+      if (type === "memberFormSnapshot") {
+        const memberDocId = typeof body.memberDocId === "string" ? body.memberDocId : "";
+        if (!memberDocId) {
+          sendJson(res, origin, 400, { success: false, error: "memberDocId is required for memberFormSnapshot" });
+          return true;
+        }
+        const modifiedBy = typeof body.modifiedBy === "string" ? body.modifiedBy : "";
+        const formData = body.formData && typeof body.formData === "object" ? body.formData : body;
+        const snapshotId = await upsertMemberFormSnapshot(db, memberDocId, formData, modifiedBy);
+        sendJson(res, origin, 200, { success: true, data: { id: snapshotId, memberDocId, type } });
         return true;
       }
       const payload = { type, label: typeof body.label === "string" ? body.label : "", position: Number.isInteger(body.position) ? body.position : 0, created_at: new Date(), ...body };

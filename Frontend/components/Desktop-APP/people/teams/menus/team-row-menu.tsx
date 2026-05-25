@@ -3,6 +3,11 @@
 import { useState } from "react"
 import { MoreHorizontal, Pencil, Trash2 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import {
+  TABLE_ROW_MENU_ITEM_BASE,
+  tableRowMenuContentClass,
+  tableRowMenuItemClass,
+} from "@/components/Desktop-APP/shared/table-row-menu-styles"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/Desktop-APP/ui/dropdown-menu"
 
 interface TeamRowMenuProps {
@@ -27,12 +32,15 @@ export function TeamRowMenu({ onEdit, onDelete, isDark = false }: TeamRowMenuPro
             onClick={(e) => {
               e.stopPropagation()
             }}
-            className={cn("p-1.5 rounded-lg transition-colors opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100", isDark ? "hover:bg-[#191f31]" : "hover:bg-slate-100")}
+            className={cn(
+              "rounded-lg p-1.5 transition-colors opacity-70 hover:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100",
+              isDark ? "hover:bg-[#191f31]" : "hover:bg-slate-100",
+            )}
           >
             <MoreHorizontal className={cn("w-4 h-4", isDark ? "text-[#bccbb9]" : "text-slate-400")} />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className={cn("w-40 rounded-xl shadow-lg py-1", isDark ? "bg-[#191f31] border-[#3d4a3d]/40" : "bg-white border-slate-100")}>
+        <DropdownMenuContent align="end" className={tableRowMenuContentClass(isDark)}>
           {items.map((item) => (
             <DropdownMenuItem
               key={item.label}
@@ -41,12 +49,7 @@ export function TeamRowMenu({ onEdit, onDelete, isDark = false }: TeamRowMenuPro
                 item.action()
                 setOpen(false)
               }}
-              className={cn(
-                "flex items-center gap-2.5 px-3 py-2 text-xs transition-colors cursor-pointer rounded-none",
-                item.danger
-                  ? isDark ? "text-red-400 focus:bg-red-400/10 focus:text-red-400" : "text-red-500 focus:bg-red-50 focus:text-red-500"
-                  : isDark ? "text-[#dce1fb] focus:bg-[#2e3447] focus:text-[#dce1fb]" : "text-slate-600 focus:bg-slate-50 focus:text-slate-600"
-              )}
+              className={cn(TABLE_ROW_MENU_ITEM_BASE, tableRowMenuItemClass(item.danger, isDark))}
             >
               {item.icon}
               {item.label}

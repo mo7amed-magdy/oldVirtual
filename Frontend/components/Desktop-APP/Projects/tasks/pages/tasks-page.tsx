@@ -5,7 +5,6 @@ import { motion, AnimatePresence } from "framer-motion"
 import {
   List,
   LayoutGrid,
-  ChevronDown,
   Plus,
   Copy,
   Search,
@@ -22,29 +21,41 @@ import {
   Pencil,
   Trash2,
   User,
+  Users,
   Calendar,
   Ban,
+  GripVertical,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { usePageSearch } from "@/components/Desktop-APP/page-search-context"
 import {
   getProjects,
   getProjectMembers,
+  getProjectTeams,
   getTasks,
   createTask,
   updateTask as updateTaskApi,
   deleteTask as deleteTaskApi,
   reorderTasks,
   type TaskSubtask,
+  type ProjectTeamOption,
 } from "@/lib/api"
 import { getMembers } from "@/lib/api/members"
 import { useTheme } from "@/components/Desktop-APP/theme-context"
 import { dark, light } from "@/constants/ui/people"
 import { useCachedMultiList } from "@/components/Desktop-APP/people/shared/hooks"
 import { hasCachedData } from "@/components/Desktop-APP/people/shared/hooks/list-cache-registry"
+import {
+  TABLE_ROW_MENU_ITEM_BASE,
+  tableRowMenuContentClass,
+  tableRowMenuItemClass,
+} from "@/components/Desktop-APP/shared/table-row-menu-styles"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent, DropdownMenuPortal, DropdownMenuSeparator } from "@/components/Desktop-APP/ui/dropdown-menu"
 import { toolbarEnter, viewSwitch, rowTransition } from "../lib"
 import { TasksSkeleton } from "../skeletons"
 import { TasksTimelineCalendar } from "../components/tasks-timeline-calendar"
+import { TaskAssignButton } from "../components/task-assign-button"
+import { fetchTeamAssigneeOptions } from "../lib/team-assignee-options"
 import {
   DndContext,
   closestCorners,
@@ -57,6 +68,7 @@ import {
 } from "@dnd-kit/core"
 import { CSS } from "@dnd-kit/utilities"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/Desktop-APP/ui/dialog"
+import { IconTooltip, SearchableSelectField } from "../../shared/primitives"
 
 type ViewMode = "list" | "board" | "timeline"
 type Priority = "low" | "medium" | "high" | "urgent"
@@ -77,6 +89,8 @@ interface Task {
   priority: Priority
   assignedTo: string | null
   projectId: string
+  teamId: string | null
+  durationMinutes: number | null
   dueDate: string | null
   completed: boolean
   orderIndex: number
@@ -84,6 +98,36 @@ interface Task {
   createdAt: string
   createdBy: string
   updatedBy: string
+}
+
+function formatDurationMinutes(minutes: number | null | undefined): string {
+  if (minutes == null || minutes <= 0 || !Number.isFinite(minutes)) return ""
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  if (h > 0 && m > 0) return `${h}h ${m}m`
+  if (h > 0) return `${h}h`
+  return `${m}m`
+}
+
+function parseDurationInputToMinutes(raw: string): number | null {
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  const asNumber = Number(trimmed)
+  if (!Number.isFinite(asNumber) || asNumber < 0) return null
+  return Math.round(asNumber * 60)
+}
+
+function minutesToHoursInput(minutes: number | null | undefined): string {
+  if (minutes == null || minutes <= 0 || !Number.isFinite(minutes)) return ""
+  const hours = minutes / 60
+  return Number.isInteger(hours) ? String(hours) : String(Math.round(hours * 100) / 100)
+}
+
+function toDateInputValue(dueDate: string | null): string {
+  if (!dueDate) return ""
+  const parsed = new Date(dueDate)
+  if (Number.isNaN(parsed.getTime())) return dueDate.slice(0, 10)
+  return parsed.toISOString().slice(0, 10)
 }
 
 interface Project {
@@ -162,82 +206,13 @@ function Toggle({ checked, onChange, isDark }: { checked: boolean; onChange: () 
   )
 }
 
-function SelectDropdown<T extends string>({
-  value,
-  onChange,
-  options,
-  placeholder,
-  width = "w-44",
-  isDark,
-}: {
-  value: T | null
-  onChange: (v: T | null) => void
-  options: { value: T; label: string; meta?: React.ReactNode }[]
-  placeholder: string
-  width?: string
-  isDark: boolean
-}) {
-  const t = isDark ? dark : light
-  const [open, setOpen] = useState(false)
-  const selected = options.find((o) => o.value === value)
-  return (
-    <div className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className={cn(
-          "flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors",
-          t.searchWrap,
-          isDark ? "hover:bg-[#2e3447]" : "hover:bg-slate-50",
-        )}
-      >
-        {selected?.meta}
-        <span className={cn("max-w-[120px] truncate", t.searchInput)}>{selected?.label ?? placeholder}</span>
-        <ChevronDown className={cn("h-3.5 w-3.5 shrink-0", t.searchIcon)} />
-      </button>
-      <AnimatePresence>
-        {open && (
-          <>
-            <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: -4 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: -4 }}
-              transition={{ duration: 0.12 }}
-              className={cn("absolute left-0 top-10 z-20 rounded-xl border py-1 shadow-lg", t.dropdown, width)}
-            >
-              {value !== null && (
-                <button onClick={() => { onChange(null); setOpen(false) }} className="w-full text-left px-3 py-2 text-xs text-slate-400 hover:bg-slate-50">
-                  Clear
-                </button>
-              )}
-              {options.map((opt) => (
-                <button
-                  key={opt.value}
-                  onClick={() => { onChange(opt.value); setOpen(false) }}
-                  className="w-full flex items-center gap-2 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 transition-colors"
-                >
-                  {opt.meta}
-                  <span className="truncate">{opt.label}</span>
-                  {opt.value === value && (
-                    <Check className={cn("ml-auto h-3.5 w-3.5", isDark ? "text-[#4be277]" : "text-blue-500")} />
-                  )}
-                </button>
-              ))}
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
-    </div>
-  )
-}
-
 function TaskRowMenu({
   task,
   onDelete,
   onStatusChange,
   onDuplicate,
   onRename,
+  onEdit,
   isDark,
 }: {
   task: Task
@@ -245,6 +220,7 @@ function TaskRowMenu({
   onStatusChange: (s: TaskStatus) => void
   onDuplicate: () => void
   onRename: () => void
+  onEdit: () => void
   isDark: boolean
 }) {
   const t = isDark ? dark : light
@@ -272,14 +248,25 @@ function TaskRowMenu({
           </button>
         </DropdownMenuTrigger>
 
-        <DropdownMenuContent align="end" className={cn("w-44 rounded-xl border py-1 shadow-lg", t.menuBg)}>
+        <DropdownMenuContent align="end" className={tableRowMenuContentClass(isDark, "w-44")}>
+          <DropdownMenuItem
+            onClick={(e) => {
+              e.stopPropagation()
+              onEdit()
+              close()
+            }}
+            className={cn(TABLE_ROW_MENU_ITEM_BASE, tableRowMenuItemClass(false, isDark))}
+          >
+            <Pencil className="w-3.5 h-3.5" /> Edit task
+          </DropdownMenuItem>
+
           <DropdownMenuItem
             onClick={(e) => {
               e.stopPropagation()
               onRename()
               close()
             }}
-            className={cn("flex w-full items-center gap-2.5 px-3 py-2 text-xs transition-colors rounded-none cursor-pointer", t.menuItem)}
+            className={cn(TABLE_ROW_MENU_ITEM_BASE, tableRowMenuItemClass(false, isDark))}
           >
             <Pencil className="w-3.5 h-3.5" /> Rename
           </DropdownMenuItem>
@@ -290,30 +277,25 @@ function TaskRowMenu({
               onDuplicate()
               close()
             }}
-            className={cn("flex w-full items-center gap-2.5 px-3 py-2 text-xs transition-colors rounded-none cursor-pointer", t.menuItem)}
+            className={cn(TABLE_ROW_MENU_ITEM_BASE, tableRowMenuItemClass(false, isDark))}
           >
             <Copy className="w-3.5 h-3.5" /> Duplicate
           </DropdownMenuItem>
 
           <DropdownMenuSub>
             <DropdownMenuSubTrigger
-              className={cn("flex w-full items-center gap-2.5 px-3 py-2 text-xs transition-colors rounded-none cursor-pointer", t.menuItem)}
+              className={cn(TABLE_ROW_MENU_ITEM_BASE, tableRowMenuItemClass(false, isDark))}
             >
               <Clock className="w-3.5 h-3.5" />
               Change status
             </DropdownMenuSubTrigger>
             <DropdownMenuPortal>
-              <DropdownMenuSubContent
-                className={cn(
-                  "w-40 rounded-xl border py-1 shadow-lg",
-                  t.menuBg,
-                )}
-              >
+              <DropdownMenuSubContent className={tableRowMenuContentClass(isDark)}>
                 {(Object.entries(STATUS_CONFIG) as [TaskStatus, typeof STATUS_CONFIG[TaskStatus]][]).map(([s, cfg]) => (
                   <DropdownMenuItem
                     key={s}
                     onClick={(e) => { e.stopPropagation(); onStatusChange(s); close() }}
-                    className={cn("w-full flex items-center gap-2.5 px-3 py-2 text-xs transition-colors cursor-pointer rounded-none hover:bg-slate-50 focus:bg-slate-50", cfg.color, s === task.status && "font-semibold")}
+                    className={cn(TABLE_ROW_MENU_ITEM_BASE, tableRowMenuItemClass(false, isDark), cfg.color, s === task.status && "font-semibold")}
                   >
                     {cfg.icon}
                     {cfg.label}
@@ -332,7 +314,7 @@ function TaskRowMenu({
               onDelete()
               close()
             }}
-            className={cn("flex w-full items-center gap-2.5 px-3 py-2 text-xs transition-colors rounded-none cursor-pointer", t.menuItemDanger)}
+            className={cn(TABLE_ROW_MENU_ITEM_BASE, tableRowMenuItemClass(true, isDark))}
           >
             <Trash2 className="w-3.5 h-3.5" /> Delete task
           </DropdownMenuItem>
@@ -342,7 +324,24 @@ function TaskRowMenu({
   )
 }
 
-function DraggableListRow({ task, assignee, pCfg, index, isDark, onToggle, editingId, setEditingId, editTitle, setEditTitle, commitRename, onDelete, onUpdate }: any) {
+function DraggableListRow({
+  task,
+  assignee,
+  teamName,
+  pCfg,
+  index,
+  isDark,
+  isSelected,
+  onSelectTask,
+  editingId,
+  setEditingId,
+  editTitle,
+  setEditTitle,
+  commitRename,
+  onDelete,
+  onUpdate,
+  onEdit,
+}: any) {
   const t = isDark ? dark : light
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: task.id,
@@ -354,19 +353,43 @@ function DraggableListRow({ task, assignee, pCfg, index, isDark, onToggle, editi
     <motion.tr
       ref={setNodeRef}
       style={style}
-      {...attributes}
-      {...listeners}
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={rowTransition(index)}
-      className={cn("group transition-colors cursor-grab active:cursor-grabbing", t.tableRowHover)}
+      onClick={() => onSelectTask?.(task.id)}
+      className={cn(
+        "group cursor-pointer transition-colors",
+        t.tableRowHover,
+        isSelected &&
+          (isDark ? "bg-[#4be277]/10 ring-1 ring-inset ring-[#4be277]/35" : "bg-blue-50/90 ring-1 ring-inset ring-blue-200"),
+      )}
     >
-      <td className="px-5 py-3" onPointerDown={(e) => e.stopPropagation()}>
-        <button onClick={() => onToggle(task.id)} className="flex items-center justify-center">
-          {task.completed
-            ? <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-            : <Circle className="w-4 h-4 text-slate-300 hover:text-slate-400 transition-colors" />
-          }
+      <td className="w-8 px-2 py-3" onClick={(e) => e.stopPropagation()}>
+        <button
+          type="button"
+          className="flex cursor-grab items-center justify-center rounded p-0.5 active:cursor-grabbing"
+          {...attributes}
+          {...listeners}
+          aria-label="Drag task"
+        >
+          <GripVertical className={cn("h-4 w-4", t.tableCellMuted)} />
+        </button>
+      </td>
+      <td className="px-5 py-3" onClick={(e) => e.stopPropagation()}>
+        <button
+          type="button"
+          onClick={() => onSelectTask?.(task.id)}
+          className="flex items-center justify-center"
+          aria-label={isSelected ? "Selected task" : "Select task"}
+          aria-pressed={isSelected}
+        >
+          {task.completed ? (
+            <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+          ) : isSelected ? (
+            <CheckCircle2 className={cn("w-4 h-4", isDark ? "text-[#4be277]" : "text-blue-500")} />
+          ) : (
+            <Circle className="w-4 h-4 text-slate-300 transition-colors hover:text-slate-400" />
+          )}
         </button>
       </td>
       <td className="px-4 py-3" onPointerDown={(e) => e.stopPropagation()}>
@@ -388,6 +411,11 @@ function DraggableListRow({ task, assignee, pCfg, index, isDark, onToggle, editi
               {task.title}
             </span>
           )}
+          {(teamName || task.durationMinutes) ? (
+            <p className="text-[10px] text-slate-400">
+              {[teamName, formatDurationMinutes(task.durationMinutes)].filter(Boolean).join(" · ")}
+            </p>
+          ) : null}
           {task.subtasks && (
             <div className="flex items-center gap-1.5">
               <div className="w-12 h-1 bg-slate-100 rounded-full overflow-hidden">
@@ -398,11 +426,20 @@ function DraggableListRow({ task, assignee, pCfg, index, isDark, onToggle, editi
           )}
         </div>
       </td>
-      <td className="px-4 py-3" onPointerDown={(e) => e.stopPropagation()}>
-        {assignee
-          ? <div className="flex items-center gap-1.5"><AvatarBubble member={assignee} /><span className="text-xs text-slate-500 truncate">{assignee.name.split(" ")[0]}</span></div>
-          : <span className="text-xs text-slate-300">—</span>
-        }
+      <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+        {assignee ? (
+          <div className="flex items-center gap-1.5">
+            <AvatarBubble member={assignee} />
+            <span className="text-xs text-slate-500 truncate">{assignee.name.split(" ")[0]}</span>
+          </div>
+        ) : teamName ? (
+          <span className={cn("inline-flex items-center gap-1 text-xs font-medium", isDark ? "text-[#bccbb9]" : "text-slate-500")}>
+            <Users className="h-3 w-3 shrink-0" />
+            <span className="truncate">{teamName}</span>
+          </span>
+        ) : (
+          <span className="text-xs text-slate-300">—</span>
+        )}
       </td>
       <td className="px-4 py-3" onPointerDown={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-1.5">
@@ -428,6 +465,7 @@ function DraggableListRow({ task, assignee, pCfg, index, isDark, onToggle, editi
               title: `${task.title} (copy)`,
             })
           }
+          onEdit={() => onEdit(task)}
           onRename={() => {
             setEditingId(task.id)
             setEditTitle(task.title)
@@ -439,7 +477,27 @@ function DraggableListRow({ task, assignee, pCfg, index, isDark, onToggle, editi
   )
 }
 
-function DroppableListGroup({ status, cfg, items, isCollapsed, setCollapsed, isDark, memberMap, onToggle, onDelete, onUpdate, editingId, setEditingId, editTitle, setEditTitle, commitRename, onAddTask }: any) {
+function DroppableListGroup({
+  status,
+  cfg,
+  items,
+  isCollapsed,
+  setCollapsed,
+  isDark,
+  memberMap,
+  teamNamesById,
+  selectedTaskId,
+  onSelectTask,
+  onDelete,
+  onUpdate,
+  onEdit,
+  editingId,
+  setEditingId,
+  editTitle,
+  setEditTitle,
+  commitRename,
+  onAddTask,
+}: any) {
   const { setNodeRef, isOver } = useDroppable({ id: status })
   const t = isDark ? dark : light
   return (
@@ -473,6 +531,7 @@ function DroppableListGroup({ status, cfg, items, isCollapsed, setCollapsed, isD
             <table className="w-full">
               <thead>
                 <tr className="border-b border-slate-50">
+                  <th className="w-8 px-2 py-2" />
                   <th className="w-8 px-5 py-2" />
                   <th className="text-left text-[10px] font-semibold text-slate-300 uppercase tracking-wider px-4 py-2">Task</th>
                   <th className="text-left text-[10px] font-semibold text-slate-300 uppercase tracking-wider px-4 py-2 w-28">Assignee</th>
@@ -485,7 +544,28 @@ function DroppableListGroup({ status, cfg, items, isCollapsed, setCollapsed, isD
                 {items.map((task: any, index: number) => {
                   const assignee = task.assignedTo ? memberMap[task.assignedTo] : null
                   const pCfg = PRIORITY_CONFIG[task.priority as Priority]
-                  return <DraggableListRow key={task.id} task={task} assignee={assignee} pCfg={pCfg} index={index} isDark={isDark} onToggle={onToggle} editingId={editingId} setEditingId={setEditingId} editTitle={editTitle} setEditTitle={setEditTitle} commitRename={commitRename} onDelete={onDelete} onUpdate={onUpdate} />
+                  const teamName = task.teamId ? teamNamesById[task.teamId] : undefined
+                  return (
+                    <DraggableListRow
+                      key={task.id}
+                      task={task}
+                      assignee={assignee}
+                      teamName={teamName}
+                      pCfg={pCfg}
+                      index={index}
+                      isDark={isDark}
+                      isSelected={selectedTaskId === task.id}
+                      onSelectTask={onSelectTask}
+                      editingId={editingId}
+                      setEditingId={setEditingId}
+                      editTitle={editTitle}
+                      setEditTitle={setEditTitle}
+                      commitRename={commitRename}
+                      onDelete={onDelete}
+                      onUpdate={onUpdate}
+                      onEdit={onEdit}
+                    />
+                  )
                 })}
               </tbody>
             </table>
@@ -499,9 +579,12 @@ function DroppableListGroup({ status, cfg, items, isCollapsed, setCollapsed, isD
 function ListView({
   tasks,
   members,
-  onToggle,
+  teamNamesById,
+  selectedTaskId,
+  onSelectTask,
   onDelete,
   onUpdate,
+  onEdit,
   showCompleted,
   search,
   isDark,
@@ -509,9 +592,12 @@ function ListView({
 }: {
   tasks: Task[]
   members: Member[]
-  onToggle: (id: string) => void
+  teamNamesById: Record<string, string>
+  selectedTaskId: string | null
+  onSelectTask: (id: string) => void
   onDelete: (id: string) => void
   onUpdate: (id: string, patch: Partial<Task>) => void
+  onEdit: (task: Task) => void
   showCompleted: boolean
   search: string
   isDark: boolean
@@ -547,14 +633,46 @@ function ListView({
         const cfg = STATUS_CONFIG[status]
         const isCollapsed = collapsed.has(status)
         return (
-          <DroppableListGroup key={status} status={status} cfg={cfg} items={items} isCollapsed={isCollapsed} setCollapsed={setCollapsed} isDark={isDark} memberMap={memberMap} onToggle={onToggle} onDelete={onDelete} onUpdate={onUpdate} editingId={editingId} setEditingId={setEditingId} editTitle={editTitle} setEditTitle={setEditTitle} commitRename={commitRename} onAddTask={onAddTask} />
+          <DroppableListGroup
+            key={status}
+            status={status}
+            cfg={cfg}
+            items={items}
+            isCollapsed={isCollapsed}
+            setCollapsed={setCollapsed}
+            isDark={isDark}
+            memberMap={memberMap}
+            teamNamesById={teamNamesById}
+            selectedTaskId={selectedTaskId}
+            onSelectTask={onSelectTask}
+            onDelete={onDelete}
+            onUpdate={onUpdate}
+            onEdit={onEdit}
+            editingId={editingId}
+            setEditingId={setEditingId}
+            editTitle={editTitle}
+            setEditTitle={setEditTitle}
+            commitRename={commitRename}
+            onAddTask={onAddTask}
+          />
         )
       })}
     </div>
   )
 }
 
-function DraggableTaskCard({ task, assignee, pCfg, isDark, onDelete, onUpdate }: any) {
+function DraggableTaskCard({
+  task,
+  assignee,
+  teamName,
+  pCfg,
+  isDark,
+  isSelected,
+  onSelectTask,
+  onDelete,
+  onUpdate,
+  onEdit,
+}: any) {
   const t = isDark ? dark : light
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: task.id,
@@ -566,20 +684,31 @@ function DraggableTaskCard({ task, assignee, pCfg, isDark, onDelete, onUpdate }:
     <motion.div
       ref={setNodeRef}
       style={style}
-      {...attributes}
-      {...listeners}
       layout
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.95 }}
+      onClick={() => onSelectTask?.(task.id)}
       className={cn(
-        "group space-y-2.5 rounded-xl border p-3 shadow-sm transition-colors cursor-grab active:cursor-grabbing",
+        "group relative space-y-2.5 rounded-xl border p-3 shadow-sm transition-colors cursor-pointer",
         t.tableBorder,
         t.tableBg,
         isDark ? "hover:border-[#4be277]/30" : "hover:border-slate-200",
+        isSelected &&
+          (isDark ? "ring-1 ring-[#4be277]/40 border-[#4be277]/40" : "ring-1 ring-blue-200 border-blue-200"),
       )}
     >
-      <div className="flex items-start justify-between gap-2">
+      <button
+        type="button"
+        className="absolute left-1.5 top-1.5 flex cursor-grab items-center rounded p-0.5 active:cursor-grabbing"
+        onClick={(e) => e.stopPropagation()}
+        {...attributes}
+        {...listeners}
+        aria-label="Drag task"
+      >
+        <GripVertical className={cn("h-3.5 w-3.5", t.tableCellMuted)} />
+      </button>
+      <div className="flex items-start justify-between gap-2 pl-4">
         <span
           className={cn(
             "text-sm font-medium leading-snug",
@@ -600,6 +729,7 @@ function DraggableTaskCard({ task, assignee, pCfg, isDark, onDelete, onUpdate }:
                 title: `${task.title} (copy)`,
               })
             }
+            onEdit={() => onEdit(task)}
             onRename={() => {}}
             isDark={isDark}
           />
@@ -625,14 +755,33 @@ function DraggableTaskCard({ task, assignee, pCfg, isDark, onDelete, onUpdate }:
               {new Date(task.dueDate).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
             </span>
           )}
-          {assignee && <AvatarBubble member={assignee} />}
+          {assignee ? (
+            <AvatarBubble member={assignee} />
+          ) : teamName ? (
+            <span className={cn("text-[10px] font-medium", isDark ? "text-[#bccbb9]" : "text-slate-500")} title={teamName}>
+              <Users className="mr-0.5 inline h-3 w-3" />
+            </span>
+          ) : null}
         </div>
       </div>
     </motion.div>
   )
 }
 
-function DroppableColumn({ status, cfg, items, isDark, memberMap, onDelete, onUpdate, onAddTask }: any) {
+function DroppableColumn({
+  status,
+  cfg,
+  items,
+  isDark,
+  memberMap,
+  teamNamesById,
+  selectedTaskId,
+  onSelectTask,
+  onDelete,
+  onUpdate,
+  onEdit,
+  onAddTask,
+}: any) {
   const { setNodeRef, isOver } = useDroppable({ id: status })
   return (
     <div ref={setNodeRef} className={cn("flex flex-col gap-3 min-w-[180px] rounded-xl p-2 transition-colors", isOver && (isDark ? "bg-[#2e3447]/30" : "bg-slate-50"))}>
@@ -649,7 +798,22 @@ function DroppableColumn({ status, cfg, items, isDark, memberMap, onDelete, onUp
           {items.map((task: any) => {
             const assignee = task.assignedTo ? memberMap[task.assignedTo] : null
             const pCfg = PRIORITY_CONFIG[task.priority as Priority]
-            return <DraggableTaskCard key={task.id} task={task} assignee={assignee} pCfg={pCfg} isDark={isDark} onDelete={onDelete} onUpdate={onUpdate} />
+            const teamName = task.teamId ? teamNamesById[task.teamId] : undefined
+            return (
+              <DraggableTaskCard
+                key={task.id}
+                task={task}
+                assignee={assignee}
+                teamName={teamName}
+                pCfg={pCfg}
+                isDark={isDark}
+                isSelected={selectedTaskId === task.id}
+                onSelectTask={onSelectTask}
+                onDelete={onDelete}
+                onUpdate={onUpdate}
+                onEdit={onEdit}
+              />
+            )
           })}
         </AnimatePresence>
       </div>
@@ -660,8 +824,12 @@ function DroppableColumn({ status, cfg, items, isDark, memberMap, onDelete, onUp
 function BoardView({
   tasks,
   members,
+  teamNamesById,
+  selectedTaskId,
+  onSelectTask,
   onDelete,
   onUpdate,
+  onEdit,
   showCompleted,
   search,
   isDark,
@@ -669,14 +837,17 @@ function BoardView({
 }: {
   tasks: Task[]
   members: Member[]
+  teamNamesById: Record<string, string>
+  selectedTaskId: string | null
+  onSelectTask: (id: string) => void
   onDelete: (id: string) => void
   onUpdate: (id: string, patch: Partial<Task>) => void
+  onEdit: (task: Task) => void
   showCompleted: boolean
   search: string
   isDark: boolean
   onAddTask: (status: TaskStatus) => void
 }) {
-  const t = isDark ? dark : light
   const memberMap = useMemo(() => Object.fromEntries(members.map((m) => [m.id, m])), [members])
 
   const columns = useMemo(() => {
@@ -691,12 +862,26 @@ function BoardView({
   }, [tasks, showCompleted, search])
 
   return (
-    <div className="scrollbar-hide grid min-h-0 flex-1 grid-cols-5 gap-3 overflow-auto pb-2">
+    <div className="scrollbar-hide grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-auto pb-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
       {BOARD_COLUMNS.map((status) => {
         const cfg = STATUS_CONFIG[status]
         const items = columns[status]
         return (
-          <DroppableColumn key={status} status={status} cfg={cfg} items={items} isDark={isDark} memberMap={memberMap} onDelete={onDelete} onUpdate={onUpdate} onAddTask={onAddTask} />
+          <DroppableColumn
+            key={status}
+            status={status}
+            cfg={cfg}
+            items={items}
+            isDark={isDark}
+            memberMap={memberMap}
+            teamNamesById={teamNamesById}
+            selectedTaskId={selectedTaskId}
+            onSelectTask={onSelectTask}
+            onDelete={onDelete}
+            onUpdate={onUpdate}
+            onEdit={onEdit}
+            onAddTask={onAddTask}
+          />
         )
       })}
     </div>
@@ -707,6 +892,11 @@ const TASK_PROJECT_COLORS = ["#6366f1", "#22c55e", "#f59e0b", "#ec4899", "#14b8a
 const MEMBER_COLORS = ["#ef4444", "#f97316", "#eab308", "#22c55e", "#06b6d4", "#3b82f6", "#8b5cf6", "#ec4899"]
 
 function mapApiTask(row: Record<string, unknown>): Task {
+  const durationRaw = row.durationMinutes ?? row.duration_minutes
+  const durationMinutes =
+    durationRaw === null || durationRaw === undefined || durationRaw === ""
+      ? null
+      : Number(durationRaw)
   return {
     id: String(row.id ?? ""),
     title: String(row.title ?? "Untitled task"),
@@ -716,6 +906,8 @@ function mapApiTask(row: Record<string, unknown>): Task {
     orderIndex: Number(row.orderIndex ?? row.order_index ?? 0),
     assignedTo: (row.assignedTo as string) || (row.assigned_to as string) || null,
     projectId: String(row.projectId ?? row.project_id ?? "p1"),
+    teamId: (row.teamId as string) || (row.team_id as string) || null,
+    durationMinutes: Number.isFinite(durationMinutes) ? durationMinutes : null,
     dueDate: (row.dueDate as string) || (row.due_date as string) || null,
     completed: (row.status ?? "todo") === "done",
     createdAt: String(row.createdAt ?? row.created_at ?? ""),
@@ -786,14 +978,41 @@ export function TasksPage() {
   const t = isDark ? dark : light
   const [view, setView] = useState<ViewMode>("list")
   const [selectedProjectId, setSelectedProjectId] = useState<string>("")
-  const [selectedAssigneeId, setSelectedAssigneeId] = useState<string | null>(null)
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
   const [showCompleted, setShowCompleted] = useState(false)
-  const [search, setSearch] = useState("")
+  const { query: search, setQuery: setSearch } = usePageSearch()
   const [syncPulse, setSyncPulse] = useState(false)
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false)
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null)
   const [newTaskStatus, setNewTaskStatus] = useState<TaskStatus>("todo")
   const [newTaskPosition, setNewTaskPosition] = useState<"Top" | "Bottom">("Top")
   const [newTaskTitle, setNewTaskTitle] = useState("")
+  const [newTaskDescription, setNewTaskDescription] = useState("")
+  const [newTaskPriority, setNewTaskPriority] = useState<Priority>("medium")
+  const [newTaskAssigneeId, setNewTaskAssigneeId] = useState<string | null>(null)
+  const [newTaskDueDate, setNewTaskDueDate] = useState("")
+  const [newTaskTeamId, setNewTaskTeamId] = useState<string | null>(null)
+  const [newTaskDurationHours, setNewTaskDurationHours] = useState("")
+  const [projectTeams, setProjectTeams] = useState<ProjectTeamOption[]>([])
+  const [teamsLoading, setTeamsLoading] = useState(false)
+  const [allMembers, setAllMembers] = useState<Member[]>([])
+  const [formAssigneeOptions, setFormAssigneeOptions] = useState<{ value: string; label: string }[]>([])
+  const [formAssigneesLoading, setFormAssigneesLoading] = useState(false)
+  const [createTaskError, setCreateTaskError] = useState<string | null>(null)
+
+  const isEditingTask = editingTaskId !== null
+
+  function resetTaskForm() {
+    setEditingTaskId(null)
+    setNewTaskTitle("")
+    setNewTaskDescription("")
+    setNewTaskPriority("medium")
+    setNewTaskAssigneeId(null)
+    setNewTaskDueDate("")
+    setNewTaskTeamId(null)
+    setNewTaskDurationHours("")
+    setCreateTaskError(null)
+  }
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -812,43 +1031,144 @@ export function TasksPage() {
     }
   }
 
-  function handleCreateTask() {
-    if (!newTaskTitle.trim() || !selectedProjectId) return
-
-    const createPayload = {
-      projectId: selectedProjectId,
-      title: newTaskTitle.trim(),
-      status: newTaskStatus,
-      priority: "medium" as Priority,
-      assignedTo: selectedAssigneeId,
-      dueDate: null,
+  function handleSaveTask() {
+    if (!newTaskTitle.trim()) return
+    if (projectTeams.length > 0 && !newTaskTeamId) {
+      setCreateTaskError("Select a team")
+      return
     }
 
-    // Create task via API
-    createTask(createPayload)
-      .then((createdTask: Task) => {
+    const durationMinutes = parseDurationInputToMinutes(newTaskDurationHours)
+    const dueDate = newTaskDueDate.trim() || null
+    const completed = newTaskStatus === "done"
+
+    if (editingTaskId) {
+      updateTask(editingTaskId, {
+        title: newTaskTitle.trim(),
+        description: newTaskDescription.trim(),
+        teamId: newTaskTeamId,
+        status: newTaskStatus,
+        priority: newTaskPriority,
+        assignedTo: newTaskAssigneeId,
+        dueDate,
+        durationMinutes,
+        completed,
+      })
+      setIsTaskModalOpen(false)
+      resetTaskForm()
+      return
+    }
+
+    if (!selectedProjectId) return
+
+    void (async () => {
+      const createPayload = {
+        projectId: selectedProjectId,
+        teamId: newTaskTeamId,
+        title: newTaskTitle.trim(),
+        description: newTaskDescription.trim(),
+        status: newTaskStatus,
+        priority: newTaskPriority,
+        assignedTo: newTaskAssigneeId,
+        durationMinutes,
+        dueDate,
+      }
+
+      setCreateTaskError(null)
+      try {
+        const created = await createTask(createPayload)
+        const createdTask = mapApiTask(created as unknown as Record<string, unknown>)
         setTasks((prev) => {
           if (newTaskPosition === "Top") {
             return [createdTask, ...prev]
-          } else {
-            return [...prev, createdTask]
           }
+          return [...prev, createdTask]
         })
         setIsTaskModalOpen(false)
-        setNewTaskTitle("")
-      })
-      .catch((error: any) => {
+        resetTaskForm()
+      } catch (error: unknown) {
         console.error("Failed to create task:", error)
-        // Optionally show error notification here
-      })
+        setCreateTaskError(error instanceof Error ? error.message : "Failed to create task")
+      }
+    })()
   }
 
   function openTaskModal(status: TaskStatus = "todo") {
+    resetTaskForm()
     setNewTaskStatus(status)
-    setNewTaskTitle("")
     setNewTaskPosition("Top")
+    setNewTaskTeamId(projectTeams.length === 1 ? projectTeams[0]!.id : null)
     setIsTaskModalOpen(true)
   }
+
+  function openEditTaskModal(task: Task) {
+    setEditingTaskId(task.id)
+    setNewTaskTitle(task.title)
+    setNewTaskDescription(task.description ?? "")
+    setNewTaskStatus(task.status)
+    setNewTaskPriority(task.priority)
+    setNewTaskAssigneeId(task.assignedTo)
+    setNewTaskDueDate(toDateInputValue(task.dueDate))
+    setNewTaskTeamId(task.teamId)
+    setNewTaskDurationHours(minutesToHoursInput(task.durationMinutes))
+    setCreateTaskError(null)
+    setIsTaskModalOpen(true)
+  }
+
+  function handleTaskModalOpenChange(open: boolean) {
+    setIsTaskModalOpen(open)
+    if (!open) resetTaskForm()
+  }
+
+  useEffect(() => {
+    let cancelled = false
+    getMembers()
+      .then((rows) => {
+        if (cancelled) return
+        setAllMembers(
+          rows.map((m, i) => ({
+            id: m.id,
+            name: m.name,
+            avatar: m.avatar,
+            color: m.avatarColor ?? MEMBER_COLORS[i % MEMBER_COLORS.length]!,
+          })),
+        )
+      })
+      .catch(() => {
+        if (!cancelled) setAllMembers([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!selectedProjectId) {
+      setProjectTeams([])
+      setNewTaskTeamId(null)
+      return
+    }
+    let cancelled = false
+    setTeamsLoading(true)
+    getProjectTeams(selectedProjectId)
+      .then((teams) => {
+        if (cancelled) return
+        setProjectTeams(teams)
+        setNewTaskTeamId((prev) => {
+          if (prev && teams.some((t) => t.id === prev)) return prev
+          return teams.length === 1 ? teams[0]!.id : null
+        })
+      })
+      .catch(() => {
+        if (!cancelled) setProjectTeams([])
+      })
+      .finally(() => {
+        if (!cancelled) setTeamsLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [selectedProjectId, isTaskModalOpen])
 
   const {
     data: { projects: projectList, tasks },
@@ -884,39 +1204,71 @@ export function TasksPage() {
     projectList.find((p: Project) => p.id === selectedProjectId) ?? projectList[0] ?? null
   const projectMembers = activeProject?.members ?? []
 
-  const projectTasks = useMemo(
-    () =>
-      tasks.filter((task: Task) => {
-        if (task.projectId !== selectedProjectId) return false
-        if (selectedAssigneeId && task.assignedTo !== selectedAssigneeId) return false
-        return true
-      }),
-    [tasks, selectedProjectId, selectedAssigneeId],
+  const memberLookups = useMemo(() => {
+    const byId = new Map<string, Member>()
+    for (const member of allMembers) byId.set(member.id, member)
+    for (const member of projectMembers) byId.set(member.id, member)
+    return [...byId.values()]
+  }, [allMembers, projectMembers])
+
+  const formTeamOptions = useMemo(() => {
+    const teams = [...projectTeams]
+    if (newTaskTeamId && !teams.some((team) => team.id === newTaskTeamId)) {
+      teams.push({ id: newTaskTeamId, name: "Assigned team" })
+    }
+    return teams
+  }, [projectTeams, newTaskTeamId])
+
+  useEffect(() => {
+    if (!isTaskModalOpen || !newTaskTeamId) {
+      setFormAssigneeOptions([])
+      return
+    }
+    let cancelled = false
+    setFormAssigneesLoading(true)
+    fetchTeamAssigneeOptions(newTaskTeamId, memberLookups)
+      .then((options) => {
+        if (!cancelled) setFormAssigneeOptions(options)
+      })
+      .catch(() => {
+        if (!cancelled) setFormAssigneeOptions([])
+      })
+      .finally(() => {
+        if (!cancelled) setFormAssigneesLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [isTaskModalOpen, newTaskTeamId, memberLookups])
+
+  useEffect(() => {
+    if (!newTaskAssigneeId || formAssigneeOptions.length === 0) return
+    if (!formAssigneeOptions.some((opt) => opt.value === newTaskAssigneeId)) {
+      setNewTaskAssigneeId(null)
+    }
+  }, [formAssigneeOptions, newTaskAssigneeId])
+
+  const teamNamesById = useMemo(
+    () => Object.fromEntries(projectTeams.map((team) => [team.id, team.name])),
+    [projectTeams],
   )
 
-  function toggleTask(id: string) {
-    const task = projectTasks.find((t: Task) => t.id === id)
-    if (!task) return
+  const projectTasks = useMemo(
+    () => tasks.filter((task: Task) => task.projectId === selectedProjectId),
+    [tasks, selectedProjectId],
+  )
 
-    const newStatus: TaskStatus = task.completed ? "todo" : "done"
-    if (newStatus === "done") setShowCompleted(true)
+  const selectedTask = useMemo(
+    () => projectTasks.find((task: Task) => task.id === selectedTaskId) ?? null,
+    [projectTasks, selectedTaskId],
+  )
 
-    setTasks((prev) =>
-      prev.map((t) =>
-        t.id === id ? { ...t, completed: !t.completed, status: newStatus } : t,
-      ),
-    )
-
-    updateTaskApi(id, { status: newStatus }).catch(() => {
-      setTasks((prev) =>
-        prev.map((t) =>
-          t.id === id ? { ...t, completed: task.completed, status: task.status } : t,
-        ),
-      )
-    })
-  }
+  useEffect(() => {
+    setSelectedTaskId(null)
+  }, [selectedProjectId])
 
   function deleteTask(id: string) {
+    if (selectedTaskId === id) setSelectedTaskId(null)
     // Optimistic update
     setTasks((prev) => prev.filter((task) => task.id !== id))
 
@@ -946,7 +1298,9 @@ export function TasksPage() {
     if (patch.priority !== undefined) apiPayload.priority = patch.priority
     if (patch.orderIndex !== undefined) apiPayload.orderIndex = patch.orderIndex
     if (patch.assignedTo !== undefined) apiPayload.assignedTo = patch.assignedTo
+    if (patch.teamId !== undefined) apiPayload.teamId = patch.teamId
     if (patch.dueDate !== undefined) apiPayload.dueDate = patch.dueDate
+    if (patch.durationMinutes !== undefined) apiPayload.durationMinutes = patch.durationMinutes
 
     updateTaskApi(id, apiPayload).catch(() => {
       // Re-fetch on error
@@ -1002,16 +1356,15 @@ export function TasksPage() {
           <>
             <motion.div layout className="mb-4 flex shrink-0 items-center justify-between gap-4">
               <motion.div className="flex min-w-0 flex-wrap items-center gap-3">
-              <SelectDropdown
+              <SearchableSelectField
                 value={selectedProjectId}
                 onChange={(v) => {
                   if (v) {
                     setSelectedProjectId(v)
-                    setSelectedAssigneeId(null)
                   }
                 }}
                 placeholder="Project"
-                width="w-44"
+                className="w-36 shrink-0 sm:w-44"
                 isDark={isDark}
                 options={projectList.map((p: Project) => ({
                   value: p.id,
@@ -1037,41 +1390,51 @@ export function TasksPage() {
                   className={cn("inline-flex shrink-0 gap-1 rounded-xl p-1", isDark ? "bg-[#191f31]" : "bg-slate-100")}
                 >
                   {VIEW_TABS.map(({ mode, icon, label }) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => setView(mode)}
-                      className={cn(
-                        "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-all",
-                        view === mode ? t.tabActive : t.tabInactive,
-                      )}
-                    >
-                      {icon}
-                      <span className="hidden sm:inline">{label}</span>
-                    </button>
+                    <IconTooltip key={mode} text={label} isDark={isDark}>
+                      <button
+                        type="button"
+                        onClick={() => setView(mode)}
+                        aria-label={label}
+                        className={cn(
+                          "flex items-center justify-center rounded-lg p-2 text-sm font-medium transition-all",
+                          view === mode ? t.tabActive : t.tabInactive,
+                        )}
+                      >
+                        {icon}
+                      </button>
+                    </IconTooltip>
                   ))}
                 </motion.div>
-                {view !== "timeline" && (
-                  <label className="flex shrink-0 cursor-pointer select-none items-center gap-2">
-                    <Toggle checked={showCompleted} onChange={() => setShowCompleted((v) => !v)} isDark={isDark} />
-                    <span className={cn("whitespace-nowrap text-xs", t.tableCell)}>Completed</span>
-                  </label>
-                )}
+                <label className="flex shrink-0 cursor-pointer select-none items-center gap-2">
+                  <Toggle checked={showCompleted} onChange={() => setShowCompleted((v) => !v)} isDark={isDark} />
+                  <span className={cn("whitespace-nowrap text-xs", t.tableCell)}>Completed</span>
+                </label>
               </motion.div>
 
               <motion.div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-                <SelectDropdown
-                  value={selectedAssigneeId}
-                  onChange={setSelectedAssigneeId}
-                  placeholder="Assignee"
-                  width="w-40"
+                <TaskAssignButton
+                  selectedTask={selectedTask}
+                  projectTeams={projectTeams}
+                  memberLookups={memberLookups}
                   isDark={isDark}
-                  options={projectMembers.map((m: Member) => ({
-                    value: m.id,
-                    label: m.name,
-                    meta: <AvatarBubble member={m} />,
-                  }))}
+                  onAssign={({ teamId, assignedTo }) => {
+                    if (!selectedTask) return
+                    updateTask(selectedTask.id, { teamId, assignedTo })
+                  }}
                 />
+                <button
+                  type="button"
+                  disabled={!selectedTask}
+                  onClick={() => selectedTask && openEditTaskModal(selectedTask)}
+                  title="Edit task"
+                  className={cn(
+                    "flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+                    t.btnSecondary,
+                  )}
+                >
+                  <Pencil className="h-4 w-4 shrink-0" />
+                  <span className="hidden sm:inline">Edit</span>
+                </button>
                 <button
                   type="button"
                   onClick={duplicateProject}
@@ -1132,9 +1495,12 @@ export function TasksPage() {
                     <ListView
                       tasks={projectTasks}
                       members={projectMembers}
-                      onToggle={toggleTask}
+                      teamNamesById={teamNamesById}
+                      selectedTaskId={selectedTaskId}
+                      onSelectTask={setSelectedTaskId}
                       onDelete={deleteTask}
                       onUpdate={updateTask}
+                      onEdit={openEditTaskModal}
                       showCompleted={showCompleted}
                       search={search}
                       isDark={isDark}
@@ -1145,8 +1511,12 @@ export function TasksPage() {
                     <BoardView
                       tasks={projectTasks}
                       members={projectMembers}
+                      teamNamesById={teamNamesById}
+                      selectedTaskId={selectedTaskId}
+                      onSelectTask={setSelectedTaskId}
                       onDelete={deleteTask}
                       onUpdate={updateTask}
+                      onEdit={openEditTaskModal}
                       showCompleted={showCompleted}
                       search={search}
                       isDark={isDark}
@@ -1158,7 +1528,6 @@ export function TasksPage() {
                       tasks={projectTasks}
                       members={projectMembers}
                       showCompleted={showCompleted}
-                      onShowCompletedChange={setShowCompleted}
                       search={search}
                       isDark={isDark}
                     />
@@ -1170,10 +1539,12 @@ export function TasksPage() {
           </>
         )}
       </motion.div>
-      <Dialog open={isTaskModalOpen} onOpenChange={setIsTaskModalOpen}>
+      <Dialog open={isTaskModalOpen} onOpenChange={handleTaskModalOpenChange}>
         <DialogContent className={cn("sm:max-w-md w-[90vw] max-w-[500px]", isDark ? "bg-[#151b2d] border-[#2e3447] text-[#dce1fb]" : "")}>
           <DialogHeader className="pb-2">
-            <DialogTitle className="text-lg font-semibold">Create new task</DialogTitle>
+            <DialogTitle className="text-lg font-semibold">
+              {isEditingTask ? "Edit task" : "Create new task"}
+            </DialogTitle>
           </DialogHeader>
           <div className="py-6 space-y-5">
             <div className="space-y-2">
@@ -1185,40 +1556,147 @@ export function TasksPage() {
                 className={cn("w-full px-4 py-3 border rounded-lg focus:outline-none focus:border-blue-500 text-sm", isDark ? "bg-[#191f31] border-[#2e3447]" : "bg-white border-slate-200")}
               />
             </div>
+            <div className="space-y-2">
+              <label className={cn("text-xs font-semibold text-slate-500", isDark && "text-slate-400")}>DESCRIPTION</label>
+              <textarea
+                value={newTaskDescription}
+                onChange={(e) => setNewTaskDescription(e.target.value)}
+                rows={3}
+                placeholder="Optional details…"
+                className={cn("w-full resize-none px-4 py-3 border rounded-lg focus:outline-none focus:border-blue-500 text-sm", isDark ? "bg-[#191f31] border-[#2e3447]" : "bg-white border-slate-200")}
+              />
+            </div>
+            <div className="space-y-2">
+              <label className={cn("text-xs font-semibold text-slate-500", isDark && "text-slate-400")}>
+                TEAM {projectTeams.length > 0 ? <span className="text-red-500">*</span> : null}
+              </label>
+              {teamsLoading ? (
+                <p className="text-sm text-slate-400">Loading teams…</p>
+              ) : projectTeams.length === 0 ? (
+                <p className="text-sm text-slate-400">
+                  No teams on this project yet. Edit the project → TEAMS tab and link a team first.
+                </p>
+              ) : (
+                <SearchableSelectField
+                  value={newTaskTeamId}
+                  onChange={(v) => {
+                    setNewTaskTeamId(v)
+                    setNewTaskAssigneeId(null)
+                    setCreateTaskError(null)
+                  }}
+                  placeholder="Select team"
+                  className="w-full"
+                  isDark={isDark}
+                  options={formTeamOptions.map((team) => ({ value: team.id, label: team.name }))}
+                />
+              )}
+            </div>
+            <div className="space-y-2">
+              <label className={cn("text-xs font-semibold text-slate-500", isDark && "text-slate-400")}>
+                DURATION (HOURS)
+              </label>
+              <input
+                type="number"
+                min={0}
+                step={0.25}
+                value={newTaskDurationHours}
+                onChange={(e) => setNewTaskDurationHours(e.target.value)}
+                placeholder="e.g. 2.5"
+                className={cn("w-full px-4 py-3 border rounded-lg focus:outline-none focus:border-blue-500 text-sm", isDark ? "bg-[#191f31] border-[#2e3447]" : "bg-white border-slate-200")}
+              />
+            </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <label className={cn("text-xs font-semibold text-slate-500", isDark && "text-slate-400")}>LIST</label>
-                <SelectDropdown
+                <SearchableSelectField
                   value={newTaskStatus}
                   onChange={(v) => v && setNewTaskStatus(v as TaskStatus)}
                   placeholder="Select list"
-                  width="w-full"
+                  className="w-full"
                   isDark={isDark}
                   options={BOARD_COLUMNS.map((col) => ({
                     value: col,
-                    label: STATUS_CONFIG[col].label
+                    label: STATUS_CONFIG[col].label,
                   }))}
                 />
               </div>
               <div className="space-y-2">
-                <label className={cn("text-xs font-semibold text-slate-500", isDark && "text-slate-400")}>POSITION</label>
-                <SelectDropdown
-                  value={newTaskPosition}
-                  onChange={(v) => v && setNewTaskPosition(v as "Top" | "Bottom")}
-                  placeholder="Select position"
-                  width="w-full"
+                <label className={cn("text-xs font-semibold text-slate-500", isDark && "text-slate-400")}>PRIORITY</label>
+                <SearchableSelectField
+                  value={newTaskPriority}
+                  onChange={(v) => v && setNewTaskPriority(v as Priority)}
+                  placeholder="Select priority"
+                  className="w-full"
                   isDark={isDark}
-                  options={[{ value: "Top", label: "Top" }, { value: "Bottom", label: "Bottom" }]}
+                  options={(Object.keys(PRIORITY_CONFIG) as Priority[]).map((p) => ({
+                    value: p,
+                    label: PRIORITY_CONFIG[p].label,
+                  }))}
                 />
               </div>
             </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <label className={cn("text-xs font-semibold text-slate-500", isDark && "text-slate-400")}>ASSIGNEE</label>
+                {projectTeams.length > 0 && !newTaskTeamId ? (
+                  <p className={cn("text-sm", isDark ? "text-[#bccbb9]" : "text-slate-500")}>
+                    Select a team first to choose a member from that team.
+                  </p>
+                ) : formAssigneesLoading ? (
+                  <p className={cn("text-sm", isDark ? "text-[#bccbb9]" : "text-slate-500")}>Loading team members…</p>
+                ) : (
+                  <SearchableSelectField
+                    value={newTaskAssigneeId}
+                    onChange={(v) => setNewTaskAssigneeId(v)}
+                    placeholder={newTaskTeamId ? "Unassigned or pick a member" : "Unassigned"}
+                    className="w-full"
+                    isDark={isDark}
+                    clearable
+                    options={[
+                      { value: null, label: "Unassigned" },
+                      ...formAssigneeOptions,
+                    ]}
+                  />
+                )}
+              </div>
+              <div className="space-y-2">
+                <label className={cn("text-xs font-semibold text-slate-500", isDark && "text-slate-400")}>DUE DATE</label>
+                <input
+                  type="date"
+                  value={newTaskDueDate}
+                  onChange={(e) => setNewTaskDueDate(e.target.value)}
+                  className={cn("w-full px-4 py-3 border rounded-lg focus:outline-none focus:border-blue-500 text-sm", isDark ? "bg-[#191f31] border-[#2e3447]" : "bg-white border-slate-200")}
+                />
+              </div>
+            </div>
+            {!isEditingTask ? (
+              <div className="space-y-2">
+                <label className={cn("text-xs font-semibold text-slate-500", isDark && "text-slate-400")}>POSITION</label>
+                <SearchableSelectField
+                  value={newTaskPosition}
+                  onChange={(v) => v && setNewTaskPosition(v as "Top" | "Bottom")}
+                  placeholder="Select position"
+                  className="w-full"
+                  isDark={isDark}
+                  options={[
+                    { value: "Top", label: "Top" },
+                    { value: "Bottom", label: "Bottom" },
+                  ]}
+                />
+              </div>
+            ) : null}
           </div>
+          {createTaskError ? <p className="text-sm text-red-500 px-1">{createTaskError}</p> : null}
           <DialogFooter className="gap-2">
-            <button onClick={() => setIsTaskModalOpen(false)} className={cn("px-6 py-2.5 rounded-lg text-sm font-medium border transition-colors", isDark ? "border-[#2e3447] hover:bg-[#2e3447]" : "border-slate-200 hover:bg-slate-50")}>
+            <button onClick={() => handleTaskModalOpenChange(false)} className={cn("px-6 py-2.5 rounded-lg text-sm font-medium border transition-colors", isDark ? "border-[#2e3447] hover:bg-[#2e3447]" : "border-slate-200 hover:bg-slate-50")}>
               Cancel
             </button>
-            <button onClick={handleCreateTask} disabled={!newTaskTitle.trim()} className={cn("px-6 py-2.5 text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50", isDark ? "bg-[#4be277] hover:bg-[#4be277]/90 text-black" : "bg-blue-400 hover:bg-blue-500")}>
-              Create
+            <button
+              onClick={handleSaveTask}
+              disabled={!newTaskTitle.trim() || (projectTeams.length > 0 && !newTaskTeamId)}
+              className={cn("px-6 py-2.5 text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50", isDark ? "bg-[#4be277] hover:bg-[#4be277]/90 text-black" : "bg-blue-400 hover:bg-blue-500")}
+            >
+              {isEditingTask ? "Save" : "Create"}
             </button>
           </DialogFooter>
         </DialogContent>

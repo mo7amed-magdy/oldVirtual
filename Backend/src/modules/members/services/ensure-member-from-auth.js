@@ -1,6 +1,8 @@
 import crypto from "node:crypto";
+import { dedupeMembersForFirebaseUid, ensureMemberAuthIndex } from "./member-dedupe.js";
 
 const PENDING_AUTH = "pending_auth_members";
+const MEMBER_AUTH_INDEX = "member_auth_index";
 
 /**
  * Ensures a `members` row exists for this Firebase user (e.g. Google / Apple / email sign-in)
@@ -26,9 +28,26 @@ export async function ensureMemberRowForUserRecord(db, userRecord) {
     return { created: false, memberId: null, linked: false, skipped: "no_email" };
   }
 
+  const dedupe = await dedupeMembersForFirebaseUid(db, uid);
+  if (dedupe.canonicalId) {
+    return { created: false, memberId: dedupe.canonicalId, linked: false };
+  }
+
+  const indexRef = db.collection(MEMBER_AUTH_INDEX).doc(uid);
+  const indexSnap = await indexRef.get();
+  if (indexSnap.exists && typeof indexSnap.data()?.member_id === "string") {
+    const memberId = indexSnap.data().member_id;
+    const memberDoc = await db.collection("members").doc(memberId).get();
+    if (memberDoc.exists) {
+      return { created: false, memberId, linked: false };
+    }
+  }
+
   const byUid = await db.collection("members").where("firebase_uid", "==", uid).limit(1).get();
   if (!byUid.empty) {
-    return { created: false, memberId: byUid.docs[0].id, linked: false };
+    const memberId = byUid.docs[0].id;
+    await ensureMemberAuthIndex(db, uid, memberId);
+    return { created: false, memberId, linked: false };
   }
 
   let byEmail = await db.collection("members").where("work_email", "==", email).limit(1).get();
@@ -52,9 +71,11 @@ export async function ensureMemberRowForUserRecord(db, userRecord) {
     const existingFid = typeof data.firebase_uid === "string" ? data.firebase_uid : "";
     if (!existingFid) {
       await d.ref.update({ firebase_uid: uid, updated_at: new Date(), updated_by: "auth-verify-link" });
+      await ensureMemberAuthIndex(db, uid, d.id);
       return { created: false, memberId: d.id, linked: true };
     }
     if (existingFid === uid) {
+      await ensureMemberAuthIndex(db, uid, d.id);
       return { created: false, memberId: d.id, linked: false };
     }
     console.warn(
@@ -68,7 +89,7 @@ export async function ensureMemberRowForUserRecord(db, userRecord) {
   const firstName = parts[0] || email.split("@")[0] || "Member";
   const lastName = parts.length > 1 ? parts.slice(1).join(" ") : "";
 
-  const memberId = `auth_${uid}`;
+  const memberId = crypto.randomUUID();
   const memberPayload = {
     id: memberId,
     first_name: firstName,
@@ -87,6 +108,25 @@ export async function ensureMemberRowForUserRecord(db, userRecord) {
     role: "User",
   };
 
-  await db.collection("members").doc(memberId).set(memberPayload);
+  try {
+    await db.runTransaction(async (tx) => {
+      const idx = await tx.get(indexRef);
+      if (idx.exists && typeof idx.data()?.member_id === "string") {
+        throw new Error("VT_MEMBER_INDEX_EXISTS");
+      }
+      tx.set(indexRef, { member_id: memberId, created_at: new Date() });
+      tx.set(db.collection("members").doc(memberId), memberPayload);
+    });
+  } catch (e) {
+    if (e instanceof Error && e.message === "VT_MEMBER_INDEX_EXISTS") {
+      const again = await indexRef.get();
+      const existingId = again.data()?.member_id;
+      if (typeof existingId === "string") {
+        return { created: false, memberId: existingId, linked: false };
+      }
+    }
+    throw e;
+  }
+
   return { created: true, memberId, linked: false };
 }

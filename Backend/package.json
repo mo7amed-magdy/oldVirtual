@@ -8,7 +8,8 @@
   },
   "scripts": {
     "start": "node --use-system-ca --env-file-if-exists=.env index.js",
-    "dev": "node --use-system-ca --env-file-if-exists=.env --watch index.js"
+    "dev": "node --use-system-ca --env-file-if-exists=.env --watch index.js",
+    "sync:firebase-web": "node --use-system-ca --env-file-if-exists=.env scripts/sync-firebase-web-config.mjs"
   },
   "dependencies": {
     "firebase-admin": "^13.8.0"

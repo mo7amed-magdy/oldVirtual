@@ -42,14 +42,24 @@ function normalizeTask(input: any): Task {
     ? input.subtasks.map((s: any) => normalizeSubtask(s))
     : []
 
+  const durationRaw = input.durationMinutes ?? input.duration_minutes
+  const durationMinutes =
+    durationRaw === null || durationRaw === undefined || durationRaw === ""
+      ? null
+      : asNumber(durationRaw, NaN)
   return {
     id: asString(input.id),
     projectId: asString(input.projectId || input.project_id),
+    teamId:
+      input.team_id || input.teamId
+        ? asString(input.team_id || input.teamId)
+        : null,
     title: asString(input.title),
     description: asString(input.description),
     status: (asString(input.status, "todo") as TaskStatus),
     priority: (asString(input.priority, "medium") as TaskPriority),
     orderIndex: asNumber(input.orderIndex || input.order_index),
+    durationMinutes: Number.isFinite(durationMinutes) ? durationMinutes : null,
     assignedTo: input.assigned_to || input.assignedTo ? asString(input.assigned_to || input.assignedTo) : null,
     dueDate: input.due_date || input.dueDate ? asString(input.due_date || input.dueDate) : null,
     completed: input.status === "done" || asBoolean(input.completed),
@@ -77,11 +87,13 @@ export interface TaskSubtask {
 export interface Task {
   id: string
   projectId: string
+  teamId: string | null
   title: string
   description: string
   status: TaskStatus
   priority: TaskPriority
   orderIndex: number
+  durationMinutes: number | null
   assignedTo: string | null
   dueDate: string | null
   completed: boolean
@@ -113,11 +125,13 @@ export interface TaskAttachment {
 
 export interface CreateTaskInput {
   projectId: string
+  teamId?: string | null
   title: string
   description?: string
   status?: TaskStatus
   priority?: TaskPriority
   orderIndex?: number
+  durationMinutes?: number | null
   assignedTo?: string | null
   dueDate?: string | null
 }
@@ -128,14 +142,20 @@ export interface UpdateTaskInput {
   status?: TaskStatus
   priority?: TaskPriority
   orderIndex?: number
+  teamId?: string | null
+  durationMinutes?: number | null
   assignedTo?: string | null
   dueDate?: string | null
 }
 
 // API Functions
-export async function getTasks(filters?: { projectId?: string; status?: string; assignedTo?: string }, options: RequestOptions = {}): Promise<Task[]> {
+export async function getTasks(
+  filters?: { projectId?: string; teamId?: string; status?: string; assignedTo?: string },
+  options: RequestOptions = {},
+): Promise<Task[]> {
   const params = new URLSearchParams()
   if (filters?.projectId) params.append("project_id", filters.projectId)
+  if (filters?.teamId) params.append("team_id", filters.teamId)
   if (filters?.status) params.append("status", filters.status)
   if (filters?.assignedTo) params.append("assigned_to", filters.assignedTo)
 
@@ -164,7 +184,7 @@ export async function getTask(id: string, options?: RequestOptions): Promise<Tas
 }
 
 export async function createTask(input: CreateTaskInput, options?: RequestOptions): Promise<Task> {
-  const payload = {
+  const payload: Record<string, unknown> = {
     project_id: input.projectId,
     title: input.title,
     description: input.description || "",
@@ -173,6 +193,10 @@ export async function createTask(input: CreateTaskInput, options?: RequestOption
     order_index: input.orderIndex || 0,
     assigned_to: input.assignedTo || null,
     due_date: input.dueDate || null,
+  }
+  if (input.teamId) payload.team_id = input.teamId
+  if (input.durationMinutes != null && input.durationMinutes >= 0) {
+    payload.duration_minutes = Math.round(input.durationMinutes)
   }
 
   const { res, json } = await fetchJsonWithRetry<Envelope<Task>>(`${API_BASE}/api/tasks`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }, { ...options })
@@ -194,6 +218,8 @@ export async function updateTask(id: string, input: UpdateTaskInput, options?: R
   if (input.status !== undefined) payload.status = input.status
   if (input.priority !== undefined) payload.priority = input.priority
   if (input.orderIndex !== undefined) payload.order_index = input.orderIndex
+  if (input.teamId !== undefined) payload.team_id = input.teamId
+  if (input.durationMinutes !== undefined) payload.duration_minutes = input.durationMinutes
   if (input.assignedTo !== undefined) payload.assigned_to = input.assignedTo
   if (input.dueDate !== undefined) payload.due_date = input.dueDate
 

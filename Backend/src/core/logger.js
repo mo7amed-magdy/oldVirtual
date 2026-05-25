@@ -31,7 +31,7 @@ export function logStartup({ version, port, nodeEnv, routes }) {
   console.log(`${cyan}╠══════════════════════════════════════════════════════╣${reset}`);
   console.log(`${cyan}║${reset}  Version : ${yellow}${version}${reset}                                     ${cyan}║${reset}`);
   console.log(`${cyan}║${reset}  Port    : ${yellow}${port}${reset}                                      ${cyan}║${reset}`);
-  console.log(`${cyan}║${reset}  Node    : ${yellow}${process.version}${reset}                                   ${cyan}║${reset}`);
+  console.log(`${cyan}║${reset}  Node    : ${yellow}${process.version}${reset}                                  ${cyan}║${reset}`);
   console.log(`${cyan}║${reset}  Env     : ${yellow}${nodeEnv}${reset}                               ${cyan}║${reset}`);
   console.log(`${cyan}╠══════════════════════════════════════════════════════╣${reset}`);
   console.log(`${cyan}║${reset}  Registered routes:                                  ${cyan}║${reset}`);

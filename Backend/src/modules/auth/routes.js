@@ -1,11 +1,11 @@
 import { getAuthAdmin, getDb, readFirebaseWebConfigFromEnv } from "../../config/firebase.js";
-import { readJsonBody } from "../../shared/http/read-json-body.js";
-import { sendJson } from "../../shared/http/response.js";
+import { readJsonBody } from "../../http/read-json-body.js";
+import { sendJson } from "../../http/response.js";
 import { upsertProfileFromUserRecord } from "./profile-sync.js";
 import { patchProfileSettings } from "./profile-settings.js";
 import { clearProfileAvatar, setProfileAvatarFromUpload, stripBase64DataUrl } from "./profile-avatar.js";
-import { promotePendingMemberCore } from "../members/member-invites.routes.js";
-import { ensureMemberLinkedRecordsForUserRecord } from "../members/ensure-member-linked-records.js";
+import { promotePendingMemberCore } from "../members/routes/member-invites.routes.js";
+import { ensureMemberLinkedRecordsForUserRecord } from "../members/services/ensure-member-linked-records.js";
 
 /**
  * @param {import("node:http").IncomingMessage} req
@@ -56,7 +56,11 @@ export async function routeAuth(req, res, url, origin) {
   if (url.pathname === "/api/auth/firebase-config" && req.method === "GET") {
     const web = readFirebaseWebConfigFromEnv();
     if (!web.apiKey || !web.authDomain || !web.projectId || !web.appId) {
-      sendJson(res, origin, 503, { success: false, error: "Firebase web app config is not set on the server (FIREBASE_API_KEY, FIREBASE_AUTH_DOMAIN, ...)." });
+      sendJson(res, origin, 503, {
+        success: false,
+        error:
+          "Firebase web app config is missing. In Firebase Console open project settings → Your apps → Add Web app, then run `npm run sync:firebase-web` in Backend/ or set FIREBASE_API_KEY and FIREBASE_APP_ID in Backend/.env.",
+      });
       return true;
     }
     sendJson(res, origin, 200, { success: true, config: web });
@@ -135,22 +139,28 @@ export async function routeAuth(req, res, url, origin) {
     const trackingStatus = allowed.has(raw) ? raw : "idle";
     try {
       const decoded = await auth.verifyIdToken(idToken);
-      const userRecord = await auth.getUser(decoded.uid);
-      await ensureMemberLinkedRecordsForUserRecord(db, userRecord);
-      let q = await db.collection("members").where("firebase_uid", "==", decoded.uid).limit(1).get();
-      if (q.empty) q = await db.collection("members").where("firebase_uid", "==", decoded.uid).limit(1).get();
-      if (q.empty) {
+      const { dedupeMembersForFirebaseUid } = await import("../members/services/member-dedupe.js");
+      const { upsertMemberPresence, migrateLegacyPresenceOffMember } = await import(
+        "../members/services/member-presence.service.js",
+      );
+      const dedupe = await dedupeMembersForFirebaseUid(db, decoded.uid);
+      const memberId = dedupe.canonicalId;
+      if (!memberId) {
         sendJson(res, origin, 404, { success: false, error: "No member record for this user." });
         return true;
       }
-      const ref = q.docs[0].ref;
-      await ref.update({
-        tracking_status: trackingStatus,
-        last_presence_at: new Date(),
+      await upsertMemberPresence(
+        db,
+        memberId,
+        { tracking_status: trackingStatus, last_presence_at: new Date() },
+        "presence",
+      );
+      await migrateLegacyPresenceOffMember(db, memberId);
+      await db.collection("members").doc(memberId).update({
         updated_at: new Date(),
         updated_by: "presence",
       });
-      sendJson(res, origin, 200, { success: true, data: { memberId: q.docs[0].id, trackingStatus } });
+      sendJson(res, origin, 200, { success: true, data: { memberId, trackingStatus } });
     } catch (e) {
       const code = typeof e === "object" && e !== null && "code" in e ? String(/** @type {{ code?: unknown }} */ (e).code) : "";
       if (code.startsWith("auth/")) {

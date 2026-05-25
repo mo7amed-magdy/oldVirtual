@@ -37,7 +37,17 @@ export interface Client {
   }
 }
 
-export type ClientFormData = Omit<Client, "id" | "status">
+export type ClientFormData = Omit<Client, "id" | "status"> & {
+  city: string
+  state: string
+  zip: string
+  country: string
+}
+
+export interface ClientEditLoadedState extends ClientFormData {
+  budgetId?: string
+  invoicingId?: string
+}
 
 export const MODAL_TABS = ["General", "Contact info", "Projects", "Budget", "Invoicing"] as const
 export type ModalTab = (typeof MODAL_TABS)[number]

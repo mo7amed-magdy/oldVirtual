@@ -1,8 +1,15 @@
-import { getApiBaseUrl } from "./url"
-import { extractApiError, fetchJsonWithRetry, type RequestOptions } from "./http"
+import { apiPath } from "./path"
+import { extractApiError, fetchJsonWithRetry, type ApiEnvelope, type RequestOptions } from "./http"
 
-const API_BASE = getApiBaseUrl()
-type Envelope<T> = { success?: boolean; error?: string; data?: T }
+/** Backend has no timesheet routes yet; calls return 404 until implemented. */
+const TIMESHEETS_NOT_ON_BACKEND =
+  "Timesheets API is not available on the Backend yet (/api/timesheets, /api/time-entries)."
+
+function assertTimesheetsAvailable(status: number): void {
+  if (status === 404) {
+    throw new Error(TIMESHEETS_NOT_ON_BACKEND)
+  }
+}
 
 function toTimeEntry(input: any): TimeEntry {
   return {
@@ -108,7 +115,12 @@ export async function getTimeEntries(filters?: {
   if (filters?.status) params.append("status", filters.status)
   
   const query = params.toString() ? `?${params.toString()}` : ""
-  const { res, json } = await fetchJsonWithRetry<Envelope<any[]>>(`${API_BASE}/api/time-entries${query}`, {}, { ...options, retries: 1 })
+  const { res, json } = await fetchJsonWithRetry<ApiEnvelope<unknown[]>>(
+    apiPath(`/api/time-entries${query}`),
+    {},
+    { ...options, retries: 1 },
+  )
+  assertTimesheetsAvailable(res.status)
   if (!res.ok) throw extractApiError(res.status, "Failed to fetch time entries", json)
   if (!json) throw new Error("Failed to parse time entries response")
   if (!json.success) throw new Error(json.error || "Failed to fetch time entries")
@@ -116,39 +128,43 @@ export async function getTimeEntries(filters?: {
 }
 
 export async function getTimeEntry(id: string): Promise<TimeEntry> {
-  const res = await fetch(`${API_BASE}/api/time-entries/${id}`)
+  const res = await fetch(apiPath(`/api/time-entries/${id}`))
+  assertTimesheetsAvailable(res.status)
   if (!res.ok) throw new Error(`Failed to fetch time entry: ${res.status}`)
-  const json = (await res.json()) as Envelope<any>
+  const json = (await res.json()) as ApiEnvelope<unknown>
   if (!json.success) throw new Error(json.error || "Failed to fetch time entry")
   return toTimeEntry(json.data)
 }
 
 export async function createTimeEntry(data: CreateTimeEntryInput, createdBy?: string): Promise<TimeEntry> {
-  const res = await fetch(`${API_BASE}/api/time-entries`, {
+  const res = await fetch(apiPath("/api/time-entries"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...data, member_id: data.memberId, project_id: data.projectId, task_id: data.taskId, created_by: createdBy }),
   })
   if (!res.ok) throw new Error(`Failed to create time entry: ${res.status}`)
-  const json = (await res.json()) as Envelope<any>
+  assertTimesheetsAvailable(res.status)
+  const json = (await res.json()) as ApiEnvelope<unknown>
   if (!json.success) throw new Error(json.error || "Failed to create time entry")
   return toTimeEntry(json.data)
 }
 
 export async function updateTimeEntry(id: string, data: UpdateTimeEntryInput, updatedBy?: string): Promise<TimeEntry> {
-  const res = await fetch(`${API_BASE}/api/time-entries/${id}`, {
+  const res = await fetch(apiPath(`/api/time-entries/${id}`), {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...data, project_id: data.projectId, task_id: data.taskId, updated_by: updatedBy }),
   })
   if (!res.ok) throw new Error(`Failed to update time entry: ${res.status}`)
-  const json = (await res.json()) as Envelope<any>
+  assertTimesheetsAvailable(res.status)
+  const json = (await res.json()) as ApiEnvelope<unknown>
   if (!json.success) throw new Error(json.error || "Failed to update time entry")
   return toTimeEntry(json.data)
 }
 
 export async function deleteTimeEntry(id: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/api/time-entries/${id}`, { method: "DELETE" })
+  const res = await fetch(apiPath(`/api/time-entries/${id}`), { method: "DELETE" })
+  assertTimesheetsAvailable(res.status)
   if (!res.ok) throw new Error(`Failed to delete time entry: ${res.status}`)
 }
 
@@ -166,7 +182,12 @@ export async function getTimesheets(filters?: {
   if (filters?.periodEnd) params.append("period_end", filters.periodEnd)
   
   const query = params.toString() ? `?${params.toString()}` : ""
-  const { res, json } = await fetchJsonWithRetry<Envelope<any[]>>(`${API_BASE}/api/timesheets${query}`, {}, { ...options, retries: 1 })
+  const { res, json } = await fetchJsonWithRetry<ApiEnvelope<unknown[]>>(
+    apiPath(`/api/timesheets${query}`),
+    {},
+    { ...options, retries: 1 },
+  )
+  assertTimesheetsAvailable(res.status)
   if (!res.ok) throw extractApiError(res.status, "Failed to fetch timesheets", json)
   if (!json) throw new Error("Failed to parse timesheets response")
   if (!json.success) throw new Error(json.error || "Failed to fetch timesheets")
@@ -174,45 +195,50 @@ export async function getTimesheets(filters?: {
 }
 
 export async function getTimesheet(id: string): Promise<Timesheet> {
-  const res = await fetch(`${API_BASE}/api/timesheets/${id}`)
+  const res = await fetch(apiPath(`/api/timesheets/${id}`))
+  assertTimesheetsAvailable(res.status)
   if (!res.ok) throw new Error(`Failed to fetch timesheet: ${res.status}`)
-  const json = (await res.json()) as Envelope<any>
+  assertTimesheetsAvailable(res.status)
+  const json = (await res.json()) as ApiEnvelope<unknown>
   if (!json.success) throw new Error(json.error || "Failed to fetch timesheet")
   return toTimesheet(json.data)
 }
 
 export async function submitTimesheet(id: string, submittedBy?: string): Promise<Timesheet> {
-  const res = await fetch(`${API_BASE}/api/timesheets/${id}/submit`, {
+  const res = await fetch(apiPath(`/api/timesheets/${id}/submit`), {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ submittedBy }),
   })
   if (!res.ok) throw new Error(`Failed to submit timesheet: ${res.status}`)
-  const json = (await res.json()) as Envelope<any>
+  assertTimesheetsAvailable(res.status)
+  const json = (await res.json()) as ApiEnvelope<unknown>
   if (!json.success) throw new Error(json.error || "Failed to submit timesheet")
   return toTimesheet(json.data)
 }
 
 export async function approveTimesheet(id: string, approvedBy?: string): Promise<Timesheet> {
-  const res = await fetch(`${API_BASE}/api/timesheets/${id}/approve`, {
+  const res = await fetch(apiPath(`/api/timesheets/${id}/approve`), {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ approvedBy }),
   })
   if (!res.ok) throw new Error(`Failed to approve timesheet: ${res.status}`)
-  const json = (await res.json()) as Envelope<any>
+  assertTimesheetsAvailable(res.status)
+  const json = (await res.json()) as ApiEnvelope<unknown>
   if (!json.success) throw new Error(json.error || "Failed to approve timesheet")
   return toTimesheet(json.data)
 }
 
 export async function rejectTimesheet(id: string, reason?: string, rejectedBy?: string): Promise<Timesheet> {
-  const res = await fetch(`${API_BASE}/api/timesheets/${id}/reject`, {
+  const res = await fetch(apiPath(`/api/timesheets/${id}/reject`), {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ reason, rejectedBy }),
   })
   if (!res.ok) throw new Error(`Failed to reject timesheet: ${res.status}`)
-  const json = (await res.json()) as Envelope<any>
+  assertTimesheetsAvailable(res.status)
+  const json = (await res.json()) as ApiEnvelope<unknown>
   if (!json.success) throw new Error(json.error || "Failed to reject timesheet")
   return toTimesheet(json.data)
 }

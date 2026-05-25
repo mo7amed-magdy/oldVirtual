@@ -1,5 +1,6 @@
 import { getApiBaseUrl } from "./url"
 import { extractApiError, fetchJsonWithRetry, type RequestOptions } from "./http"
+import { isValidUuid } from "@/lib/uuid"
 
 const API_BASE = getApiBaseUrl()
 type Envelope<T> = { success?: boolean; error?: string; data?: T }
@@ -192,15 +193,14 @@ export async function archiveProject(
 }
 
 export async function getProjectMembers(projectId?: string): Promise<ProjectMember[]> {
-  const query = projectId ? `?project_id=${encodeURIComponent(projectId)}` : ""
   const { res, json } = await fetchJsonWithRetry<Envelope<Record<string, unknown>[]>>(
-    `${API_BASE}/api/project-members${query}`,
+    `${API_BASE}/api/project-members${projectId ? `?project_id=${encodeURIComponent(projectId)}` : ""}`,
     {},
     { retries: 1 },
   )
   if (!res.ok) throw extractApiError(res.status, "Failed to fetch project members", json)
   if (!json?.success) throw new Error(json?.error || "Failed to fetch project members")
-  return (json.data ?? []).map((row) => ({
+  const rows = (json.data ?? []).map((row) => ({
     id: String(row.id ?? ""),
     projectId: String(row.project_id ?? row.projectId ?? ""),
     memberId: String(row.member_id ?? row.memberId ?? ""),
@@ -208,6 +208,8 @@ export async function getProjectMembers(projectId?: string): Promise<ProjectMemb
     assignedAt: String(row.assigned_at ?? row.assignedAt ?? ""),
     assignedBy: String(row.assigned_by ?? row.assignedBy ?? ""),
   }))
+  if (!projectId) return rows
+  return rows.filter((row) => row.projectId === projectId)
 }
 
 export async function addProjectMember(
@@ -216,15 +218,16 @@ export async function addProjectMember(
   projectRole: string,
   assignedBy?: string,
 ): Promise<ProjectMember> {
+  const body: Record<string, unknown> = {
+    project_id: projectId,
+    member_id: memberId,
+    project_role: projectRole,
+  }
+  if (assignedBy && isValidUuid(assignedBy)) body.assigned_by = assignedBy
   const res = await fetch(`${API_BASE}/api/project-members`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      project_id: projectId,
-      member_id: memberId,
-      project_role: projectRole,
-      assigned_by: assignedBy ?? "",
-    }),
+    body: JSON.stringify(body),
   })
   const json = (await res.json()) as Envelope<Record<string, unknown>>
   if (!res.ok) throw extractApiError(res.status, "Failed to add project member", json)

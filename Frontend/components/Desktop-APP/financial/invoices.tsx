@@ -8,6 +8,7 @@ import {
   GripVertical, Plus,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { usePageSearch } from "@/components/Desktop-APP/page-search-context"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -761,7 +762,7 @@ function InvoiceList({ invoices, onNew }: { invoices: Invoice[]; onNew: () => vo
   const [showDate, setShowDate] = useState(false)
   const [clientFilter, setClientFilter] = useState("")
   const [status, setStatus] = useState<InvoiceStatus | "All">("Open")
-  const [search, setSearch] = useState("")
+  const { query: search, setQuery: setSearch } = usePageSearch()
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [exportOpen, setExportOpen] = useState(false)
 

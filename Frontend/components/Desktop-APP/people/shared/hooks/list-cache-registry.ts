@@ -52,3 +52,8 @@ export function invalidateCache(key: string): void {
   slot.lastFetchTime = 0
   slot.fetchPromise = null
 }
+
+/** Clears all in-memory list caches (members, projects, clients, etc.). */
+export function clearAllListCaches(): void {
+  slots.clear()
+}

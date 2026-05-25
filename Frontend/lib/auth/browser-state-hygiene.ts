@@ -1,0 +1,131 @@
+import { clearFirebaseWebConfigCache } from "@/lib/auth/backend-config"
+import { VT_EMAIL_FOR_SIGNIN, VT_REMEMBER_ME_FOR_SIGNIN } from "@/lib/auth/storage-keys"
+import { clearAllListCaches } from "@/components/Desktop-APP/people/shared/hooks/list-cache-registry"
+import { resetFirebaseClient } from "@/lib/firebase/config"
+import type { FirebaseOptions } from "firebase/app"
+
+/** Last time soft/hard cache purge ran (ms epoch). */
+export const VT_LAST_CACHE_PURGE_AT = "vt_last_cache_purge_at"
+
+/** Firebase project id last bound after a successful backend verify. */
+export const VT_FIREBASE_PROJECT_ID = "vt_firebase_project_id"
+
+const ONE_DAY_MS = 24 * 60 * 60 * 1000
+
+const LOCAL_STORAGE_KEEP = new Set(["theme"])
+
+const LOCAL_PREFIXES = ["vt-", "pm-"]
+
+export class AuthSessionInvalidatedError extends Error {
+  constructor() {
+    super("auth_session_invalidated")
+    this.name = "AuthSessionInvalidatedError"
+  }
+}
+
+/** Token / project mismatch and similar cases that require a silent full auth reset. */
+export function isSuspiciousAuthError(message: string): boolean {
+  const m = message.toLowerCase()
+  return (
+    m.includes("audience") ||
+    m.includes('"aud"') ||
+    (m.includes("incorrect") && m.includes("claim")) ||
+    (m.includes("id token") &&
+      (m.includes("expired") ||
+        m.includes("invalid") ||
+        m.includes("revoked") ||
+        m.includes("incorrect"))) ||
+    (m.includes("firebase project") && m.includes("service account")) ||
+    m.includes("wrong issuer") ||
+    m.includes("custom token") && m.includes("mismatch")
+  )
+}
+
+function shouldClearLocalKey(key: string): boolean {
+  if (LOCAL_STORAGE_KEEP.has(key)) return false
+  if (key.includes("firebase")) return true
+  return LOCAL_PREFIXES.some((p) => key.startsWith(p))
+}
+
+function clearVtSessionStorage(): void {
+  if (typeof window === "undefined") return
+  const keys: string[] = []
+  for (let i = 0; i < sessionStorage.length; i += 1) {
+    const key = sessionStorage.key(i)
+    if (key && shouldClearLocalKey(key)) keys.push(key)
+  }
+  for (const key of keys) sessionStorage.removeItem(key)
+}
+
+function clearVtLocalStorage(): void {
+  if (typeof window === "undefined") return
+  const keys: string[] = []
+  for (let i = 0; i < localStorage.length; i += 1) {
+    const key = localStorage.key(i)
+    if (key && shouldClearLocalKey(key)) keys.push(key)
+  }
+  for (const key of keys) localStorage.removeItem(key)
+}
+
+function touchPurgeTimestamp(): void {
+  if (typeof window === "undefined") return
+  localStorage.setItem(VT_LAST_CACHE_PURGE_AT, String(Date.now()))
+}
+
+/** Soft purge: list caches + session tab data (keeps Firebase auth persistence). */
+export function purgeSoftBrowserCaches(): void {
+  clearAllListCaches()
+  clearVtSessionStorage()
+  touchPurgeTimestamp()
+}
+
+/**
+ * Hard purge: sign out Firebase, reset client SDK, clear app storage (theme kept).
+ * Silent — no UI messaging.
+ */
+export async function purgeHardBrowserState(): Promise<void> {
+  clearAllListCaches()
+  clearVtSessionStorage()
+  clearVtLocalStorage()
+  clearFirebaseWebConfigCache()
+  await resetFirebaseClient()
+  touchPurgeTimestamp()
+  if (typeof window !== "undefined") {
+    localStorage.removeItem(VT_FIREBASE_PROJECT_ID)
+    localStorage.removeItem(VT_EMAIL_FOR_SIGNIN)
+    localStorage.removeItem(VT_REMEMBER_ME_FOR_SIGNIN)
+  }
+}
+
+export function markAuthProjectBound(projectId: string): void {
+  if (typeof window === "undefined" || !projectId) return
+  localStorage.setItem(VT_FIREBASE_PROJECT_ID, projectId)
+}
+
+/**
+ * Runs before Firebase init: daily soft purge, or hard purge when backend project changed.
+ */
+export async function runStartupBrowserHygiene(config: FirebaseOptions): Promise<void> {
+  if (typeof window === "undefined") return
+
+  const projectId = typeof config.projectId === "string" ? config.projectId : ""
+  const storedProject = localStorage.getItem(VT_FIREBASE_PROJECT_ID)
+  const lastPurge = Number.parseInt(localStorage.getItem(VT_LAST_CACHE_PURGE_AT) ?? "", 10)
+  const dayExpired = !Number.isFinite(lastPurge) || Date.now() - lastPurge >= ONE_DAY_MS
+  const projectMismatch = Boolean(storedProject && projectId && storedProject !== projectId)
+
+  if (projectMismatch) {
+    await purgeHardBrowserState()
+    return
+  }
+
+  if (dayExpired) {
+    purgeSoftBrowserCaches()
+  }
+}
+
+/** Call when backend rejects a token for project mismatch etc. */
+export async function handleSuspiciousAuthFailure(): Promise<never> {
+  await purgeHardBrowserState()
+  throw new AuthSessionInvalidatedError()
+}

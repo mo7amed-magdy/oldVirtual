@@ -41,49 +41,14 @@ interface TasksTimelineCalendarProps {
   tasks: TimelineTask[]
   members: Member[]
   showCompleted: boolean
-  onShowCompletedChange: (value: boolean) => void
   search: string
   isDark: boolean
-}
-
-function CompletedToggle({
-  checked,
-  onChange,
-  isDark,
-}: {
-  checked: boolean
-  onChange: (value: boolean) => void
-  isDark: boolean
-}) {
-  return (
-    <label className="flex cursor-pointer select-none items-center gap-2">
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        onClick={() => onChange(!checked)}
-        className={cn(
-          "relative inline-flex h-5 w-9 shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none",
-          checked ? (isDark ? "bg-[#4be277]" : "bg-blue-500") : isDark ? "bg-[#2e3447]" : "bg-slate-200",
-        )}
-      >
-        <span
-          className={cn(
-            "pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-200",
-            checked ? "translate-x-4" : "translate-x-0",
-          )}
-        />
-      </button>
-      <span className={cn("whitespace-nowrap text-xs font-medium", isDark ? "text-[#dce1fb]" : "text-slate-700")}>
-        Completed
-      </span>
-    </label>
-  )
 }
 
 type CalendarMode = "month" | "week"
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const
+const WEEKDAYS_SHORT = ["M", "T", "W", "T", "F", "S", "S"] as const
 const MONTH_NAMES = [
   "January",
   "February",
@@ -231,24 +196,37 @@ function TaskChip({
   const due = task.dueDate ? parseDueDate(task.dueDate) : null
   const isOverdue = due !== null && due < today && !task.completed
 
+  const chipClass = cn(
+    "flex w-full min-w-0 items-center gap-1.5 rounded-md border px-1.5 py-1 text-left",
+    compact ? "text-[10px]" : "text-xs",
+    isDark ? meta.chipDark : meta.chipLight,
+    isOverdue && (isDark ? "ring-1 ring-red-400/40" : "ring-1 ring-red-300"),
+    task.completed && "opacity-60",
+  )
+
+  if (compact) {
+    return (
+      <div className={chipClass} title={task.title}>
+        <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", PRIORITY_DOT[task.priority])} />
+        <span className={cn("min-w-0 flex-1 truncate font-medium", task.completed && "line-through")}>
+          {task.title}
+        </span>
+      </div>
+    )
+  }
+
   return (
     <motion.div
       layout
       initial={{ opacity: 0, scale: 0.96 }}
       animate={{ opacity: 1, scale: 1 }}
-      className={cn(
-        "flex items-center gap-1.5 rounded-md border px-1.5 py-1 text-left",
-        compact ? "text-[10px]" : "text-xs",
-        isDark ? meta.chipDark : meta.chipLight,
-        isOverdue && (isDark ? "ring-1 ring-red-400/40" : "ring-1 ring-red-300"),
-        task.completed && "opacity-60",
-      )}
+      className={chipClass}
     >
       <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", PRIORITY_DOT[task.priority])} />
       <span className={cn("min-w-0 flex-1 truncate font-medium", task.completed && "line-through")}>
         {task.title}
       </span>
-      {member && !compact ? <MemberAvatar member={member} isDark={isDark} /> : null}
+      {member ? <MemberAvatar member={member} isDark={isDark} /> : null}
     </motion.div>
   )
 }
@@ -257,7 +235,6 @@ export function TasksTimelineCalendar({
   tasks,
   members,
   showCompleted,
-  onShowCompletedChange,
   search,
   isDark,
 }: TasksTimelineCalendarProps) {
@@ -266,6 +243,10 @@ export function TasksTimelineCalendar({
   const userNavigated = useRef(false)
 
   const [mode, setMode] = useState<CalendarMode>("month")
+
+  useEffect(() => {
+    if (window.matchMedia("(max-width: 639px)").matches) setMode("week")
+  }, [])
   const [anchorDate, setAnchorDate] = useState(() => startOfDay(new Date()))
   const [selectedDay, setSelectedDay] = useState<Date | null>(today)
   const [detailsOpen, setDetailsOpen] = useState(false)
@@ -380,14 +361,14 @@ export function TasksTimelineCalendar({
       {...fade}
     >
       {/* Toolbar */}
-      <motion.div
+      <div
         className={cn(
-          "flex shrink-0 flex-wrap items-center justify-between gap-3 border-b px-4 py-3",
+          "flex shrink-0 flex-col gap-3 border-b px-3 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-4",
           t.tableBorder,
           isDark ? "bg-[#191f31]/80" : "bg-slate-50/80",
         )}
       >
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={goPrev}
@@ -412,7 +393,9 @@ export function TasksTimelineCalendar({
           >
             <ChevronRight className={cn("h-4 w-4", t.tableCellMuted)} />
           </button>
-          <h3 className={cn("min-w-[10rem] text-sm font-semibold", t.tableCell)}>{headerLabel}</h3>
+          <h3 className={cn("min-w-0 max-w-36 truncate text-sm font-semibold sm:max-w-none sm:min-w-40", t.tableCell)}>
+            {headerLabel}
+          </h3>
           <button
             type="button"
             onClick={goToday}
@@ -424,22 +407,10 @@ export function TasksTimelineCalendar({
           >
             Today
           </button>
-          <div
-            className={cn("hidden h-6 w-px shrink-0 sm:block", isDark ? "bg-[#3d4a3d]/50" : "bg-slate-200")}
-            aria-hidden
-          />
-          <CompletedToggle
-            checked={showCompleted}
-            onChange={onShowCompletedChange}
-            isDark={isDark}
-          />
         </div>
 
-        <div className="flex items-center gap-2">
-          <motion.div
-            layout
-            className={cn("inline-flex gap-0.5 rounded-lg p-0.5", isDark ? "bg-[#0c1324]" : "bg-slate-200/80")}
-          >
+        <div className="flex flex-wrap items-center gap-2">
+          <div className={cn("inline-flex gap-0.5 rounded-lg p-0.5", isDark ? "bg-[#0c1324]" : "bg-slate-200/80")}>
             {(["month", "week"] as const).map((m) => (
               <button
                 key={m}
@@ -453,7 +424,7 @@ export function TasksTimelineCalendar({
                 {m}
               </button>
             ))}
-          </motion.div>
+          </div>
           <button
             type="button"
             onClick={() => setDetailsOpen((v) => !v)}
@@ -474,28 +445,30 @@ export function TasksTimelineCalendar({
             <span className="hidden sm:inline">Details</span>
           </button>
         </div>
-      </motion.div>
+      </div>
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         {/* Calendar grid */}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div
             className={cn(
-              "grid shrink-0 grid-cols-7 border-b",
+              "grid shrink-0 grid-cols-7 gap-px border-b p-px",
               t.tableBorder,
-              isDark ? "bg-[#191f31]/80" : "bg-slate-50/80",
+              isDark ? "bg-[#3d4a3d]/50" : "bg-slate-200",
             )}
           >
             {mode === "month"
-              ? WEEKDAYS.map((day) => (
+              ? WEEKDAYS.map((day, dayIndex) => (
                   <div
                     key={day}
                     className={cn(
-                      "px-1 py-2 text-center text-[10px] font-semibold uppercase tracking-wider",
+                      "px-0.5 py-1.5 text-center text-[9px] font-semibold uppercase tracking-wider sm:px-1 sm:py-2 sm:text-[10px]",
+                      t.tableBg,
                       t.tableCellMuted,
                     )}
                   >
-                    {day}
+                    <span className="sm:hidden">{WEEKDAYS_SHORT[dayIndex]}</span>
+                    <span className="hidden sm:inline">{day}</span>
                   </div>
                 ))
               : weekDays.map((date, dayIndex) => {
@@ -507,8 +480,8 @@ export function TasksTimelineCalendar({
                       type="button"
                       onClick={() => setSelectedDay(date)}
                       className={cn(
-                        "flex flex-col items-center gap-0.5 border-r px-1 py-2 transition-colors last:border-r-0",
-                        t.tableBorder,
+                        "flex flex-col items-center gap-0.5 px-1 py-2 transition-colors",
+                        t.tableBg,
                         isSelected && (isDark ? "bg-[#4be277]/10" : "bg-blue-50"),
                         !isSelected && (isDark ? "hover:bg-[#2e3447]/50" : "hover:bg-white"),
                       )}
@@ -538,12 +511,7 @@ export function TasksTimelineCalendar({
                 })}
           </div>
 
-          <div
-            className={cn(
-              "min-h-0 flex-1",
-              mode === "month" ? "scrollbar-hide overflow-auto" : "flex flex-col overflow-hidden",
-            )}
-          >
+          <div className="scrollbar-hide flex min-h-0 flex-1 flex-col overflow-y-auto">
             <AnimatePresence mode="wait">
               {mode === "month" ? (
                 <motion.div
@@ -552,7 +520,13 @@ export function TasksTimelineCalendar({
                   animate={{ opacity: 1, x: 0 }}
                   exit={{ opacity: 0, x: -8 }}
                   transition={{ duration: 0.18 }}
-                  className="grid h-full min-h-[28rem] grid-cols-7 auto-rows-fr"
+                  className={cn(
+                    "grid w-full flex-1 grid-cols-7 gap-px p-px",
+                    "min-h-120 grid-rows-[repeat(6,minmax(5rem,1fr))]",
+                    "sm:min-h-132 sm:grid-rows-[repeat(6,minmax(5.5rem,1fr))]",
+                    "lg:min-h-156 lg:grid-rows-[repeat(6,minmax(6.5rem,1fr))]",
+                    isDark ? "bg-[#3d4a3d]/50" : "bg-slate-200",
+                  )}
                 >
                   {monthCells.map(({ date, inMonth }, i) => {
                     const key = toDateKey(date)
@@ -567,16 +541,15 @@ export function TasksTimelineCalendar({
                         type="button"
                         onClick={() => setSelectedDay(date)}
                         className={cn(
-                          "flex min-h-[5.5rem] flex-col border-b border-r p-1.5 text-left transition-colors",
-                          t.tableBorder,
-                          !inMonth && (isDark ? "bg-[#0c1324]/40 opacity-50" : "bg-slate-50/60 opacity-60"),
-                          inMonth && isWeekend && (isDark ? "bg-[#191f31]/30" : "bg-slate-50/40"),
-                          inMonth && isSelected && (isDark ? "bg-[#4be277]/10 ring-1 ring-inset ring-[#4be277]/40" : "bg-blue-50 ring-1 ring-inset ring-blue-200"),
-                          inMonth && !isSelected && "hover:bg-opacity-80",
-                          inMonth && !isSelected && (isDark ? "hover:bg-[#191f31]/50" : "hover:bg-slate-50"),
+                          "flex h-full min-h-0 flex-col overflow-hidden p-1.5 text-left transition-colors sm:p-2",
+                          t.tableBg,
+                          !inMonth && (isDark ? "bg-[#0c1324]/80 opacity-60" : "bg-slate-100/80 opacity-70"),
+                          inMonth && isWeekend && (isDark ? "bg-[#191f31]/90" : "bg-slate-50/90"),
+                          inMonth && isSelected && (isDark ? "bg-[#4be277]/15" : "bg-blue-50"),
+                          inMonth && !isSelected && (isDark ? "hover:bg-[#2e3447]" : "hover:bg-slate-50"),
                         )}
                       >
-                        <div className="mb-1 flex items-center justify-between">
+                        <div className="mb-1 flex shrink-0 items-center justify-between gap-1">
                           <span
                             className={cn(
                               "flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold",
@@ -602,21 +575,33 @@ export function TasksTimelineCalendar({
                             </span>
                           )}
                         </div>
-                        <div className="flex flex-1 flex-col gap-0.5 overflow-hidden">
-                          {dayTasks.slice(0, 3).map((task) => (
-                            <TaskChip
-                              key={task.id}
-                              task={task}
-                              member={task.assignedTo ? memberMap[task.assignedTo] ?? null : null}
-                              isDark={isDark}
-                              compact
-                            />
-                          ))}
-                          {dayTasks.length > 3 && (
-                            <span className={cn("text-[9px] font-medium", t.tableCellMuted)}>
-                              +{dayTasks.length - 3} more
+                        <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-hidden">
+                          {dayTasks.length > 0 ? (
+                            <span
+                              className={cn(
+                                "shrink-0 text-[9px] font-semibold sm:hidden",
+                                isDark ? "text-[#4be277]" : "text-blue-600",
+                              )}
+                            >
+                              {dayTasks.length} task{dayTasks.length === 1 ? "" : "s"}
                             </span>
-                          )}
+                          ) : null}
+                          <div className="hidden min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto sm:flex">
+                            {dayTasks.slice(0, 3).map((task) => (
+                              <TaskChip
+                                key={task.id}
+                                task={task}
+                                member={task.assignedTo ? memberMap[task.assignedTo] ?? null : null}
+                                isDark={isDark}
+                                compact
+                              />
+                            ))}
+                            {dayTasks.length > 3 ? (
+                              <span className={cn("shrink-0 text-[9px] font-medium", t.tableCellMuted)}>
+                                +{dayTasks.length - 3} more
+                              </span>
+                            ) : null}
+                          </div>
                         </div>
                       </button>
                     )
@@ -642,7 +627,15 @@ export function TasksTimelineCalendar({
                     No tasks due this week — use the arrows to find weeks with scheduled tasks.
                   </div>
                 )}
-                <motion.div className="grid h-full min-h-0 flex-1 grid-cols-7 grid-rows-1">
+                <div className="scrollbar-hide min-h-0 flex-1 overflow-x-auto overflow-y-auto sm:overflow-x-hidden">
+                <motion.div
+                  className={cn(
+                    "grid h-full min-h-72 min-w-xl grid-cols-7 gap-px p-px",
+                    "grid-rows-[minmax(18rem,1fr)] sm:min-h-88 sm:grid-rows-[minmax(22rem,1fr)] lg:min-h-104 lg:grid-rows-[minmax(26rem,1fr)]",
+                    "sm:min-w-0",
+                    isDark ? "bg-[#3d4a3d]/50" : "bg-slate-200",
+                  )}
+                >
                   {weekDays.map((date) => {
                     const key = toDateKey(date)
                     const dayTasks = tasksByDay.get(key) ?? []
@@ -651,7 +644,7 @@ export function TasksTimelineCalendar({
                     const isWeekend = date.getDay() === 0 || date.getDay() === 6
 
                     return (
-                      <motion.div
+                      <div
                         key={key}
                         role="button"
                         tabIndex={0}
@@ -663,16 +656,16 @@ export function TasksTimelineCalendar({
                           }
                         }}
                         className={cn(
-                          "flex h-full min-h-0 flex-col border-r text-left transition-colors last:border-r-0",
-                          t.tableBorder,
-                          isWeekend && (isDark ? "bg-[#191f31]/20" : "bg-slate-50/50"),
-                          isToday && (isDark ? "bg-[#4be277]/5" : "bg-blue-50/40"),
-                          isSelected && (isDark ? "bg-[#4be277]/12 ring-1 ring-inset ring-[#4be277]/30" : "bg-blue-50 ring-1 ring-inset ring-blue-200"),
-                          !isSelected && "cursor-pointer hover:bg-opacity-80",
-                          !isSelected && (isDark ? "hover:bg-[#191f31]/40" : "hover:bg-slate-50"),
+                          "flex h-full min-h-0 flex-col overflow-hidden text-left transition-colors",
+                          t.tableBg,
+                          isWeekend && (isDark ? "bg-[#191f31]/90" : "bg-slate-50/90"),
+                          isToday && (isDark ? "bg-[#4be277]/8" : "bg-blue-50/80"),
+                          isSelected && (isDark ? "bg-[#4be277]/15" : "bg-blue-50"),
+                          !isSelected && "cursor-pointer",
+                          !isSelected && (isDark ? "hover:bg-[#2e3447]" : "hover:bg-slate-50"),
                         )}
                       >
-                        <div className="scrollbar-hide flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2">
+                        <div className="scrollbar-hide flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overflow-x-hidden p-2">
                           {dayTasks.length === 0 ? (
                             <div className="flex flex-1 flex-col items-center justify-center py-8">
                               <span className={cn("text-[11px] font-medium", t.tableCellMuted)}>No tasks</span>
@@ -684,14 +677,16 @@ export function TasksTimelineCalendar({
                                 task={task}
                                 member={task.assignedTo ? memberMap[task.assignedTo] ?? null : null}
                                 isDark={isDark}
+                                compact
                               />
                             ))
                           )}
                         </div>
-                      </motion.div>
+                      </div>
                     )
                   })}
                 </motion.div>
+                </div>
                 </motion.div>
               )}
             </AnimatePresence>
@@ -707,7 +702,7 @@ export function TasksTimelineCalendar({
               exit={{ opacity: 0, x: 12 }}
               transition={{ duration: 0.18 }}
               className={cn(
-                "flex w-full shrink-0 flex-col border-t lg:w-72 lg:border-l lg:border-t-0",
+                "flex max-h-[40vh] w-full shrink-0 flex-col border-t sm:max-h-none lg:max-h-none lg:w-72 lg:border-l lg:border-t-0",
                 t.tableBorder,
                 isDark ? "bg-[#191f31]/40" : "bg-slate-50/50",
               )}

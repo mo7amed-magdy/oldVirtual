@@ -1,15 +1,19 @@
-import { getApiBaseUrl } from "./url"
-import { extractApiError, fetchJsonWithRetry } from "./http"
+import { extractApiError, fetchJsonWithRetry, type ApiEnvelope } from "./http"
+import { apiPath } from "./path"
+import { resolveCurrentMemberId } from "./current-member"
 import { getClients } from "./clients"
+import { filterValidUuids, isValidUuid } from "@/lib/uuid"
 import {
+  addProjectMember,
   createProject,
+  getProjectMembers,
   getProjects,
+  removeProjectMember,
+  updateProject,
   type CreateProjectInput,
   type Project as ApiProject,
 } from "./projects"
 
-const API_BASE = getApiBaseUrl()
-type Envelope<T> = { success?: boolean; error?: string; data?: T }
 
 /** Payload mirroring the Desktop add-project form (all tabs). */
 export interface CreateProjectFormPayload {
@@ -18,11 +22,13 @@ export interface CreateProjectFormPayload {
   disableActivity: boolean
   allowProjectTracking: boolean
   disableIdleTime: boolean
-  clientName: string
+  clientId: string
   teamIds: string[]
-  managersNotes: string
-  usersNotes: string
-  viewersNotes: string
+  managerIds: string[]
+  userIds: string[]
+  viewerIds: string[]
+  memberIds: string[]
+  memberLimitMemberIds: string[]
   hasBudget: boolean
   budgetType: string
   budgetBasedOn: string
@@ -77,6 +83,7 @@ export interface TeamProjectLink {
   id: string
   teamId: string
   projectId: string
+  teamName?: string
 }
 
 export interface ProjectMemberRow {
@@ -101,15 +108,20 @@ async function resolveClientIdByName(name: string): Promise<string | undefined> 
   return match?.id
 }
 
+async function resolveActorMemberId(_firebaseUid?: string, _email?: string): Promise<string | undefined> {
+  return resolveCurrentMemberId()
+}
+
 async function linkClientToProject(clientId: string, projectId: string, assignedBy?: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/api/client-projects`, {
+  const body: Record<string, unknown> = {
+    client_id: clientId,
+    project_id: projectId,
+  }
+  if (assignedBy && isValidUuid(assignedBy)) body.assigned_by = assignedBy
+  const res = await fetch(apiPath("/api/client-projects"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      client_id: clientId,
-      project_id: projectId,
-      assigned_by: assignedBy ?? "",
-    }),
+    body: JSON.stringify(body),
   })
   if (!res.ok) {
     const json = await res.json().catch(() => null)
@@ -119,8 +131,8 @@ async function linkClientToProject(clientId: string, projectId: string, assigned
 
 export async function getProjectBudgets(projectId?: string): Promise<ProjectBudgetRow[]> {
   const query = projectId ? `?project_id=${encodeURIComponent(projectId)}` : ""
-  const { res, json } = await fetchJsonWithRetry<Envelope<Record<string, unknown>[]>>(
-    `${API_BASE}/api/project-budgets${query}`,
+  const { res, json } = await fetchJsonWithRetry<ApiEnvelope<Record<string, unknown>[]>>(
+    apiPath(`/api/project-budgets${query}`),
     {},
     { retries: 1 },
   )
@@ -154,10 +166,37 @@ export async function getProjectBudgets(projectId?: string): Promise<ProjectBudg
   }))
 }
 
+export async function updateProjectBudget(
+  id: string,
+  data: Partial<Omit<ProjectBudgetRow, "id" | "projectId">> & { updatedBy?: string },
+): Promise<void> {
+  const body: Record<string, unknown> = {}
+  if (data.type !== undefined) body.type = data.type
+  if (data.basedOn !== undefined) body.based_on = data.basedOn
+  if (data.cost !== undefined) body.cost = data.cost
+  if (data.notifyProjectMembers !== undefined) body.notify_project_members = data.notifyProjectMembers
+  if (data.notifyAtPct !== undefined) body.notify_at_pct = data.notifyAtPct
+  if (data.whoToNotify !== undefined) body.who_to_notify = data.whoToNotify
+  if (data.stopTimersWhenReached !== undefined) body.stop_timers_when_reached = data.stopTimersWhenReached
+  if (data.stopTimersAtPct !== undefined) body.stop_timers_at_pct = data.stopTimersAtPct
+  if (data.resets !== undefined) body.resets = data.resets
+  if (data.startDate !== undefined) body.start_date = data.startDate || undefined
+  if (data.includeNonBillableTime !== undefined) body.include_non_billable_time = data.includeNonBillableTime
+  if (data.updatedBy && isValidUuid(data.updatedBy)) body.updated_by = data.updatedBy
+  const res = await fetch(apiPath(`/api/project-budgets/${id}`), {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })
+  const json = (await res.json()) as ApiEnvelope<unknown>
+  if (!res.ok) throw extractApiError(res.status, "Failed to update project budget", json)
+  if (!json.success) throw new Error(json.error || "Failed to update project budget")
+}
+
 export async function createProjectBudget(
   data: Omit<ProjectBudgetRow, "id"> & { createdBy?: string },
 ): Promise<ProjectBudgetRow> {
-  const res = await fetch(`${API_BASE}/api/project-budgets`, {
+  const res = await fetch(apiPath("/api/project-budgets"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -173,10 +212,10 @@ export async function createProjectBudget(
       resets: data.resets,
       start_date: data.startDate || undefined,
       include_non_billable_time: data.includeNonBillableTime,
-      created_by: data.createdBy,
+      ...(data.createdBy && isValidUuid(data.createdBy) ? { created_by: data.createdBy } : {}),
     }),
   })
-  const json = (await res.json()) as Envelope<Record<string, unknown>>
+  const json = (await res.json()) as ApiEnvelope<Record<string, unknown>>
   if (!res.ok) throw extractApiError(res.status, "Failed to create project budget", json)
   if (!json.success) throw new Error(json.error || "Failed to create project budget")
   const rows = await getProjectBudgets(data.projectId)
@@ -185,8 +224,8 @@ export async function createProjectBudget(
 
 export async function getProjectMemberLimits(projectId?: string): Promise<ProjectMemberLimitRow[]> {
   const query = projectId ? `?project_id=${encodeURIComponent(projectId)}` : ""
-  const { res, json } = await fetchJsonWithRetry<Envelope<Record<string, unknown>[]>>(
-    `${API_BASE}/api/project-member-limits${query}`,
+  const { res, json } = await fetchJsonWithRetry<ApiEnvelope<Record<string, unknown>[]>>(
+    apiPath(`/api/project-member-limits${query}`),
     {},
     { retries: 1 },
   )
@@ -213,7 +252,7 @@ export async function getProjectMemberLimits(projectId?: string): Promise<Projec
 export async function createProjectMemberLimit(
   data: Omit<ProjectMemberLimitRow, "id"> & { createdBy?: string },
 ): Promise<void> {
-  const res = await fetch(`${API_BASE}/api/project-member-limits`, {
+  const res = await fetch(apiPath("/api/project-member-limits"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -226,17 +265,17 @@ export async function createProjectMemberLimit(
       start_date: data.startDate || undefined,
       notify_at_pct: data.notifyAtPct,
       notify_project_members: data.notifyProjectMembers,
-      created_by: data.createdBy,
+      ...(data.createdBy && isValidUuid(data.createdBy) ? { created_by: data.createdBy } : {}),
     }),
   })
-  const json = (await res.json()) as Envelope<unknown>
+  const json = (await res.json()) as ApiEnvelope<unknown>
   if (!res.ok) throw extractApiError(res.status, "Failed to create project member limit", json)
   if (!json.success) throw new Error(json.error || "Failed to create project member limit")
 }
 
 export async function getTeamProjectLinks(): Promise<TeamProjectLink[]> {
-  const { res, json } = await fetchJsonWithRetry<Envelope<Record<string, unknown>[]>>(
-    `${API_BASE}/api/team-projects`,
+  const { res, json } = await fetchJsonWithRetry<ApiEnvelope<Record<string, unknown>[]>>(
+    apiPath("/api/projects/team-links"),
     {},
     { retries: 1 },
   )
@@ -245,12 +284,39 @@ export async function getTeamProjectLinks(): Promise<TeamProjectLink[]> {
     id: String(row.id ?? ""),
     teamId: String(row.team_id ?? row.teamId ?? ""),
     projectId: String(row.project_id ?? row.projectId ?? ""),
+    teamName: row.team_name != null ? String(row.team_name) : undefined,
   }))
 }
 
+export async function getTeamProjectLinksForProject(projectId: string): Promise<TeamProjectLink[]> {
+  const { res, json } = await fetchJsonWithRetry<ApiEnvelope<Record<string, unknown>[]>>(
+    apiPath(`/api/team-projects?project_id=${encodeURIComponent(projectId)}`),
+    {},
+    { retries: 1 },
+  )
+  if (!res.ok) return []
+  return (json?.data ?? [])
+    .map((row) => ({
+      id: String(row.id ?? ""),
+      teamId: String(row.team_id ?? row.teamId ?? ""),
+      projectId: String(row.project_id ?? row.projectId ?? ""),
+    }))
+    .filter((row) => row.projectId === projectId)
+}
+
+async function deleteTeamProjectLink(linkId: string): Promise<void> {
+  const res = await fetch(apiPath(`/api/team-projects/${encodeURIComponent(linkId)}`), {
+    method: "DELETE",
+  })
+  if (!res.ok) {
+    const json = await res.json().catch(() => null)
+    throw extractApiError(res.status, "Failed to remove team from project", json)
+  }
+}
+
 export async function getProjectMemberRows(): Promise<ProjectMemberRow[]> {
-  const { res, json } = await fetchJsonWithRetry<Envelope<Record<string, unknown>[]>>(
-    `${API_BASE}/api/project-members`,
+  const { res, json } = await fetchJsonWithRetry<ApiEnvelope<Record<string, unknown>[]>>(
+    apiPath("/api/project-members"),
     {},
     { retries: 1 },
   )
@@ -263,12 +329,189 @@ export async function getProjectMemberRows(): Promise<ProjectMemberRow[]> {
   }))
 }
 
+export type CreateProjectActor = {
+  firebaseUid?: string
+  email?: string
+  memberId?: string
+}
+
+export type ProjectEditLoadedState = CreateProjectFormPayload & {
+  budgetId?: string
+}
+
+function normalizeProjectRole(role: string): string {
+  const value = role.trim().toLowerCase()
+  if (value === "managers" || value === "manager") return "manager"
+  if (value === "users" || value === "user") return "user"
+  if (value === "viewers" || value === "viewer") return "viewer"
+  if (value === "members" || value === "member") return "member"
+  return value || "member"
+}
+
+/** Loads project + relations into the add/edit project form shape. */
+export async function fetchProjectForEdit(projectId: string): Promise<ProjectEditLoadedState> {
+  const { res, json } = await fetchJsonWithRetry<ApiEnvelope<ProjectEditLoadedState>>(
+    apiPath(`/api/projects/${encodeURIComponent(projectId)}/edit-state`),
+    {},
+    { retries: 1 },
+  )
+  if (!res.ok) throw extractApiError(res.status, "Failed to load project for edit", json)
+  if (!json?.success || !json.data) throw new Error(json?.error || "Failed to load project for edit")
+  const data = json.data
+  return {
+    ...data,
+    clientId: data.clientId && isValidUuid(data.clientId) ? data.clientId : "",
+    teamIds: (data.teamIds ?? []).filter((id) => id.trim().length > 0),
+    managerIds: data.managerIds ?? [],
+    userIds: data.userIds ?? [],
+    viewerIds: data.viewerIds ?? [],
+    memberIds: data.memberIds ?? [],
+    memberLimitMemberIds: data.memberLimitMemberIds ?? [],
+  }
+}
+
+async function syncTeamLinks(
+  projectId: string,
+  teamIds: string[],
+  actorMemberId?: string,
+): Promise<void> {
+  const desired = new Set(
+    teamIds.map((id) => id.trim()).filter((id) => id.length > 0 && isValidUuid(id)),
+  )
+  const existing = await getTeamProjectLinksForProject(projectId)
+
+  for (const link of existing) {
+    if (!desired.has(link.teamId)) {
+      await deleteTeamProjectLink(link.id)
+    }
+  }
+
+  const existingAfterDelete = await getTeamProjectLinksForProject(projectId)
+  const existingTeamIds = new Set(existingAfterDelete.map((l) => l.teamId))
+
+  for (const teamId of desired) {
+    if (existingTeamIds.has(teamId)) continue
+    const body: Record<string, unknown> = { team_id: teamId, project_id: projectId }
+    if (actorMemberId && isValidUuid(actorMemberId)) body.assigned_by = actorMemberId
+    const res = await fetch(apiPath("/api/team-projects"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    })
+    if (!res.ok) {
+      const json = await res.json().catch(() => null)
+      throw extractApiError(res.status, "Failed to link team to project", json)
+    }
+  }
+}
+
+async function syncProjectMembers(
+  projectId: string,
+  payload: CreateProjectFormPayload,
+  actorMemberId?: string,
+): Promise<void> {
+  const desired: { memberId: string; role: string }[] = [
+    ...payload.managerIds.map((memberId) => ({ memberId: memberId.trim(), role: "manager" })),
+    ...payload.userIds.map((memberId) => ({ memberId: memberId.trim(), role: "user" })),
+    ...payload.viewerIds.map((memberId) => ({ memberId: memberId.trim(), role: "viewer" })),
+    ...payload.memberIds.map((memberId) => ({ memberId: memberId.trim(), role: "member" })),
+  ].filter((link) => link.memberId.length > 0)
+
+  const desiredKeys = new Set(desired.map((d) => `${d.memberId}:${d.role}`))
+  const existing = await getProjectMembers(projectId)
+  for (const row of existing) {
+    const key = `${row.memberId}:${normalizeProjectRole(row.projectRole)}`
+    if (!desiredKeys.has(key)) {
+      await removeProjectMember(row.id)
+    }
+  }
+  const existingKeys = new Set(
+    existing.map((r) => `${r.memberId}:${normalizeProjectRole(r.projectRole)}`),
+  )
+  const seen = new Set<string>()
+  for (const link of desired) {
+    const key = `${link.memberId}:${link.role}`
+    if (seen.has(key) || existingKeys.has(key)) continue
+    seen.add(key)
+    if (!isValidUuid(link.memberId)) continue
+    await addProjectMember(projectId, link.memberId, link.role, actorMemberId)
+  }
+}
+
+/** Updates project + budget, member links, and team links. */
+export async function updateProjectWithDetails(
+  projectId: string,
+  payload: CreateProjectFormPayload,
+  actor?: CreateProjectActor,
+  options?: { budgetId?: string },
+): Promise<ApiProject> {
+  const actorMemberId =
+    (actor?.memberId && isValidUuid(actor.memberId) ? actor.memberId : undefined) ??
+    (await resolveActorMemberId(actor?.firebaseUid, actor?.email))
+
+  const clientIdRaw = payload.clientId.trim()
+  const clientId = clientIdRaw && isValidUuid(clientIdRaw) ? clientIdRaw : ""
+
+  const updated = await updateProject(projectId, {
+    name: payload.name,
+    billable: payload.billable,
+    disableActivity: payload.disableActivity,
+    allowProjectTracking: payload.allowProjectTracking,
+    disableIdleTime: payload.disableIdleTime,
+    clientId: clientId || undefined,
+    ...(actorMemberId ? { updatedBy: actorMemberId } : {}),
+  })
+
+  if (clientId) {
+    await linkClientToProject(clientId, projectId, actorMemberId)
+  }
+
+  await syncTeamLinks(projectId, payload.teamIds, actorMemberId)
+  await syncProjectMembers(projectId, payload, actorMemberId)
+
+  if (payload.hasBudget && payload.budgetType.trim() && payload.budgetBasedOn.trim()) {
+    const total = parseOptionalNumber(payload.budgetTotal) ?? 0
+    const budgetData = {
+      type: payload.budgetType,
+      basedOn: payload.budgetBasedOn,
+      cost: total,
+      notifyProjectMembers: payload.budgetNotifyMembers,
+      notifyAtPct: parseOptionalNumber(payload.budgetNotifyAt),
+      whoToNotify: payload.budgetWhoToNotify,
+      stopTimersWhenReached: payload.hasBudget,
+      stopTimersAtPct: parseOptionalNumber(payload.budgetStopTimersAt),
+      resets: payload.budgetResets || "Never",
+      startDate: payload.budgetStartDate,
+      includeNonBillableTime: payload.budgetIncludeNonBillable,
+    }
+    if (options?.budgetId) {
+      await updateProjectBudget(options.budgetId, {
+        ...budgetData,
+        ...(actorMemberId ? { updatedBy: actorMemberId } : {}),
+      })
+    } else {
+      await createProjectBudget({
+        projectId,
+        ...budgetData,
+        ...(actorMemberId ? { createdBy: actorMemberId } : {}),
+      })
+    }
+  }
+
+  return updated
+}
+
 /** Creates project + budget, member limit, team links, and optional client link. */
 export async function createProjectWithDetails(
   payload: CreateProjectFormPayload,
-  userId?: string,
+  actor?: CreateProjectActor,
 ): Promise<ApiProject> {
-  const clientId = await resolveClientIdByName(payload.clientName)
+  const actorMemberId =
+    (actor?.memberId && isValidUuid(actor.memberId) ? actor.memberId : undefined) ??
+    (await resolveActorMemberId(actor?.firebaseUid, actor?.email))
+
+  const clientIdRaw = payload.clientId.trim()
+  const clientId = clientIdRaw && isValidUuid(clientIdRaw) ? clientIdRaw : undefined
 
   const projectInput: CreateProjectInput = {
     name: payload.name,
@@ -278,16 +521,13 @@ export async function createProjectWithDetails(
     allowProjectTracking: payload.allowProjectTracking,
     disableIdleTime: payload.disableIdleTime,
     clientId,
-    managersNotes: payload.managersNotes.trim() || undefined,
-    usersNotes: payload.usersNotes.trim() || undefined,
-    viewersNotes: payload.viewersNotes.trim() || undefined,
-    createdBy: userId,
+    ...(actorMemberId ? { createdBy: actorMemberId } : {}),
   }
 
   const created = await createProject(projectInput)
 
   if (clientId) {
-    await linkClientToProject(clientId, created.id, userId)
+    await linkClientToProject(clientId, created.id, actorMemberId)
   }
 
   if (payload.hasBudget && payload.budgetType.trim() && payload.budgetBasedOn.trim()) {
@@ -305,23 +545,36 @@ export async function createProjectWithDetails(
       resets: payload.budgetResets || "Never",
       startDate: payload.budgetStartDate,
       includeNonBillableTime: payload.budgetIncludeNonBillable,
-      createdBy: userId,
+      ...(actorMemberId ? { createdBy: actorMemberId } : {}),
     })
   }
 
-  for (const teamId of payload.teamIds) {
-    const res = await fetch(`${API_BASE}/api/team-projects`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        team_id: teamId,
-        project_id: created.id,
-        assigned_by: userId ?? "",
-      }),
-    })
-    if (!res.ok) {
-      const json = await res.json().catch(() => null)
-      console.warn("team-projects link failed", extractApiError(res.status, "link failed", json))
+  await syncTeamLinks(created.id, payload.teamIds, actorMemberId)
+  await syncProjectMembers(created.id, payload, actorMemberId)
+
+  if (
+    payload.memberLimitMemberIds.length > 0 &&
+    payload.memberLimitType.trim() &&
+    payload.memberLimitBasedOn.trim()
+  ) {
+    const limitCost = parseOptionalNumber(String(payload.budgetSpent)) ?? 0
+    for (const memberId of filterValidUuids(payload.memberLimitMemberIds)) {
+      try {
+        await createProjectMemberLimit({
+          projectId: created.id,
+          memberId,
+          type: payload.memberLimitType,
+          basedOn: payload.memberLimitBasedOn,
+          cost: limitCost,
+          resets: payload.memberLimitResets || "Never",
+          startDate: payload.memberLimitStartDate,
+          notifyAtPct: parseOptionalNumber(payload.memberLimitNotifyAt),
+          notifyProjectMembers: payload.memberLimitNotifyMembers,
+          ...(actorMemberId ? { createdBy: actorMemberId } : {}),
+        })
+      } catch (err) {
+        console.warn("project-member-limits failed", err)
+      }
     }
   }
 
@@ -353,18 +606,9 @@ export async function loadProjectListContext(): Promise<EnrichedProjectListConte
     memberCountByProject.set(m.projectId, (memberCountByProject.get(m.projectId) ?? 0) + 1)
   }
 
-  let teamNameById = new Map<string, string>()
-  try {
-    const { getTeams } = await import("./teams")
-    const teams = await getTeams()
-    teamNameById = new Map(teams.map((t) => [t.id, t.name]))
-  } catch {
-    // teams may require auth
-  }
-
   const teamNamesByProject = new Map<string, string[]>()
   for (const link of teamLinks) {
-    const name = teamNameById.get(link.teamId) ?? link.teamId
+    const name = link.teamName?.trim() || link.teamId
     const list = teamNamesByProject.get(link.projectId) ?? []
     if (!list.includes(name)) list.push(name)
     teamNamesByProject.set(link.projectId, list)

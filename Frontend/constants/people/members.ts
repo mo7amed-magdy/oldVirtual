@@ -21,7 +21,7 @@ export const PROJECTS_LIST = [
   "Backend Services",
   "Data Pipeline",
 ]
-export const ROLES: MemberRole[] = ["Admin", "Manager", "Employee", "Viewer"]
+export const ROLES: MemberRole[] = ["Admin", "Manager", "Employee", "Viewer", "Client"]
 export const MAX_INVITES_PER_SUBMIT = 3
 /** Member/invite modals use z-70; portaled menus must stack above them */
 export const PORTAL_DROPDOWN_BACKDROP_Z = "z-71"
@@ -51,8 +51,17 @@ export const ALL_MEMBER_COLS = [
   { key: "limits", label: "Limits" },
   { key: "date_added", label: "Date added" },
   { key: "teams", label: "Teams" },
+  { key: "phone", label: "Phone" },
   { key: "email", label: "Email" },
 ] as const
+
+/** Column order in the table / picker (includes optional columns). */
+export const DEFAULT_MEMBER_COL_ORDER = ALL_MEMBER_COLS.map((col) => col.key)
+
+/** Visible columns on first load — email is under Member; phone/email stay optional. */
+export const DEFAULT_ENABLED_MEMBER_COLS = DEFAULT_MEMBER_COL_ORDER.filter(
+  (key) => key !== "phone" && key !== "email",
+)
 
 export const MANAGE_MODAL_TABS: { id: MemberManageTab; label: string }[] = [
   { id: "info", label: "INFO" },
@@ -64,7 +73,7 @@ export const MANAGE_MODAL_TABS: { id: MemberManageTab; label: string }[] = [
 ]
 
 export const PAY_PERIODS = ["None", "Weekly", "Twice per month", "Bi-weekly", "Monthly"]
-export const ALL_MEMBER_ROLES: MemberRole[] = ["Admin", "Manager", "Employee", "Viewer", "User"]
+export const ALL_MEMBER_ROLES: MemberRole[] = ["Admin", "Manager", "Employee", "Viewer", "Client", "User"]
 
 export const STATIC_EMPLOYMENT_TYPES = [
   "Contractor - hourly",

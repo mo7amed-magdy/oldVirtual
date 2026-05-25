@@ -1,0 +1,9 @@
+{
+  "apiKey": "PASTE_FROM_FIREBASE_CONSOLE",
+  "authDomain": "fir-test-2-19a22.firebaseapp.com",
+  "projectId": "fir-test-2-19a22",
+  "storageBucket": "fir-test-2-19a22.firebasestorage.app",
+  "messagingSenderId": "PASTE_FROM_FIREBASE_CONSOLE",
+  "appId": "1:PASTE:web:PASTE",
+  "measurementId": "G-OPTIONAL"
+}

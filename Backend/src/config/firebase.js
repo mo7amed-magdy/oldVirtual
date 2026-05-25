@@ -6,11 +6,49 @@ import admin from "firebase-admin";
 let db = null;
 let initError = "";
 const LOCAL_SERVICE_ACCOUNT_FILENAME = "firebase-admin.local.json";
+const LOCAL_WEB_CONFIG_FILENAME = "firebase-web.local.json";
 const getLocalServiceAccountPath = () => path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", LOCAL_SERVICE_ACCOUNT_FILENAME);
+const getLocalWebConfigPath = () => path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", LOCAL_WEB_CONFIG_FILENAME);
 const normalizePrivateKey = (value) => (typeof value === "string" && value.trim() ? value.replace(/\\n/g, "\n") : "");
+
+function readFirebaseWebConfigFromLocalFile() {
+  const localPath = getLocalWebConfigPath();
+  if (!existsSync(localPath)) return null;
+  try {
+    const raw = JSON.parse(readFileSync(localPath, "utf8"));
+    if (!raw || typeof raw !== "object") return null;
+    return {
+      apiKey: typeof raw.apiKey === "string" ? raw.apiKey : "",
+      authDomain: typeof raw.authDomain === "string" ? raw.authDomain : "",
+      projectId: typeof raw.projectId === "string" ? raw.projectId : "",
+      storageBucket: typeof raw.storageBucket === "string" ? raw.storageBucket : "",
+      messagingSenderId: typeof raw.messagingSenderId === "string" ? raw.messagingSenderId : "",
+      appId: typeof raw.appId === "string" ? raw.appId : "",
+      measurementId: typeof raw.measurementId === "string" ? raw.measurementId : "",
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function readFirebaseWebConfigFromEnv() {
   const env = process.env;
-  return { apiKey: env.FIREBASE_API_KEY || "", authDomain: env.FIREBASE_AUTH_DOMAIN || "", projectId: env.FIREBASE_PROJECT_ID || "", storageBucket: env.FIREBASE_STORAGE_BUCKET || "", messagingSenderId: env.FIREBASE_MESSAGING_SENDER_ID || "", appId: env.FIREBASE_APP_ID || "", measurementId: env.FIREBASE_MEASUREMENT_ID || "" };
+  const fromFile = readFirebaseWebConfigFromLocalFile();
+  const pick = (envKey, fileKey) => {
+    const fromEnv = env[envKey];
+    if (typeof fromEnv === "string" && fromEnv.trim()) return fromEnv.trim();
+    const fromLocal = fromFile?.[fileKey];
+    return typeof fromLocal === "string" ? fromLocal : "";
+  };
+  return {
+    apiKey: pick("FIREBASE_API_KEY", "apiKey"),
+    authDomain: pick("FIREBASE_AUTH_DOMAIN", "authDomain"),
+    projectId: pick("FIREBASE_PROJECT_ID", "projectId"),
+    storageBucket: pick("FIREBASE_STORAGE_BUCKET", "storageBucket"),
+    messagingSenderId: pick("FIREBASE_MESSAGING_SENDER_ID", "messagingSenderId"),
+    appId: pick("FIREBASE_APP_ID", "appId"),
+    measurementId: pick("FIREBASE_MEASUREMENT_ID", "measurementId"),
+  };
 }
 const adminOptionsFromWebConfig = (overrides) => {
   const cfg = readFirebaseWebConfigFromEnv();

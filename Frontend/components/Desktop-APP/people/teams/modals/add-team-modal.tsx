@@ -6,13 +6,32 @@ import { X, Check, Info } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { TEAM_STEPS } from "../constants"
 import { MultiSelect, Tooltip } from "../primitives"
-import type { Team } from "../types"
+import { Avatar } from "@/components/Desktop-APP/people/members/primitives"
+import type { Member } from "@/types/people/members"
 import { getMembers } from "@/lib/api/members"
 import { getProjects } from "@/lib/api/projects"
 
+export type TeamWizardSavePayload = {
+  name: string
+  schedule_weekly_report?: boolean
+  memberIds: string[]
+  leadIds: string[]
+  projectIds: string[]
+}
+
+export type TeamWizardInitial = {
+  name: string
+  schedule_weekly_report?: boolean
+  memberIds: string[]
+  leadIds: string[]
+  projectIds: string[]
+}
+
 interface AddTeamModalProps {
   onClose: () => void
-  onSave: (team: { name: string; schedule_weekly_report?: boolean }) => void
+  onSave: (team: TeamWizardSavePayload) => Promise<void>
+  initial?: TeamWizardInitial | null
+  mode?: "create" | "edit"
 }
 
 function Stepper({ step }: { step: number }) {
@@ -63,16 +82,19 @@ function Stepper({ step }: { step: number }) {
   )
 }
 
-export function AddTeamModal({ onClose, onSave }: AddTeamModalProps) {
+export function AddTeamModal({ onClose, onSave, initial, mode = "create" }: AddTeamModalProps) {
+  const isEdit = mode === "edit"
   const [step, setStep] = useState(1)
-  const [teamName, setTeamName] = useState("")
-  const [selectedMembers, setSelectedMembers] = useState<string[]>([])
-  const [selectedLeads, setSelectedLeads] = useState<string[]>([])
-  const [selectedProjects, setSelectedProjects] = useState<string[]>([])
-  const [scheduleReport, setScheduleReport] = useState(true)
-  const [members, setMembers] = useState<{ id: string; name: string; avatarColor?: string }[]>([])
+  const [teamName, setTeamName] = useState(initial?.name ?? "")
+  const [selectedMembers, setSelectedMembers] = useState<string[]>(initial?.memberIds ?? [])
+  const [selectedLeads, setSelectedLeads] = useState<string[]>(initial?.leadIds ?? [])
+  const [selectedProjects, setSelectedProjects] = useState<string[]>(initial?.projectIds ?? [])
+  const [scheduleReport, setScheduleReport] = useState(initial?.schedule_weekly_report ?? true)
+  const [members, setMembers] = useState<Member[]>([])
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([])
   const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
 
   useEffect(() => {
     async function fetchData() {
@@ -100,25 +122,37 @@ export function AddTeamModal({ onClose, onSave }: AddTeamModalProps) {
     if (step > 1) setStep((s) => s - 1)
   }
 
-  function handleSave() {
-    if (!teamName.trim()) return
-    onSave({
-      name: teamName,
-      schedule_weekly_report: scheduleReport,
-    })
-    onClose()
+  async function handleSave() {
+    if (!teamName.trim() || saving) return
+    setSaving(true)
+    setSaveError(null)
+    try {
+      await onSave({
+        name: teamName.trim(),
+        schedule_weekly_report: scheduleReport,
+        memberIds: selectedMembers,
+        leadIds: selectedLeads.filter((id) => selectedMembers.includes(id)),
+        projectIds: selectedProjects,
+      })
+      onClose()
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Failed to save team")
+    } finally {
+      setSaving(false)
+    }
   }
 
   const memberOptions = members.map((m) => ({
     label: m.name,
     value: m.id,
     meta: (
-      <div
-        className="w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-bold text-white shrink-0"
-        style={{ backgroundColor: m.avatarColor || "#6366f1" }}
-      >
-        {m.name.slice(0, 2).toUpperCase()}
-      </div>
+      <Avatar
+        initials={m.avatar}
+        color={m.avatarColor}
+        imageUrl={m.avatarUrl}
+        alt={m.name}
+        size="sm"
+      />
     ),
   }))
 
@@ -141,7 +175,7 @@ export function AddTeamModal({ onClose, onSave }: AddTeamModalProps) {
       >
         {/* Header */}
         <div className="flex items-center justify-between px-7 pt-6 pb-2 shrink-0">
-          <h2 className="text-xl font-bold text-slate-800">New team</h2>
+          <h2 className="text-xl font-bold text-slate-800">{isEdit ? "Edit team" : "New team"}</h2>
           <button onClick={onClose} className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors">
             <X className="w-5 h-5 text-slate-400" />
           </button>
@@ -212,7 +246,7 @@ export function AddTeamModal({ onClose, onSave }: AddTeamModalProps) {
                   </div>
                   <MultiSelect
                     placeholder="Select members"
-                    options={memberOptions.filter((o) => selectedMembers.includes(o.value ?? o.label))}
+                    options={memberOptions.filter((o) => selectedMembers.includes(o.value))}
                     selected={selectedLeads}
                     onChange={setSelectedLeads}
                   />
@@ -282,6 +316,10 @@ export function AddTeamModal({ onClose, onSave }: AddTeamModalProps) {
           </div>
         </div>
 
+        {saveError ? (
+          <p className="px-7 pb-2 text-sm text-red-500">{saveError}</p>
+        ) : null}
+
         {/* Footer */}
         <div className="flex items-center justify-between px-7 py-4 border-t border-slate-100 shrink-0 bg-white">
           <button
@@ -331,9 +369,10 @@ export function AddTeamModal({ onClose, onSave }: AddTeamModalProps) {
                 </button>
                 <button
                   onClick={handleSave}
-                  className="px-6 py-2.5 bg-blue-500 text-white text-sm font-semibold rounded-xl hover:bg-blue-600 transition-colors"
+                  disabled={saving}
+                  className="px-6 py-2.5 bg-blue-500 text-white text-sm font-semibold rounded-xl hover:bg-blue-600 transition-colors disabled:opacity-50"
                 >
-                  Save
+                  {saving ? "Saving…" : "Save"}
                 </button>
               </>
             )}

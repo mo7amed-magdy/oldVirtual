@@ -108,18 +108,17 @@ export function InvitesTab({
   const colConfig = [
     { key: "email", label: "Member" },
     { key: "role", label: "Role" },
-    { key: "teams", label: "Teams" },
     { key: "projects", label: "Projects" },
     { key: "payment", label: "Payment" },
     { key: "weeklyLimit", label: "Weekly limit" },
     { key: "status", label: "Status" },
   ]
 
-  const containerRef = useRef<HTMLDivElement>(null)
+  const tableBodyRef = useRef<HTMLDivElement>(null)
   const { currentPage, setCurrentPage, totalPages, visibleRows, fillsRemaining } = usePaginatedTable(
     filtered,
     rowsPerPage,
-    containerRef
+    tableBodyRef,
   )
 
   const allSelected = visibleRows.length > 0 && visibleRows.every((i) => selected.has(i.id))
@@ -138,7 +137,7 @@ export function InvitesTab({
   }
 
   return (
-    <div ref={containerRef} className="flex h-full min-h-0 w-full flex-1 flex-col">
+    <div className="flex h-full min-h-0 w-full flex-1 flex-col">
       <PaginatedTableShell
         isDark={isDark}
         fillsRemaining={fillsRemaining}
@@ -158,7 +157,7 @@ export function InvitesTab({
         }
       >
         {filtered.length > 0 ? (
-          <PeopleTableScroll fillsRemaining={fillsRemaining} visibleRowCount={visibleRows.length}>
+          <PeopleTableScroll visibleRowCount={visibleRows.length} scrollRef={tableBodyRef}>
             {(rowH) => (
           <table className="w-full">
             <thead>

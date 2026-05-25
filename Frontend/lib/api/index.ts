@@ -1,12 +1,18 @@
 // API Services Export
 export { getApiBaseUrl } from "./url"
+export { apiPath } from "./path"
+export { resolveCurrentMemberId } from "./current-member"
+export { type ApiEnvelope, pickEnvelopePayload } from "./http"
 
 // Clients API
 export * from "./clients"
+export * from "./client-form"
 
 // Projects API
 export * from "./projects"
 export * from "./project-details"
+export * from "./project-form"
+export * from "./project-teams"
 export * from "./activity"
 
 // Tasks API

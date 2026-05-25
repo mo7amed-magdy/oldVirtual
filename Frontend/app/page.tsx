@@ -13,6 +13,7 @@ import DesktopAuthPage from "@/components/Desktop-APP/Auth-page/auth-webpage"
 import { cn } from "@/lib/utils"
 import { Sidebar } from "@/components/Desktop-APP/sidebar"
 import { Topbar } from "@/components/Desktop-APP/topbar"
+import { PageSearchProvider } from "@/components/Desktop-APP/page-search-context"
 import { DashboardContainer } from "@/components/Desktop-APP/dashboard/dashboard-container/index"
 import { CommandCenter } from "@/components/Desktop-APP/dashboard/command-center/index"
 import {
@@ -290,46 +291,48 @@ function HomeClient() {
   }
 
   return (
-    <div
-      className={cn("relative flex h-screen overflow-hidden transition-colors duration-300", isDark ? "bg-[#151b2d]" : "bg-[#f0f4f8]")}
-    >
-      <Sidebar
-        isCollapsed={isSidebarCollapsed}
-        onToggleCollapse={() => setIsSidebarCollapsed((p) => !p)}
-        activeItem={activeItem}
-        onNavigate={setActiveItem}
-      />
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <Topbar activeItem={activeItem} onNavigate={setActiveItem} isCollapsed={!isSidebarCollapsed} />
-        <main className="w-full flex-1 overflow-hidden p-8">
-          <div
-            className={cn(
-              "scrollbar-hide h-full w-full max-w-full rounded-3xl p-8 transition-colors duration-300",
-              activeItem === "people-members" || activeItem === "people-teams" || activeItem === "people-members-tree"
-                ? "overflow-hidden"
-                : "overflow-y-auto",
-              isDark
-                ? "bg-[#101417] shadow-[0_8px_40px_0_rgba(75,226,119,0.04)]"
-                : "bg-[#ffffff] shadow-lg",
-            )}
-          >
-            {renderContent(activeItem, setActiveItem)}
-          </div>
-        </main>
-      </div>
-      {showPasswordOverlay && (
-        <div
-          className="fixed inset-0 z-[500] flex items-center justify-center overflow-y-auto bg-black/50 p-6 backdrop-blur-sm"
-          aria-modal="true"
-          role="dialog"
-          aria-labelledby="vt-must-password-title"
-        >
-          <div className="w-full max-w-md">
-            <CompleteRegistrationGate />
-          </div>
+    <PageSearchProvider activePageId={activeItem}>
+      <div
+        className={cn("relative flex h-screen overflow-hidden transition-colors duration-300", isDark ? "bg-[#151b2d]" : "bg-[#f0f4f8]")}
+      >
+        <Sidebar
+          isCollapsed={isSidebarCollapsed}
+          onToggleCollapse={() => setIsSidebarCollapsed((p) => !p)}
+          activeItem={activeItem}
+          onNavigate={setActiveItem}
+        />
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          <Topbar activeItem={activeItem} onNavigate={setActiveItem} isCollapsed={!isSidebarCollapsed} />
+          <main className="w-full flex-1 overflow-hidden p-8">
+            <div
+              className={cn(
+                "scrollbar-hide h-full w-full max-w-full rounded-3xl p-8 transition-colors duration-300",
+                activeItem === "people-members" || activeItem === "people-teams" || activeItem === "people-members-tree"
+                  ? "overflow-hidden"
+                  : "overflow-y-auto",
+                isDark
+                  ? "bg-[#101417] shadow-[0_8px_40px_0_rgba(75,226,119,0.04)]"
+                  : "bg-[#ffffff] shadow-lg",
+              )}
+            >
+              {renderContent(activeItem, setActiveItem)}
+            </div>
+          </main>
         </div>
-      )}
-    </div>
+        {showPasswordOverlay && (
+          <div
+            className="fixed inset-0 z-[500] flex items-center justify-center overflow-y-auto bg-black/50 p-6 backdrop-blur-sm"
+            aria-modal="true"
+            role="dialog"
+            aria-labelledby="vt-must-password-title"
+          >
+            <div className="w-full max-w-md">
+              <CompleteRegistrationGate />
+            </div>
+          </div>
+        )}
+      </div>
+    </PageSearchProvider>
   )
 }
 

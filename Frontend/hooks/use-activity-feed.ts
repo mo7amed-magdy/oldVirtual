@@ -16,6 +16,7 @@ export function useActivityFeed<T>(type: "screenshots" | "apps" | "urls", member
   const [members, setMembers] = useState<ActivityMemberOption[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [disabledReason, setDisabledReason] = useState<string | null>(null)
 
   const reload = useCallback(async () => {
     if (!isLoggedIn) return
@@ -26,10 +27,12 @@ export function useActivityFeed<T>(type: "screenshots" | "apps" | "urls", member
       if (!result) {
         setData(null)
         setMembers([])
+        setDisabledReason(null)
         return
       }
       setData(result.data)
       setMembers(result.members)
+      setDisabledReason(result.disabledReason ?? null)
     } catch {
       setError("Failed to load activity data")
     } finally {
@@ -42,14 +45,12 @@ export function useActivityFeed<T>(type: "screenshots" | "apps" | "urls", member
   }, [reload])
 
   useEffect(() => {
-    const onPing = () => void reload()
-    window.addEventListener("vt-presence-ping", onPing)
-    window.addEventListener("vt-activity-ping", onPing)
+    const onActivityPing = () => void reload()
+    window.addEventListener("vt-activity-ping", onActivityPing)
     return () => {
-      window.removeEventListener("vt-presence-ping", onPing)
-      window.removeEventListener("vt-activity-ping", onPing)
+      window.removeEventListener("vt-activity-ping", onActivityPing)
     }
   }, [reload])
 
-  return { data, members, loading, error, reload }
+  return { data, members, loading, error, disabledReason, reload }
 }

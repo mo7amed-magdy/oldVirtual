@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/Desktop-APP/theme-context"
 import { dark, light } from "@/constants/ui/people"
 import { useAuth } from "@/components/Desktop-APP/auth-context"
+import { usePageSearch } from "@/components/Desktop-APP/page-search-context"
 import {
   createInvitesBulk,
   deleteInvite,
@@ -16,10 +17,12 @@ import {
   preprovisionMember,
   updateInvite,
   updateMember,
+  updateMemberProfile,
   getConnectedMembers,
   getVisibleMembersForClient,
+  type MemberProfilePayload,
 } from "@/lib/api"
-import { ALL_MEMBER_COLS } from "@/constants/people/members"
+import { ALL_MEMBER_COLS, DEFAULT_ENABLED_MEMBER_COLS, DEFAULT_MEMBER_COL_ORDER } from "@/constants/people/members"
 import type { AddMembersSubmission, Invite, InvitePatchBody, Member, MemberEntryAction, MemberPatchBody } from "@/types/people/members"
 import { AddMembersModal, OnboardingModal } from "../modals"
 import { BatchActionsDropdown } from "../menus"
@@ -66,16 +69,14 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
   const [treeMemberIds, setTreeMemberIds] = useState<Set<string>>(new Set())
   const memberImportInputRef = useRef<HTMLInputElement>(null)
   const [showMemberColPicker, setShowMemberColPicker] = useState(false)
-  const [enabledCols, setEnabledCols] = useState<Set<string>>(
-    new Set(["status", "role", "projects", "payment", "limits", "date_added", "teams", "email"])
-  )
-  const [colOrder, setColOrder] = useState<string[]>(["status", "role", "projects", "payment", "limits", "date_added", "teams", "email"])
+  const [enabledCols, setEnabledCols] = useState<Set<string>>(new Set(DEFAULT_ENABLED_MEMBER_COLS))
+  const [colOrder, setColOrder] = useState<string[]>([...DEFAULT_MEMBER_COL_ORDER])
   const [draggedCol, setDraggedCol] = useState<string | null>(null)
   const [sortCol, setSortCol] = useState<string | null>(null)
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc")
   const [inviteSortCol, setInviteSortCol] = useState<string | null>(null)
   const [inviteSortDir, setInviteSortDir] = useState<"asc" | "desc">("asc")
-  const [inviteColOrder, setInviteColOrder] = useState<string[]>(["role", "teams", "projects", "payment", "weeklyLimit", "status"])
+  const [inviteColOrder, setInviteColOrder] = useState<string[]>(["email", "role", "projects", "payment", "weeklyLimit", "status"])
   const [draggedInviteCol, setDraggedInviteCol] = useState<string | null>(null)
 
   function toggleMemberCol(key: string) {
@@ -154,7 +155,8 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
   }
 
   const [selectedMembers, setSelectedMembers] = useState<Set<string>>(new Set())
-  const [search, setSearch] = useState("")
+  const [selectedInvites, setSelectedInvites] = useState<Set<string>>(new Set())
+  const { query: search, setQuery: setSearch } = usePageSearch()
 
   const currentEmail = (user?.email || "").trim().toLowerCase()
   const currentUid = (user?.uid || "").trim()
@@ -338,6 +340,18 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
     return updated
   }
 
+  async function handleSaveProfile(id: string, payload: MemberProfilePayload) {
+    const canPatch = canManageAllMembers || (canManageTreeMembers && treeMemberIds.has(id))
+    if (!canPatch) {
+      console.error("[MembersPage] Permission denied: cannot edit member outside your tree")
+      return Promise.reject(new Error("Permission denied"))
+    }
+
+    const { member: updated } = await updateMemberProfile(id, payload, "desktop-members")
+    setMembers((prev) => prev.map((m) => (m.id === id ? { ...m, ...updated } : m)))
+    return updated
+  }
+
   async function handleRemoveMember(id: string) {
     // Verify permission before removing
     const member = members.find((m) => m.id === id)
@@ -395,7 +409,7 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
   return (
     <motion.div className="flex h-full min-h-0 flex-col overflow-hidden">
       {showBanner && canManageMembers && (
-        <motion.div className={cn("mx-4 mb-2 mt-1 shrink-0 rounded-xl border bg-gradient-to-r", t.bannerBg, t.bannerBorder)}>
+        <motion.div className={cn("mx-4 mb-2 mt-1 shrink-0 rounded-xl border bg-linear-to-r", t.bannerBg, t.bannerBorder)}>
           <div className="px-4 py-3">
             <div className="flex items-center justify-between gap-4">
               <p className={cn("text-sm", t.bannerText)}>
@@ -454,7 +468,7 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
               >
                 <UserPlus className="h-4 w-4" />
                 Invites
-                <span className={cn("ml-1 rounded-full px-2 py-0.5 text-xs", t.tabBadge)}>{invites.length}</span>
+                <span className={cn("ml-1 rounded-full px-2 py-0.5 text-xs", t.tabBadge)}>{visibleInvites.length}</span>
               </button>
             </div>
 
@@ -537,7 +551,7 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search members..."
+                placeholder={activeTab === "invites" ? "Search invites..." : "Search members..."}
                 className={cn("w-full bg-transparent pl-10 pr-4 py-2 text-sm focus:outline-none", t.searchInput)}
               />
             </div>
@@ -620,6 +634,7 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
                   members={visibleMembers}
                   onRemoveMember={handleRemoveMember}
                   onPatchMember={handlePatchMember}
+                  onSaveProfile={handleSaveProfile}
                   onNavigate={onNavigate}
                   enabledCols={effectiveEnabledCols}
                   selected={selectedMembers}
@@ -653,8 +668,8 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
                   <InvitesTab
                     invites={visibleInvites}
                   search={search}
-                  selected={selectedMembers}
-                  setSelected={setSelectedMembers}
+                  selected={selectedInvites}
+                  setSelected={setSelectedInvites}
                   onPatchInvite={handlePatchInvite}
                   onRemoveInvite={handleRemoveInvite}
                   onNavigate={onNavigate}

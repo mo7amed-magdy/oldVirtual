@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { getDb } from "./src/config/firebase.js";
 import { logStartup, logDbStatus, logError } from "./src/core/logger.js";
-import { initializeMemberRelationships } from "./src/modules/member-relationships/migrate.js";
+import { ensureOrganizationEntities } from "./src/bootstrap/entity-bootstrap.js";
 
 let activeServer = null;
 
@@ -112,21 +112,18 @@ export function startServer(port = resolvePort(process.env.PORT)) {
 
     console.log(`API server listening on http://localhost:${port}`);
 
-    // Auto-initialize member relationships if needed (non-blocking)
+    // Org-wide entity diagram bootstrap (roles, lookups, org options, relationships)
     if (db) {
       setTimeout(() => {
-        initializeMemberRelationships().then((result) => {
-          if (result.alreadyCompleted) {
-            console.log("[startup] Member relationships already initialized");
-          } else if (result.success) {
-            console.log(`[startup] Member relationships initialized: ${result.relationshipsCreated || 0} relationships created`);
-          } else {
-            console.log("[startup] Member relationships initialization skipped:", result.reason);
-          }
-        }).catch((err) => {
-          console.error("[startup] Member relationships auto-init failed:", err);
-        });
-      }, 2000); // Delay to let Firebase fully connect
+        ensureOrganizationEntities(db, "startup")
+          .then((result) => {
+            const n = result.created?.length ?? 0;
+            console.log(`[startup] Entity diagram bootstrap: ${n} item(s) ensured`);
+          })
+          .catch((err) => {
+            console.error("[startup] Entity diagram bootstrap failed:", err);
+          });
+      }, 2000);
     }
   });
   return server;

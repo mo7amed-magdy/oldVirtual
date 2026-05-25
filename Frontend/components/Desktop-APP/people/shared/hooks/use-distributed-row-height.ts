@@ -1,20 +1,15 @@
 import { useEffect, useState, type RefObject } from "react"
+import { distributeRowHeight, measureTbodyArea } from "../table-layout"
 
-const MIN_ROW_HEIGHT_PX = 52
-
-/**
- * When the table body has extra vertical space (sparse page), returns a min row
- * height so visible rows expand evenly instead of leaving a blank gap below.
- */
+/** Returns a row height so visible rows fill the table body without vertical scroll. */
 export function useDistributedRowHeight(
   containerRef: RefObject<HTMLElement | null>,
-  enabled: boolean,
   visibleRowCount: number,
 ): number | undefined {
   const [rowHeight, setRowHeight] = useState<number | undefined>(undefined)
 
   useEffect(() => {
-    if (!enabled || visibleRowCount < 1) {
+    if (visibleRowCount < 1) {
       setRowHeight(undefined)
       return
     }
@@ -23,13 +18,8 @@ export function useDistributedRowHeight(
     if (!el) return
 
     const measure = (): void => {
-      const containerHeight = el.getBoundingClientRect().height
-      const thead = el.querySelector("thead")
-      const theadHeight = thead?.getBoundingClientRect().height ?? 0
-      const borderFudge = Math.max(0, visibleRowCount - 1)
-      const bodyHeight = containerHeight - theadHeight - borderFudge
-      if (bodyHeight < MIN_ROW_HEIGHT_PX) return
-      const next = Math.max(MIN_ROW_HEIGHT_PX, Math.floor(bodyHeight / visibleRowCount))
+      const { tbodyArea } = measureTbodyArea(el, visibleRowCount)
+      const next = distributeRowHeight(tbodyArea, visibleRowCount)
       setRowHeight((prev) => (prev === next ? prev : next))
     }
 
@@ -41,7 +31,7 @@ export function useDistributedRowHeight(
       observer.disconnect()
       window.removeEventListener("resize", measure)
     }
-  }, [containerRef, enabled, visibleRowCount])
+  }, [containerRef, visibleRowCount])
 
   return rowHeight
 }

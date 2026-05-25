@@ -7,6 +7,7 @@ import { motion } from "framer-motion"
 import { Search, Globe, ExternalLink, Clock, TrendingUp, TrendingDown, Eye, EyeOff, Shield } from "lucide-react"
 import { useStandardReportLayout } from "@/components/Desktop-APP/reports/standard-report-layout"
 import { cn } from "@/lib/utils"
+import { usePageSearch } from "@/components/Desktop-APP/page-search-context"
 
 interface URLUsage {
   id: string
@@ -181,8 +182,17 @@ export function ActivityURLsContent() {
 
   const urlsSource = liveUrls ?? []
 
-  const filteredURLs =
+  const categoryFiltered =
     selectedCategory === "all" ? urlsSource : urlsSource.filter((url) => url.category === selectedCategory)
+  const searchLower = searchQuery.trim().toLowerCase()
+  const filteredURLs = searchLower
+    ? categoryFiltered.filter(
+        (url) =>
+          url.domain.toLowerCase().includes(searchLower) ||
+          url.url.toLowerCase().includes(searchLower) ||
+          url.category.toLowerCase().includes(searchLower),
+      )
+    : categoryFiltered
   const hasData = urlsSource.length > 0
 
   const totalVisits = urlsSource.reduce((acc, url) => acc + url.visits, 0)
@@ -296,7 +306,9 @@ export function ActivityURLsContent() {
         <div className="relative min-w-0 max-w-md flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
-            type="text"
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search URLs or domains..."
             className="w-full pl-10 pr-4 py-2 bg-white border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#22C55E]/20 focus:border-[#22C55E]"
           />

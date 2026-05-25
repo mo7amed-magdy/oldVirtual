@@ -5,6 +5,9 @@ import { createPortal } from "react-dom"
 import { ChevronDown, Check } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { FORM_SCROLL_HIDDEN, useClientFormTheme } from "../form-styles"
+import { useFloatingMenuPosition } from "./use-floating-menu-position"
+
+const FLOATING_Z_INDEX = 20000
 
 export function SelectField<T extends string>({
   value,
@@ -16,11 +19,18 @@ export function SelectField<T extends string>({
   options: { value: T; label: string }[]
 }) {
   const [open, setOpen] = useState(false)
-  const [rect, setRect] = useState<DOMRect | null>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
-  const label = options.find((o) => o.value === value)?.label ?? "Select"
+  const selected = options.find((o) => o.value === value)
+  const label = selected?.label ?? options[0]?.label ?? "Select"
   const theme = useClientFormTheme()
+  const menuHeightEstimate = Math.min(240, options.length * 40 + 16)
+  const { style: menuStyle, syncPosition } = useFloatingMenuPosition(
+    triggerRef,
+    open,
+    menuHeightEstimate,
+    options.length,
+  )
 
   useEffect(() => {
     const onMouseDown = (e: MouseEvent) => {
@@ -32,22 +42,8 @@ export function SelectField<T extends string>({
     return () => document.removeEventListener("mousedown", onMouseDown)
   }, [])
 
-  useEffect(() => {
-    if (!open) return
-    const update = () => {
-      if (triggerRef.current) setRect(triggerRef.current.getBoundingClientRect())
-    }
-    update()
-    window.addEventListener("scroll", update, true)
-    window.addEventListener("resize", update)
-    return () => {
-      window.removeEventListener("scroll", update, true)
-      window.removeEventListener("resize", update)
-    }
-  }, [open])
-
   function toggle() {
-    if (triggerRef.current) setRect(triggerRef.current.getBoundingClientRect())
+    if (triggerRef.current) syncPosition()
     setOpen((v) => !v)
   }
 
@@ -60,31 +56,38 @@ export function SelectField<T extends string>({
         className={cn(
           theme.control,
           "flex items-center justify-between hover:bg-slate-50/80",
+          theme.isDark && "hover:bg-[#2e3447]/80",
           open && theme.controlOpen,
         )}
       >
-        <span>{label}</span>
-        <ChevronDown className={cn("w-3.5 h-3.5 text-slate-400 transition-transform", open && "rotate-180")} />
+        <span className="truncate">{label}</span>
+        <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform", open && "rotate-180")} />
       </button>
       {open &&
-        rect &&
+        menuStyle &&
         typeof document !== "undefined" &&
         createPortal(
           <div
             ref={menuRef}
             role="listbox"
-            className={cn("fixed max-h-60 rounded-xl border border-slate-100 bg-white py-1 shadow-lg", FORM_SCROLL_HIDDEN)}
+            onMouseDown={(e) => e.stopPropagation()}
+            className={cn(
+              "fixed overflow-y-auto rounded-xl border py-1 shadow-lg",
+              FORM_SCROLL_HIDDEN,
+              theme.isDark ? "border-[#3d4a3d]/40 bg-[#151b2d]" : "border-slate-100 bg-white",
+            )}
             style={{
-              top: rect.bottom + 4,
-              left: rect.left,
-              minWidth: rect.width,
-              width: rect.width,
-              zIndex: 9999,
+              top: menuStyle.top,
+              left: menuStyle.left,
+              minWidth: menuStyle.width,
+              width: menuStyle.width,
+              maxHeight: menuStyle.maxHeight,
+              zIndex: FLOATING_Z_INDEX,
             }}
           >
-            {options.map((opt) => (
+            {options.map((opt, index) => (
               <button
-                key={opt.value}
+                key={opt.value || `__placeholder-${index}`}
                 type="button"
                 role="option"
                 aria-selected={opt.value === value}
@@ -92,10 +95,13 @@ export function SelectField<T extends string>({
                   onChange(opt.value)
                   setOpen(false)
                 }}
-                className="w-full flex items-center justify-between px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 transition-colors"
+                className={cn(
+                  "flex w-full items-center justify-between px-3 py-2 text-sm transition-colors",
+                  theme.isDark ? "text-[#dce1fb] hover:bg-[#2e3447]" : "text-slate-600 hover:bg-slate-50",
+                )}
               >
-                {opt.label}
-                  {opt.value === value && <Check className={cn("w-3.5 h-3.5 shrink-0", theme.accent.check)} />}
+                <span className="truncate">{opt.label}</span>
+                {opt.value === value && <Check className={cn("h-3.5 w-3.5 shrink-0", theme.accent.check)} />}
               </button>
             ))}
           </div>,

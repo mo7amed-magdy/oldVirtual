@@ -24,6 +24,7 @@ import {
 import { formatRangeLabel, startOfDay, endOfDay } from "@/lib/reports/time-and-activity"
 import type { AuditLogColumnKey, AuditLogRow } from "@/types/reports/audit-log"
 import { cn } from "@/lib/utils"
+import { usePageSearch } from "@/components/Desktop-APP/page-search-context"
 
 const COLUMN_DEFS: { key: AuditLogColumnKey; label: string }[] = [
   { key: "dateLogs", label: "Date & Logs" },
@@ -62,7 +63,7 @@ function actionBadgeClass(kind: AuditLogRow["actionKind"]): string {
 }
 
 export function AuditLogReport({ onNavigate }: { onNavigate?: (id: string) => void }) {
-  const [search, setSearch] = useState("")
+  const { query: search, setQuery: setSearch } = usePageSearch()
   const [rangeStart, setRangeStart] = useState(() => startOfDay(new Date(2026, 3, 4)))
   const [rangeEnd, setRangeEnd] = useState(() => endOfDay(new Date(2026, 3, 11)))
   const [showDatePicker, setShowDatePicker] = useState(false)

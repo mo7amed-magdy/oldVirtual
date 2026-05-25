@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import {
   X,
@@ -14,11 +14,12 @@ import {
   FileText,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { getProjects } from "@/lib/api"
+import { getClientFormConfig } from "@/lib/api/client-form"
 import type { Member } from "@/types/people/members"
 import { getMemberContactFromFieldData, memberDetailsFromRecord } from "../../lib/member-contact"
 import { BUDGET_BASES, BUDGET_RESETS, BUDGET_TYPES } from "../../constants"
 import { MODAL_TABS, type ClientFormData, type ModalTab } from "../../types"
+import type { Client as ApiClient } from "@/lib/api/clients"
 import { emptyClient } from "../../utils"
 import { FORM_FIELD, FORM_GRID, FORM_STACK, useClientFormTheme } from "../../../shared/form-styles"
 import {
@@ -36,32 +37,59 @@ import { ProjectsSelector, type ProjectOption } from "../../selectors/projects-s
 const SCROLL_HIDDEN =
   "overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
 
+export type ClientSaveMeta = {
+  mode: "create" | "edit"
+  clientId?: string
+  budgetId?: string
+  invoicingId?: string
+}
+
 export function ClientModal({
   onClose,
   onSave,
   members,
   initialMemberId,
+  mode = "create",
+  initialData,
+  editClientId,
 }: {
   onClose: () => void
-  onSave: (c: ClientFormData) => void
+  onSave: (c: ClientFormData, meta: ClientSaveMeta) => void | Promise<void>
   members: Member[]
-  /** Pre-select a member (e.g. from unlinked client members list). */
   initialMemberId?: string
+  mode?: "create" | "edit"
+  initialData?: ApiClient
+  editClientId?: string
 }) {
+  const isEdit = mode === "edit"
   const [tab, setTab] = useState<ModalTab>("General")
-  const [form, setForm] = useState(emptyClient())
+  const [form, setForm] = useState<ClientFormData>(() =>
+    initialData
+      ? {
+          ...initialData,
+          budget: initialData.budget ?? emptyClient().budget,
+        }
+      : emptyClient(),
+  )
   const [addressExpanded, setAddressExpanded] = useState(false)
   const [projectOptions, setProjectOptions] = useState<ProjectOption[]>([])
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+
+  const eligibleMembers = useMemo(() => {
+    const isClientRole = (role: string) => role.toLowerCase().replace(/\s+/g, "") === "client"
+    return members.filter((member) => isClientRole(member.role))
+  }, [members])
 
   useEffect(() => {
     let cancelled = false
-    getProjects()
-      .then((rows) => {
+    getClientFormConfig()
+      .then((config) => {
         if (cancelled) return
         setProjectOptions(
-          rows
-            .filter((p) => p.status === "active")
-            .map((p) => ({ id: p.id, name: p.name })),
+          config.options.projects
+            .filter((p) => p.id)
+            .map((p) => ({ id: p.id!, name: p.label })),
         )
       })
       .catch(() => {
@@ -73,7 +101,15 @@ export function ClientModal({
   }, [])
 
   useEffect(() => {
-    if (!initialMemberId) return
+    if (!initialData) return
+    setForm({
+      ...initialData,
+      budget: initialData.budget ?? emptyClient().budget,
+    })
+  }, [initialData])
+
+  useEffect(() => {
+    if (isEdit || !initialMemberId) return
     const member = members.find((m) => m.id === initialMemberId)
     if (!member) return
     void handleMemberSelect(initialMemberId)
@@ -117,10 +153,25 @@ export function ClientModal({
     setForm((prev) => ({ ...prev, invoicing: { ...prev.invoicing, [key]: val } }))
   }
 
-  function handleSave() {
-    if (!form.name.trim()) return
-    onSave(form)
-    onClose()
+  async function handleSave() {
+    if (!form.name.trim() || saving) return
+    setSaving(true)
+    setSaveError(null)
+    try {
+      await Promise.resolve(
+        onSave(form, {
+          mode,
+          clientId: editClientId,
+          budgetId: initialData?.budgetId,
+          invoicingId: initialData?.invoicingId,
+        }),
+      )
+      onClose()
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Failed to save client")
+    } finally {
+      setSaving(false)
+    }
   }
 
   const theme = useClientFormTheme()
@@ -155,9 +206,11 @@ export function ClientModal({
         {/* Modal header */}
         <div className={cn("flex shrink-0 items-center justify-between border-b px-5 py-4", theme.modal.headerBorder)}>
           <div>
-            <h2 className={cn("text-lg font-bold", theme.modal.title)}>New client</h2>
+            <h2 className={cn("text-lg font-bold", theme.modal.title)}>
+              {isEdit ? "Edit client" : "New client"}
+            </h2>
             <p className={cn("mt-0.5 text-sm", theme.modal.subtitle)}>
-              Fill in the details to create a new client
+              {isEdit ? "Update client details and linked projects" : "Fill in the details to create a new client"}
             </p>
           </div>
           <button
@@ -207,11 +260,12 @@ export function ClientModal({
             >
 
               {tab === "General" && (
-                <div className={FORM_STACK}>
+                <motion.div className={FORM_STACK}>
                   <ClientMemberSelector
                     selected={form.clientMember}
                     onChange={(memberId) => void handleMemberSelect(memberId)}
-                    members={members}
+                    members={eligibleMembers}
+                    disabled={isEdit}
                   />
                   <FormField label="Name" required hint="Filled from the selected client member">
                     <PreviewField value={form.name} placeholder="Select a client member" />
@@ -236,19 +290,19 @@ export function ClientModal({
                       <div className={FORM_STACK}>
                         <Input value={form.address} onChange={(v) => set("address", v)} placeholder="Street address" />
                         <div className={FORM_GRID}>
-                          <Input value="" onChange={() => {}} placeholder="City" />
-                          <Input value="" onChange={() => {}} placeholder="State / Province" />
+                          <Input value={form.city} onChange={(v) => set("city", v)} placeholder="City" />
+                          <Input value={form.state} onChange={(v) => set("state", v)} placeholder="State / Province" />
                         </div>
                         <div className={FORM_GRID}>
-                          <Input value="" onChange={() => {}} placeholder="ZIP / Postal code" />
-                          <Input value="" onChange={() => {}} placeholder="Country" />
+                          <Input value={form.zip} onChange={(v) => set("zip", v)} placeholder="ZIP / Postal code" />
+                          <Input value={form.country} onChange={(v) => set("country", v)} placeholder="Country" />
                         </div>
                       </div>
                     ) : (
                       <Input value={form.address} onChange={(v) => set("address", v)} placeholder="Full address (click expand for fields)" />
                     )}
                   </div>
-                </div>
+                </motion.div>
               )}
 
               {tab === "Contact info" && (
@@ -527,6 +581,11 @@ export function ClientModal({
         </div>
 
         {/* Footer */}
+        {saveError ? (
+          <motion.div className="mx-5 mb-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+            {saveError}
+          </motion.div>
+        ) : null}
         <div className={cn("flex shrink-0 items-center justify-between border-t px-5 py-4", theme.footer.border, theme.modal.footerBg)}>
           <div className="flex gap-1">
             {MODAL_TABS.map((t) => (
@@ -549,14 +608,14 @@ export function ClientModal({
             </button>
             <button
               type="button"
-              onClick={handleSave}
-              disabled={!form.name.trim()}
+              onClick={() => void handleSave()}
+              disabled={!form.name.trim() || saving}
               className={cn(
                 "rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40",
                 theme.accent.primarySolid,
               )}
             >
-              Save client
+              {saving ? "Saving…" : isEdit ? "Save changes" : "Save client"}
             </button>
           </div>
         </div>

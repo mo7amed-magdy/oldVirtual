@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useMemo } from "react"
 import { motion, AnimatePresence, useDragControls } from "framer-motion"
 import {
-  Bell, HelpCircle, Search, ChevronRight, ChevronDown,
+  Bell, HelpCircle, ChevronRight, ChevronDown,
   ChevronUp, Square, Play, Check, Timer, X,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -16,12 +16,12 @@ import {
 } from "./nav-sections"
 import { dark, light } from "@/constants/ui/topbar"
 import { getMembers } from "@/lib/api/members"
+import { GlobalSearchBar } from "@/components/Desktop-APP/global-search-bar"
 
 interface TopbarProps {
   activeItem: string
   onNavigate: (id: string) => void
   isCollapsed?: boolean
-  searchPlaceholder?: string
 }
 
 function TimerPopup({ time, isRunning, onToggle, onClose, fmt }: {
@@ -43,7 +43,7 @@ function TimerPopup({ time, isRunning, onToggle, onClose, fmt }: {
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: 16, scale: 0.95 }}
       transition={{ type: "spring", stiffness: 420, damping: 32 }}
-      className="fixed bottom-6 right-6 z-[9999] select-none"
+      className="fixed bottom-6 right-6 z-9999 select-none"
       style={{ cursor: "grab", touchAction: "none" }}
       onPointerDown={e => dragControls.start(e)}
     >
@@ -90,7 +90,7 @@ const dropdownMotion = {
   transition: { duration: 0.15, ease: [0.22, 1, 0.36, 1] as const },
 }
 
-export function Topbar({ activeItem, onNavigate, isCollapsed = false, searchPlaceholder }: TopbarProps) {
+export function Topbar({ activeItem, onNavigate, isCollapsed = false }: TopbarProps) {
   const { isDark } = useTheme()
   const t = isDark ? dark : light
   const { user } = useAuth()
@@ -159,8 +159,6 @@ export function Topbar({ activeItem, onNavigate, isCollapsed = false, searchPlac
   const subsectionInfo = subsectionInfoRaw && allowedSectionIds.has(subsectionInfoRaw.section.id) ? subsectionInfoRaw : undefined
   const parentPageId    = PAGE_PARENTS[activeItem] ?? null
   const parentPageLabel = parentPageId ? getPageLabel(parentPageId) : null
-
-  const placeholder = searchPlaceholder ?? (currentSection ? `Search ${currentSection.label.toLowerCase()}...` : "Search...")
 
   useEffect(() => {
     function onDown(e: MouseEvent) {
@@ -404,17 +402,14 @@ export function Topbar({ activeItem, onNavigate, isCollapsed = false, searchPlac
           </div>
         </div>
 
-        {/* Center: Search */}
-        <div className="flex items-center justify-center">
-          <div className={cn("flex items-center gap-2 px-3 py-1.5 rounded-xl w-72 transition-all", t.searchWrap)}>
-            <Search className={cn("w-4 h-4 shrink-0", t.searchIcon)} />
-            <input
-              type="text"
-              placeholder={placeholder}
-              className={cn("bg-transparent border-none focus:ring-0 text-sm w-full outline-none", t.searchInput)}
-            />
-          </div>
-        </div>
+        {/* Center: Global app search (navigation — not page data) */}
+        <motion.div layout="position" className="flex items-center justify-center">
+          <GlobalSearchBar
+            onNavigate={onNavigate}
+            canAccessAllTabs={canAccessAllTabs}
+            activePageId={activeItem}
+          />
+        </motion.div>
 
         {/* Right: Actions */}
         <div className="flex items-center gap-1 justify-end">

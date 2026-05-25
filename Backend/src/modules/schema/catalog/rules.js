@@ -19,6 +19,11 @@ export const schemaRulesByKey = {
       { field: "status", validate: (v) => ["todo", "in_progress", "in_review", "blocked", "done"].includes(v), message: "status must be todo|in_progress|in_review|blocked|done" },
       { field: "priority", validate: (v) => !v || ["low", "medium", "high", "urgent"].includes(v), message: "priority must be low|medium|high|urgent" },
       { field: "order_index", validate: (v) => v === undefined || (Number.isInteger(v) && v >= 0), message: "order_index must be a non-negative integer" },
+      {
+        field: "duration_minutes",
+        validate: (v) => v === undefined || v === null || (Number.isInteger(v) && v >= 0),
+        message: "duration_minutes must be a non-negative integer",
+      },
     ],
   },
   "task-subtasks": {
@@ -38,9 +43,80 @@ export const schemaRulesByKey = {
       },
     ],
   },
+  clients: {
+    requiredOnCreate: ["name"],
+    validators: [
+      {
+        field: "status",
+        validate: (v) => !v || ["active", "archived"].includes(String(v).toLowerCase()),
+        message: "status must be active|archived",
+      },
+    ],
+  },
   "project-members": { requiredOnCreate: ["project_id", "member_id", "project_role"] },
   "client-budgets": {
-    validators: [{ field: "notify_at_pct", validate: (v) => v >= 0 && v <= 100, message: "notify_at_pct must be between 0 and 100" }],
+    validators: [
+      {
+        field: "type",
+        validate: (v) => !v || ["hourly", "fixed", "retainer", "none"].includes(String(v).toLowerCase()),
+        message: "type must be hourly|fixed|retainer|none",
+      },
+      {
+        field: "based_on",
+        validate: (v) => !v || ["per_person", "per_project", "total"].includes(String(v).toLowerCase()),
+        message: "based_on must be per_person|per_project|total",
+      },
+      {
+        field: "resets",
+        validate: (v) => !v || ["monthly", "quarterly", "yearly", "never"].includes(String(v).toLowerCase()),
+        message: "resets must be monthly|quarterly|yearly|never",
+      },
+      { field: "notify_at_pct", validate: (v) => v >= 0 && v <= 100, message: "notify_at_pct must be between 0 and 100" },
+      { field: "cost", validate: (v) => v === undefined || v >= 0, message: "cost must be >= 0" },
+    ],
+  },
+  "client-invoicing": {
+    validators: [
+      {
+        field: "tax_rate",
+        validate: (v) => v === undefined || (v >= 0 && v <= 100),
+        message: "tax_rate must be between 0 and 100",
+      },
+      {
+        field: "net_terms_days",
+        validate: (v) => v === undefined || (Number.isInteger(v) && v >= 0),
+        message: "net_terms_days must be a non-negative integer",
+      },
+      {
+        field: "auto_invoice_amount_based_on",
+        validate: (v) => !v || ["hourly", "fixed"].includes(String(v).toLowerCase()),
+        message: "auto_invoice_amount_based_on must be hourly|fixed",
+      },
+      {
+        field: "auto_invoice_frequency",
+        validate: (v) => !v || ["weekly", "biweekly", "monthly"].includes(String(v).toLowerCase()),
+        message: "auto_invoice_frequency must be weekly|biweekly|monthly",
+      },
+      {
+        field: "auto_invoice_line_items",
+        validate: (v) =>
+          !v ||
+          [
+            "detailed_project_user_date",
+            "detailed_project_date",
+            "detailed_project_user",
+            "detailed_todo_user_date",
+            "detailed_todo_date",
+            "detailed_todo_user",
+            "summary_user_date",
+            "summary_user",
+            "summary_project",
+            "summary_todo",
+            "summary_date",
+          ].includes(String(v)),
+        message: "auto_invoice_line_items is invalid",
+      },
+    ],
   },
   "project-budgets": {
     validators: [

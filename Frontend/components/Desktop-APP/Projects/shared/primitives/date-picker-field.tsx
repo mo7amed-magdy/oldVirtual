@@ -362,7 +362,17 @@ export function DatePickerField({
           open && theme.controlOpen,
         )}
       >
-        <span className={display ? "text-slate-700" : "text-slate-400"}>
+        <span
+          className={
+            display
+              ? theme.isDark
+                ? "text-[#dce1fb]"
+                : "text-slate-700"
+              : theme.isDark
+                ? "text-[#bccbb9]/50"
+                : "text-slate-400"
+          }
+        >
           {display || placeholder}
         </span>
         <ChevronRight
@@ -383,7 +393,7 @@ export function DatePickerField({
             style={{
               top: position.top,
               left: position.left,
-              zIndex: 9999,
+              zIndex: 20000,
             }}
           >
             <BlueCalendar

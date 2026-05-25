@@ -5,7 +5,7 @@ import {
   type User,
   onAuthStateChanged,
   getRedirectResult,
-  signInWithPopup,
+  signInWithRedirect,
   GoogleAuthProvider,
   OAuthProvider,
   signOut as firebaseSignOut,
@@ -20,6 +20,14 @@ import {
 } from "firebase/auth"
 import { initFirebase, getFirebaseAuth } from "@/lib/firebase/config"
 import { applyAuthPersistenceRememberMe } from "@/lib/auth/auth-persistence"
+import {
+  AuthSessionInvalidatedError,
+  handleSuspiciousAuthFailure,
+  isSuspiciousAuthError,
+  markAuthProjectBound,
+  runStartupBrowserHygiene,
+} from "@/lib/auth/browser-state-hygiene"
+import { fetchFirebaseWebConfigFromBackend } from "@/lib/auth/backend-config"
 import { verifyIdTokenWithBackend, type AuthProfileSnapshot } from "@/lib/auth/verify-session"
 import { formatAuthError } from "@/lib/auth/format-auth-error"
 import { VT_EMAIL_FOR_SIGNIN, VT_REMEMBER_ME_FOR_SIGNIN } from "@/lib/auth/storage-keys"
@@ -80,12 +88,24 @@ interface AuthProviderProps {
 }
 
 async function syncBackend(user: User): Promise<AuthProfileSnapshot | undefined> {
-  const result = await verifyIdTokenWithBackend(user)
-  if (!result.success) {
-    console.warn("Backend session verify failed:", result.error)
-    throw new Error(result.error || "Backend verify failed")
+  try {
+    const result = await verifyIdTokenWithBackend(user)
+    if (!result.success) {
+      if (isSuspiciousAuthError(result.error)) {
+        await handleSuspiciousAuthFailure()
+      }
+      console.warn("Backend session verify failed:", result.error)
+      throw new Error(result.error || "Backend verify failed")
+    }
+    const config = await fetchFirebaseWebConfigFromBackend()
+    if (config.projectId) markAuthProjectBound(config.projectId)
+    return result.profile
+  } catch (e) {
+    if (e instanceof AuthSessionInvalidatedError) throw e
+    const msg = e instanceof Error ? e.message : String(e)
+    if (isSuspiciousAuthError(msg)) await handleSuspiciousAuthFailure()
+    throw e
   }
-  return result.profile
 }
 
 export function AuthProvider({ children }: AuthProviderProps) {
@@ -104,6 +124,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
     ;(async () => {
       try {
+        const webConfig = await fetchFirebaseWebConfigFromBackend()
+        await runStartupBrowserHygiene(webConfig)
         await initFirebase()
       } catch (e) {
         if (!cancelled) {
@@ -118,18 +140,25 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
       /** Register before `getRedirectResult` so the session is observed as soon as the redirect completes. */
       unsubscribe = onAuthStateChanged(auth, async (next) => {
-        setUser(next)
         if (!next) {
+          setUser(null)
           setProfile(null)
           setLoading(false)
           return
         }
+        setUser(next)
+        setLoading(true)
         try {
           const nextProfile = await syncBackend(next)
           setProfile(nextProfile ?? null)
           setAuthError(null)
         } catch (e) {
-          // Don't show network errors as toasts - just log them
+          if (e instanceof AuthSessionInvalidatedError) {
+            setUser(null)
+            setProfile(null)
+            setAuthError(null)
+            return
+          }
           const msg = e instanceof Error ? e.message : "Profile sync failed"
           const isNetworkError = msg.includes("Failed to fetch") || msg.includes("network")
           if (!isNetworkError) {
@@ -215,10 +244,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }
 
   /**
-   * Google / Apple via {@link signInWithPopup} (separate window). Errors surface on `authError`; callers need not catch.
-   * `Cross-Origin-Opener-Policy: same-origin-allow-popups` (middleware + next.config) helps the SDK read `popup.closed`.
+   * Google / Apple via full-page redirect (avoids COOP popup warnings and `window.closed` issues).
+   * `getRedirectResult` + `onAuthStateChanged` complete the session when the user returns.
    */
-  const runOAuthPopup = async (rememberMe: boolean, fn: () => Promise<void>) => {
+  const runOAuthRedirect = async (rememberMe: boolean, fn: () => Promise<void>) => {
     if (oauthPopupLockRef.current) {
       setAuthError("A sign-in is already in progress. Please wait a moment and try again.")
       return
@@ -236,46 +265,24 @@ export function AuthProvider({ children }: AuthProviderProps) {
       } else {
         setAuthError(formatAuthError(e))
       }
-      /* Do not rethrow: avoids unhandled promise rejections in callers; errors are shown via authError toast. */
     } finally {
       oauthPopupLockRef.current = false
     }
   }
 
   const signInWithGoogle = (rememberMe = true) =>
-    runOAuthPopup(rememberMe, async () => {
+    runOAuthRedirect(rememberMe, async () => {
       const auth = getFirebaseAuth()
       const provider = new GoogleAuthProvider()
       provider.setCustomParameters({ prompt: "select_account" })
-      const result = await signInWithPopup(auth, provider)
-      // Explicitly sync profile after successful sign-in
-      if (result.user) {
-        try {
-          const profile = await syncBackend(result.user)
-          setProfile(profile ?? null)
-        } catch (e) {
-          console.warn("[signInWithGoogle] profile sync failed:", e)
-          // Don't block sign-in on profile sync failure, but show error
-          setAuthError(e instanceof Error ? e.message : "Profile sync failed after sign-in")
-        }
-      }
+      await signInWithRedirect(auth, provider)
     })
 
   const signInWithApple = (rememberMe = true) =>
-    runOAuthPopup(rememberMe, async () => {
+    runOAuthRedirect(rememberMe, async () => {
       const auth = getFirebaseAuth()
       const provider = new OAuthProvider("apple.com")
-      const result = await signInWithPopup(auth, provider)
-      // Explicitly sync profile after successful sign-in
-      if (result.user) {
-        try {
-          const profile = await syncBackend(result.user)
-          setProfile(profile ?? null)
-        } catch (e) {
-          console.warn("[signInWithApple] profile sync failed:", e)
-          setAuthError(e instanceof Error ? e.message : "Profile sync failed after sign-in")
-        }
-      }
+      await signInWithRedirect(auth, provider)
     })
 
   const signInWithEmailPassword = (email: string, password: string, rememberMe = true) =>

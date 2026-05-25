@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { getDb } from "../../config/firebase.js";
-import { readJsonBody } from "../../shared/http/read-json-body.js";
-import { sendJson } from "../../shared/http/response.js";
+import { readJsonBody } from "../../http/read-json-body.js";
+import { sendJson } from "../../http/response.js";
 
 function asBool(value, fallback = false) {
   return typeof value === "boolean" ? value : fallback;

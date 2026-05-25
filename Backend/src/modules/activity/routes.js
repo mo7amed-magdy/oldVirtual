@@ -1,7 +1,11 @@
 import crypto from "node:crypto";
+import {
+  isActivityScreenshotsEnabled,
+  isDesktopAgentEventIngestEnabled,
+} from "../../config/activity.js";
 import { getAuthAdmin, getDb } from "../../config/firebase.js";
-import { readJsonBody } from "../../shared/http/read-json-body.js";
-import { sendJson } from "../../shared/http/response.js";
+import { readJsonBody } from "../../http/read-json-body.js";
+import { sendJson } from "../../http/response.js";
 
 function toIso(value) {
   if (!value) return null;
@@ -61,15 +65,17 @@ async function resolveMember(db, auth, idToken) {
 }
 
 async function updateMemberTracking(db, memberId, trackingStatus) {
-  await db
-    .collection("members")
-    .doc(memberId)
-    .update({
-      tracking_status: trackingStatus,
-      last_presence_at: new Date(),
-      updated_at: new Date(),
-      updated_by: "activity",
-    });
+  const { upsertMemberPresence } = await import("../members/services/member-presence.service.js");
+  await upsertMemberPresence(
+    db,
+    memberId,
+    { tracking_status: trackingStatus, last_presence_at: new Date() },
+    "activity",
+  );
+  await db.collection("members").doc(memberId).update({
+    updated_at: new Date(),
+    updated_by: "activity",
+  });
 }
 
 async function findOpenSession(db, memberId) {
@@ -92,6 +98,7 @@ function normalizeSession(id, data) {
     activeSeconds: typeof data.active_seconds === "number" ? data.active_seconds : 0,
     idleSeconds: typeof data.idle_seconds === "number" ? data.idle_seconds : 0,
     updatedAt: toIso(data.updated_at),
+    screenshotsEnabled: isActivityScreenshotsEnabled(),
   };
 }
 
@@ -286,6 +293,15 @@ export async function routeActivity(req, res, url, origin) {
         return true;
       }
 
+      const source = typeof body.source === "string" ? body.source : "web";
+      if (source === "agent" && !isDesktopAgentEventIngestEnabled()) {
+        sendJson(res, origin, 200, {
+          success: true,
+          data: { inserted: 0, skipped: "desktop_agent_ingest_disabled" },
+        });
+        return true;
+      }
+
       const batch = db.batch();
       const now = new Date();
       let count = 0;
@@ -296,19 +312,9 @@ export async function routeActivity(req, res, url, origin) {
         const id = crypto.randomUUID();
 
         if (type === "screenshot") {
-          batch.set(db.collection("activity_screenshots").doc(id), {
-            id,
-            member_id: member.memberId,
-            session_id: sessionId,
-            image_data: typeof ev.imageData === "string" ? ev.imageData.slice(0, 1_500_000) : "",
-            source: typeof body.source === "string" ? body.source : "web",
-            app_name: typeof ev.appName === "string" ? ev.appName.slice(0, 200) : "",
-            page_title: typeof ev.pageTitle === "string" ? ev.pageTitle.slice(0, 300) : "",
-            activity_level: typeof ev.activityLevel === "number" ? Math.min(100, Math.max(0, ev.activityLevel)) : 75,
-            captured_at: now,
-          });
-          count++;
-        } else if (type === "app") {
+          continue;
+        }
+        if (type === "app") {
           batch.set(db.collection("activity_app_logs").doc(id), {
             id,
             member_id: member.memberId,
@@ -381,6 +387,17 @@ export async function routeActivity(req, res, url, origin) {
       }
 
       if (feedType === "screenshots") {
+        if (!isActivityScreenshotsEnabled()) {
+          sendJson(res, origin, 200, {
+            success: true,
+            data: [],
+            members: [...memberMeta.entries()].map(([id, m]) => ({ id, ...m })),
+            screenshotsEnabled: false,
+            disabledReason:
+              "Screenshot capture is only for task tracking (not enabled). Activity levels come from presence (mouse/keyboard) in the app.",
+          });
+          return true;
+        }
         const docs = await fetchActivityDocs(db, "activity_screenshots", targetMemberId, "captured_at", 200);
         const rows = docs.map((doc) => {
           const d = doc.data();

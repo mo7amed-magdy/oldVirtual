@@ -9,19 +9,23 @@ import type { TeamWithRelations } from "../types"
 
 type TeamsTableProps = {
   teams: TeamWithRelations[]
+  onEdit: (team: TeamWithRelations) => void
   onDelete: (id: string) => void
   isDark?: boolean
   distributedRowHeight?: number
 }
 
-export function TeamsTable({ teams, onDelete, isDark = false, distributedRowHeight }: TeamsTableProps) {
+export function TeamsTable({ teams, onEdit, onDelete, isDark = false, distributedRowHeight }: TeamsTableProps) {
   return (
     <>
       {teams.map((team) => (
         <tr
           key={team.id}
           style={peopleTableRowStyle(distributedRowHeight)}
-          className={cn("transition-colors", isDark ? "hover:bg-[#191f31]/60" : "hover:bg-slate-50")}
+          className={cn(
+            "group transition-colors",
+            isDark ? "hover:bg-[#191f31]/60" : "hover:bg-slate-50",
+          )}
         >
           <td className={peopleTableCellClass("px-4", distributedRowHeight)}>
             <div className="flex items-center gap-3">
@@ -79,7 +83,7 @@ export function TeamsTable({ teams, onDelete, isDark = false, distributedRowHeig
             )}
           </td>
           <td className={peopleTableCellClass("px-2", distributedRowHeight)}>
-            <TeamRowMenu onEdit={() => {}} onDelete={() => onDelete(team.id)} isDark={isDark} />
+            <TeamRowMenu onEdit={() => onEdit(team)} onDelete={() => onDelete(team.id)} isDark={isDark} />
           </td>
         </tr>
       ))}

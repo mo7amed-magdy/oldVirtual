@@ -69,10 +69,17 @@ export async function postActivityEvents(sessionId: string, events: ActivityEven
   return res.ok
 }
 
+export interface ActivityFeedResult<T> {
+  data: T
+  members: { id: string; name: string; initials: string }[]
+  screenshotsEnabled?: boolean
+  disabledReason?: string
+}
+
 export async function fetchActivityFeed<T>(
   type: "screenshots" | "apps" | "urls",
   memberId?: string,
-): Promise<{ data: T; members: { id: string; name: string; initials: string }[] } | null> {
+): Promise<ActivityFeedResult<T> | null> {
   const token = await getIdToken()
   if (!token) return null
   const params = new URLSearchParams({ idToken: token, type })
@@ -80,8 +87,14 @@ export async function fetchActivityFeed<T>(
   const res = await fetch(`${API_BASE}/api/activity/feed?${params}`)
   if (!res.ok) return null
   const json = await res.json()
-  if (type === "apps" && json.data?.apps) {
-    return { data: json.data as T, members: json.members ?? [] }
+  const members = json.members ?? []
+  const meta = {
+    members,
+    screenshotsEnabled: json.screenshotsEnabled as boolean | undefined,
+    disabledReason: typeof json.disabledReason === "string" ? json.disabledReason : undefined,
   }
-  return { data: (json.data ?? json) as T, members: json.members ?? [] }
+  if (type === "apps" && json.data?.apps) {
+    return { data: json.data as T, ...meta }
+  }
+  return { data: (json.data ?? json) as T, ...meta }
 }

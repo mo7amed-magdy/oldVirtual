@@ -7,6 +7,7 @@ import { motion } from "framer-motion"
 import { Search, TrendingUp, TrendingDown, Clock, Minus } from "lucide-react"
 import { useStandardReportLayout } from "@/components/Desktop-APP/reports/standard-report-layout"
 import { cn } from "@/lib/utils"
+import { usePageSearch } from "@/components/Desktop-APP/page-search-context"
 
 interface AppUsage {
   id: string
@@ -166,6 +167,7 @@ type AppsFeed = { apps: AppUsage[]; members: MemberAppUsage[] }
 
 export function ActivityAppsContent() {
   const { dateLabel, rangeStart, registerExportHandler } = useStandardReportLayout()
+  const { query: searchQuery, setQuery: setSearchQuery } = usePageSearch()
   const [selectedCategory, setSelectedCategory] = useState("all")
   const [selectedMemberId, setSelectedMemberId] = useState("all")
   const { data: feed, members: memberOpts, loading } = useActivityFeed<AppsFeed>("apps", selectedMemberId)
@@ -173,8 +175,16 @@ export function ActivityAppsContent() {
   const appsSource = feed?.apps ?? []
   const membersSource = feed?.members ?? []
 
-  const filteredApps =
+  const categoryFiltered =
     selectedCategory === "all" ? appsSource : appsSource.filter((app) => app.category === selectedCategory)
+  const searchLower = searchQuery.trim().toLowerCase()
+  const filteredApps = searchLower
+    ? categoryFiltered.filter(
+        (app) =>
+          app.name.toLowerCase().includes(searchLower) ||
+          app.category.toLowerCase().includes(searchLower),
+      )
+    : categoryFiltered
   const hasData = appsSource.length > 0 || membersSource.length > 0
 
   const productiveTime = "28h 05m"
@@ -272,7 +282,9 @@ export function ActivityAppsContent() {
         <div className="relative min-w-0 max-w-md flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
-            type="text"
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search apps..."
             className="w-full pl-10 pr-4 py-2 bg-white border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#22C55E]/20 focus:border-[#22C55E]"
           />

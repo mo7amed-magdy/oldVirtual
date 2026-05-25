@@ -5,12 +5,20 @@ import { createPortal } from "react-dom"
 import { Check, ChevronDown, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { FORM_SCROLL_HIDDEN, useClientFormTheme } from "../form-styles"
+import { useFloatingMenuPosition } from "./use-floating-menu-position"
 
 export type MultiSelectFieldOption = {
   label: string
   value: string
   meta?: React.ReactNode
 }
+
+const SEARCH_BAR_HEIGHT = 52
+const OPTION_ROW_MIN_HEIGHT = 44
+const VISIBLE_OPTION_ROWS = 4
+const LIST_AREA_MAX_HEIGHT = OPTION_ROW_MIN_HEIGHT * VISIBLE_OPTION_ROWS + 8
+const MENU_ESTIMATED_HEIGHT = SEARCH_BAR_HEIGHT + LIST_AREA_MAX_HEIGHT + 12
+const FLOATING_Z_INDEX = 20000
 
 export function MultiSelectField({
   placeholder,
@@ -24,13 +32,22 @@ export function MultiSelectField({
   onChange: (values: string[]) => void
 }) {
   const [open, setOpen] = useState(false)
-  const [rect, setRect] = useState<DOMRect | null>(null)
   const [search, setSearch] = useState("")
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const theme = useClientFormTheme()
-
   const filtered = options.filter((o) => o.label.toLowerCase().includes(search.toLowerCase()))
+  const listRows = Math.min(filtered.length, VISIBLE_OPTION_ROWS) || 1
+  const searchRows = Math.ceil(SEARCH_BAR_HEIGHT / OPTION_ROW_MIN_HEIGHT)
+  const { style: menuStyle, syncPosition } = useFloatingMenuPosition(
+    triggerRef,
+    open,
+    MENU_ESTIMATED_HEIGHT,
+    listRows + searchRows,
+  )
+  const listMaxHeight = menuStyle
+    ? Math.min(LIST_AREA_MAX_HEIGHT, Math.max(100, menuStyle.maxHeight - SEARCH_BAR_HEIGHT))
+    : LIST_AREA_MAX_HEIGHT
 
   useEffect(() => {
     const onMouseDown = (e: MouseEvent) => {
@@ -42,22 +59,8 @@ export function MultiSelectField({
     return () => document.removeEventListener("mousedown", onMouseDown)
   }, [])
 
-  useEffect(() => {
-    if (!open) return
-    const update = () => {
-      if (triggerRef.current) setRect(triggerRef.current.getBoundingClientRect())
-    }
-    update()
-    window.addEventListener("scroll", update, true)
-    window.addEventListener("resize", update)
-    return () => {
-      window.removeEventListener("scroll", update, true)
-      window.removeEventListener("resize", update)
-    }
-  }, [open])
-
   function toggle() {
-    if (triggerRef.current) setRect(triggerRef.current.getBoundingClientRect())
+    if (triggerRef.current) syncPosition()
     setOpen((v) => !v)
   }
 
@@ -77,67 +80,71 @@ export function MultiSelectField({
         onClick={toggle}
         className={cn(
           theme.control,
-          "flex min-h-10 flex-wrap items-center gap-1 text-left hover:bg-slate-50/80",
+          "flex h-auto min-h-10 items-start gap-2 py-2 text-left hover:bg-slate-50/80",
           open && theme.controlOpen,
         )}
       >
-        {selected.length === 0 ? (
-          <span className={theme.isDark ? "text-[#bccbb9]/70" : "text-slate-400"}>{placeholder}</span>
-        ) : (
-          selected.map((value) => (
-            <span
-              key={value}
-              className={cn(
-                "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium",
-                theme.isDark ? "bg-[#4be277]/15 text-[#4be277]" : "bg-blue-50 text-blue-600",
-              )}
-              onClick={(e) => e.stopPropagation()}
-            >
-              {getLabel(value)}
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+          {selected.length === 0 ? (
+            <span className={theme.isDark ? "text-[#bccbb9]/70" : "text-slate-400"}>{placeholder}</span>
+          ) : (
+            selected.map((value) => (
               <span
-                role="button"
-                tabIndex={0}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  onChange(selected.filter((x) => x !== value))
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault()
+                key={value}
+                className={cn(
+                  "inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium",
+                  theme.isDark ? "bg-[#4be277]/15 text-[#4be277]" : "bg-blue-50 text-blue-600",
+                )}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <span className="truncate">{getLabel(value)}</span>
+                <span
+                  role="button"
+                  tabIndex={0}
+                  onClick={(e) => {
                     e.stopPropagation()
                     onChange(selected.filter((x) => x !== value))
-                  }
-                }}
-                className="rounded-full p-0.5 hover:bg-black/10"
-              >
-                <X className="h-3 w-3" />
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      onChange(selected.filter((x) => x !== value))
+                    }
+                  }}
+                  className="shrink-0 rounded-full p-0.5 hover:bg-black/10"
+                >
+                  <X className="h-3 w-3" />
+                </span>
               </span>
-            </span>
-          ))
-        )}
+            ))
+          )}
+        </div>
         <ChevronDown
-          className={cn("ml-auto h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform", open && "rotate-180")}
+          className={cn("mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform", open && "rotate-180")}
         />
       </button>
       {open &&
-        rect &&
+        menuStyle &&
         typeof document !== "undefined" &&
         createPortal(
           <div
             ref={menuRef}
+            onMouseDown={(e) => e.stopPropagation()}
             className={cn(
-              "fixed overflow-hidden rounded-xl border shadow-lg",
+              "fixed flex flex-col overflow-hidden rounded-xl border shadow-lg",
               theme.isDark ? "border-[#3d4a3d]/40 bg-[#151b2d]" : "border-slate-100 bg-white",
             )}
             style={{
-              top: rect.bottom + 4,
-              left: rect.left,
-              minWidth: rect.width,
-              width: rect.width,
-              zIndex: 9999,
+              top: menuStyle.top,
+              left: menuStyle.left,
+              minWidth: menuStyle.width,
+              width: menuStyle.width,
+              maxHeight: menuStyle.maxHeight,
+              zIndex: FLOATING_Z_INDEX,
             }}
           >
-            <div className={cn("border-b p-2", theme.isDark ? "border-[#3d4a3d]/40" : "border-slate-50")}>
+            <div className={cn("shrink-0 border-b p-2", theme.isDark ? "border-[#3d4a3d]/40" : "border-slate-50")}>
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -150,7 +157,7 @@ export function MultiSelectField({
                 )}
               />
             </div>
-            <div className={cn("max-h-44 py-1", FORM_SCROLL_HIDDEN)}>
+            <div className={cn("min-h-0 flex-1 overflow-y-auto py-1", FORM_SCROLL_HIDDEN)} style={{ maxHeight: listMaxHeight }}>
               {filtered.length === 0 ? (
                 <p className={cn("px-3 py-2 text-sm", theme.isDark ? "text-[#bccbb9]" : "text-slate-400")}>
                   No results
@@ -168,10 +175,11 @@ export function MultiSelectField({
                         theme.isDark ? "text-[#dce1fb] hover:bg-[#2e3447]" : "text-slate-600 hover:bg-slate-50",
                         isSelected && theme.accent.selectedBg,
                       )}
+                      style={{ minHeight: OPTION_ROW_MIN_HEIGHT }}
                     >
                       <div
                         className={cn(
-                          "flex h-4 w-4 shrink-0 items-center justify-center rounded border-2 transition-colors",
+                          "flex h-5 w-5 shrink-0 items-center justify-center rounded border-2 transition-colors",
                           isSelected
                             ? theme.isDark
                               ? "border-[#4be277] bg-[#4be277]"
@@ -181,10 +189,10 @@ export function MultiSelectField({
                               : "border-slate-300",
                         )}
                       >
-                        {isSelected ? <Check className="h-2.5 w-2.5 text-white" /> : null}
+                        {isSelected ? <Check className="h-3 w-3 text-white" /> : null}
                       </div>
                       {opt.meta}
-                      <span className="truncate">{opt.label}</span>
+                      <span className="min-w-0 flex-1 truncate text-left">{opt.label}</span>
                     </button>
                   )
                 })

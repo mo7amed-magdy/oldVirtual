@@ -52,12 +52,28 @@ export function buildUpdatePayload(entity, body) {
   return payload;
 }
 
-export async function validateForeignKeys(db, payload) {
+async function assertTeamLinkedToProject(db, projectId, teamId) {
+  const snap = await db.collection("team_projects").where("project_id", "==", projectId).limit(200).get();
+  const linked = snap.docs.some((doc) => {
+    const row = doc.data() || {};
+    return String(row.team_id || row.teamId || "") === String(teamId);
+  });
+  if (!linked) throw new Error("team_id must be a team assigned to this project");
+}
+
+export async function validateForeignKeys(db, payload, options = {}) {
   for (const [field, value] of Object.entries(payload)) {
     const collection = foreignKeyCollectionByField[field];
     if (!collection || !value) continue;
     const doc = await db.collection(collection).doc(value).get();
     if (!doc.exists) throw new Error(`${field} references missing ${collection}`);
+  }
+
+  const projectId = payload.project_id ?? options.projectId;
+  const teamId = payload.team_id;
+  // Tasks must reference a team already linked to the project; team-projects creates that link.
+  if (teamId && projectId && options.entityKey === "tasks") {
+    await assertTeamLinkedToProject(db, projectId, teamId);
   }
 }
 

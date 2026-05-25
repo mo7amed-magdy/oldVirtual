@@ -1,11 +1,12 @@
 "use client"
 
-import { useEffect, useState, useRef } from "react"
+import { useEffect, useMemo, useState, useRef } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { createPortal } from "react-dom"
 import { X, Check, Info } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { PORTAL_DROPDOWN_BACKDROP_Z, PORTAL_DROPDOWN_MENU_Z, PROJECT_DROPDOWN_OPTION_CLASS, PROJECT_DROPDOWN_SCROLL_CLASS, PROJECTS_LIST } from "@/constants/people/members"
+import { getProjects } from "@/lib/api/projects"
+import { PORTAL_DROPDOWN_BACKDROP_Z, PORTAL_DROPDOWN_MENU_Z, PROJECT_DROPDOWN_OPTION_CLASS, PROJECT_DROPDOWN_SCROLL_CLASS } from "@/constants/people/members"
 
 export function ProjectSelector({
   selected,
@@ -15,8 +16,29 @@ export function ProjectSelector({
   setSelected: (v: string[]) => void
 }) {
   const [showList, setShowList] = useState(false)
+  const [projects, setProjects] = useState<Array<{ id: string; name: string }>>([])
   const triggerRef = useRef<HTMLDivElement | null>(null)
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0, width: 0 })
+
+  useEffect(() => {
+    let cancelled = false
+    getProjects()
+      .then((rows) => {
+        if (cancelled) return
+        setProjects(rows.map((p) => ({ id: p.id, name: p.name })))
+      })
+      .catch(() => {
+        if (!cancelled) setProjects([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const nameById = useMemo(
+    () => Object.fromEntries(projects.map((p) => [p.id, p.name])),
+    [projects],
+  )
 
   useEffect(() => {
     if (!showList) return
@@ -40,15 +62,16 @@ export function ProjectSelector({
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-1.5">
+      <div className="mb-1.5 flex items-center justify-between">
         <div className="flex items-center gap-1.5">
-          <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">PROJECTS</label>
-          <Info className="w-3.5 h-3.5 text-slate-400" />
+          <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">PROJECTS</label>
+          <Info className="h-3.5 w-3.5 text-slate-400" />
         </div>
         <button
           type="button"
-          className="text-sm text-blue-500 hover:underline"
-          onClick={() => setSelected(PROJECTS_LIST)}
+          className="text-sm text-blue-500 hover:underline disabled:opacity-50"
+          disabled={projects.length === 0}
+          onClick={() => setSelected(projects.map((p) => p.id))}
         >
           Select all
         </button>
@@ -57,25 +80,25 @@ export function ProjectSelector({
         <div
           ref={triggerRef}
           onClick={() => setShowList((v) => !v)}
-          className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm cursor-pointer hover:border-blue-400 transition-colors min-h-[42px] flex items-start flex-wrap gap-1"
+          className="flex min-h-[42px] w-full cursor-pointer flex-wrap items-start gap-1 rounded-lg border border-slate-200 px-3 py-2.5 text-sm transition-colors hover:border-blue-400"
         >
           {selected.length === 0 ? (
             <span className="text-slate-400">Select projects you want to add team members to</span>
           ) : (
-            selected.map((p) => (
+            selected.map((projectId) => (
               <span
-                key={p}
-                className="flex items-center gap-1 px-2 py-0.5 bg-blue-50 text-blue-600 rounded-full text-xs font-medium"
+                key={projectId}
+                className="flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-600"
               >
-                {p}
+                {nameById[projectId] || projectId}
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation()
-                    setSelected(selected.filter((x) => x !== p))
+                    setSelected(selected.filter((x) => x !== projectId))
                   }}
                 >
-                  <X className="w-3 h-3" />
+                  <X className="h-3 w-3" />
                 </button>
               </span>
             ))
@@ -93,7 +116,7 @@ export function ProjectSelector({
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.1 }}
                     className={cn(
-                      "fixed pointer-events-auto bg-white rounded-xl border border-slate-100 shadow-lg py-1",
+                      "fixed pointer-events-auto rounded-xl border border-slate-100 bg-white py-1 shadow-lg",
                       PORTAL_DROPDOWN_MENU_Z,
                     )}
                     style={{
@@ -106,26 +129,34 @@ export function ProjectSelector({
                       className={PROJECT_DROPDOWN_SCROLL_CLASS}
                       style={{ msOverflowStyle: "none", scrollbarWidth: "none" }}
                     >
-                      {PROJECTS_LIST.map((p) => (
-                        <button
-                          key={p}
-                          type="button"
-                          onClick={() =>
-                            setSelected(selected.includes(p) ? selected.filter((x) => x !== p) : [...selected, p])
-                          }
-                          className={PROJECT_DROPDOWN_OPTION_CLASS}
-                        >
-                          <div
-                            className={cn(
-                              "w-4 h-4 rounded border-2 flex items-center justify-center shrink-0",
-                              selected.includes(p) ? "bg-blue-500 border-blue-500" : "border-slate-300",
-                            )}
+                      {projects.length === 0 ? (
+                        <div className="px-3 py-2 text-sm text-slate-400">No projects available</div>
+                      ) : (
+                        projects.map((project) => (
+                          <button
+                            key={project.id}
+                            type="button"
+                            onClick={() =>
+                              setSelected(
+                                selected.includes(project.id)
+                                  ? selected.filter((x) => x !== project.id)
+                                  : [...selected, project.id],
+                              )
+                            }
+                            className={PROJECT_DROPDOWN_OPTION_CLASS}
                           >
-                            {selected.includes(p) && <Check className="w-2.5 h-2.5 text-white" />}
-                          </div>
-                          <span className="min-w-0 truncate text-left">{p}</span>
-                        </button>
-                      ))}
+                            <div
+                              className={cn(
+                                "flex h-4 w-4 shrink-0 items-center justify-center rounded border-2",
+                                selected.includes(project.id) ? "border-blue-500 bg-blue-500" : "border-slate-300",
+                              )}
+                            >
+                              {selected.includes(project.id) && <Check className="h-2.5 w-2.5 text-white" />}
+                            </div>
+                            <span className="min-w-0 truncate text-left">{project.name}</span>
+                          </button>
+                        ))
+                      )}
                     </div>
                   </motion.div>
                 </div>,

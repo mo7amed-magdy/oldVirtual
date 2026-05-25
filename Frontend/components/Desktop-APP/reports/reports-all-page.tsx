@@ -4,6 +4,7 @@ import { useState } from "react"
 import { Search, Trash2, Zap, ChevronRight } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/Desktop-APP/theme-context"
+import { usePageSearch } from "@/components/Desktop-APP/page-search-context"
 import {
   REPORTS_CUSTOMIZED,
   REPORTS_POPULAR,
@@ -51,7 +52,7 @@ function IllustrationDaily({ className }: { className?: string }) {
 
 export function ReportsAllPage({ onNavigate }: { onNavigate: (id: string) => void }) {
   const { isDark } = useTheme()
-  const [q, setQ] = useState("")
+  const { query: q, setQuery: setQ } = usePageSearch()
   const [custom, setCustom] = useState(() => [...REPORTS_CUSTOMIZED])
 
   const filterText = (title: string, desc: string) => {

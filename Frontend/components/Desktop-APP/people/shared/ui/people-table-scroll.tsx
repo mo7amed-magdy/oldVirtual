@@ -1,23 +1,41 @@
 "use client"
 
-import type { ReactNode } from "react"
+import { useRef, type ReactNode, type RefObject } from "react"
 import { cn } from "@/lib/utils"
+import { useDistributedRowHeight } from "../hooks/use-distributed-row-height"
 
 export type PeopleTableScrollProps = {
   fillsRemaining?: boolean
   visibleRowCount?: number
   children: (distributedRowHeight: number | undefined) => ReactNode
   className?: string
+  scrollRef?: RefObject<HTMLDivElement | null>
 }
 
-/** Scroll wrapper for people tables — keeps natural row heights and scrolls when needed. */
-export function PeopleTableScroll({ children, className }: PeopleTableScrollProps) {
+function assignRef<T>(ref: RefObject<T | null> | undefined, value: T | null) {
+  if (!ref) return
+  ref.current = value
+}
+
+/** Table body wrapper — distributes row height to fill available space without vertical scroll. */
+export function PeopleTableScroll({
+  children,
+  className,
+  scrollRef,
+  visibleRowCount = 0,
+}: PeopleTableScrollProps) {
+  const innerRef = useRef<HTMLDivElement>(null)
+  const rowHeight = useDistributedRowHeight(innerRef, visibleRowCount)
+
   return (
     <div
-      className={cn("scrollbar-hide min-h-0 flex-1 overflow-auto", className)}
-      style={{ msOverflowStyle: "none", scrollbarWidth: "none" }}
+      ref={(node) => {
+        innerRef.current = node
+        assignRef(scrollRef, node)
+      }}
+      className={cn("flex min-h-0 flex-1 flex-col overflow-hidden", className)}
     >
-      {children(undefined)}
+      {children(rowHeight)}
     </div>
   )
 }

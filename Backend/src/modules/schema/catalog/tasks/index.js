@@ -5,11 +5,13 @@ export const taskSchemas = [
     fields: {
       id: "uuid",
       project_id: "uuid",
+      team_id: "uuid",
       title: "string",
       description: "text",
       status: "string",
       priority: "string",
       order_index: "int",
+      duration_minutes: "int",
       assigned_to: "uuid",
       due_date: "timestamp",
       created_at: "timestamp",

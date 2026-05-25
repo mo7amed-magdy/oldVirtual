@@ -12,7 +12,13 @@ export function InfoTab({ state, setState }: TabProps) {
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label className={MODAL_LABEL}>Employee ID</label>
-            <input type="text" placeholder="Optional" className={MODAL_INPUT} readOnly />
+            <input
+              type="text"
+              placeholder="Optional"
+              value={state.employeeId}
+              onChange={(e) => setState((s) => ({ ...s, employeeId: e.target.value }))}
+              className={MODAL_INPUT}
+            />
           </div>
           <div>
             <label className={MODAL_LABEL}>IP address</label>
@@ -59,7 +65,13 @@ export function InfoTab({ state, setState }: TabProps) {
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <label className={MODAL_LABEL}>Personal email</label>
-            <input type="email" placeholder="name@example.com" className={MODAL_INPUT} />
+            <input
+              type="email"
+              placeholder="name@example.com"
+              value={state.editPersonalEmail}
+              onChange={(e) => setState((s) => ({ ...s, editPersonalEmail: e.target.value }))}
+              className={MODAL_INPUT}
+            />
           </div>
         </div>
       </section>

@@ -5,6 +5,7 @@ import { createPortal } from "react-dom"
 import { ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { PORTAL_DROPDOWN_BACKDROP_Z, PORTAL_DROPDOWN_MENU_Z } from "@/constants/people/members"
+import { TABLE_ROW_MENU_ITEM_BASE, tableRowMenuItemClass } from "@/components/Desktop-APP/shared/table-row-menu-styles"
 import { INVITE_ENTRY_ITEMS } from "../config/entry-menu-items"
 import type { Invite, MemberEntryAction, InvitePatchBody } from "@/types/people/members"
 import { InviteManageModal } from "../modals/invite-manage-modal"
@@ -80,7 +81,7 @@ export function InviteRowActionsMenu({
             <div className={cn("fixed inset-0", PORTAL_DROPDOWN_BACKDROP_Z)} aria-hidden onClick={() => setMenuOpen(false)} />
             <div
               role="menu"
-              className={cn("fixed rounded-xl border py-1 shadow-lg", isDark ? "border-[#3d4a3d]/40 bg-[#191f31]" : "border-slate-100 bg-white", PORTAL_DROPDOWN_MENU_Z)}
+              className={cn("fixed rounded-xl border p-1 shadow-lg", isDark ? "border-[#3d4a3d]/40 bg-[#191f31]" : "border-slate-100 bg-white", PORTAL_DROPDOWN_MENU_Z)}
               style={{ top: menuPos.top, left: menuPos.left, width: menuPos.width }}
             >
               {INVITE_ENTRY_ITEMS.map((item) => (
@@ -95,10 +96,9 @@ export function InviteRowActionsMenu({
                     setManageOpen(true)
                   }}
                   className={cn(
-                    "flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs transition-colors",
-                    item.danger
-                      ? isDark ? "text-red-400 hover:bg-red-400/10" : "text-red-500 hover:bg-red-50"
-                      : isDark ? "text-[#dce1fb] hover:bg-[#2e3447]" : "text-slate-600 hover:bg-slate-50",
+                    TABLE_ROW_MENU_ITEM_BASE,
+                    "w-full text-left",
+                    tableRowMenuItemClass(item.danger, isDark),
                   )}
                 >
                   {item.icon}

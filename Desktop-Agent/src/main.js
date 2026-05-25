@@ -93,14 +93,14 @@ app.whenReady().then(() => {
   startAuthServer({ onToken: onTokenReceived });
   loadStoredToken();
 
-  tracker.onActivityPing = () => setStatus("Tracking — data sent");
+  tracker.onActivityPing = () => setStatus("Task session active");
 
   if (!api.idToken) {
     openAuthPage();
   }
 
   console.log(`[agent] API: ${API_URL}`);
-  console.log("[agent] Start the timer in the web app to begin desktop tracking.");
+  console.log("[agent] Linked for sign-in only. Screen/app capture runs during task tracking (not enabled yet).");
 });
 
 app.on("window-all-closed", (e) => {

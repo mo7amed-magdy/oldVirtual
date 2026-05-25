@@ -1,4 +1,5 @@
 import { getApiBaseUrl } from "@/lib/api/url"
+import { handleSuspiciousAuthFailure, isSuspiciousAuthError } from "@/lib/auth/browser-state-hygiene"
 import type { User } from "firebase/auth"
 
 export type AuthProfileIdentity = {
@@ -120,6 +121,9 @@ export async function verifyIdTokenWithBackend(user: User): Promise<VerifyIdToke
       data && typeof data === "object" && "error" in data && typeof (data as { error: unknown }).error === "string"
         ? (data as { error: string }).error
         : `HTTP ${res.status}`
+    if (isSuspiciousAuthError(err)) {
+      await handleSuspiciousAuthFailure()
+    }
     return { success: false, error: err }
   }
   if (!data || typeof data !== "object" || (data as { success?: unknown }).success !== true) {

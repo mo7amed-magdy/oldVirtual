@@ -6,6 +6,7 @@ import { Search, Plus, X, Users, Check } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/Desktop-APP/theme-context"
 import { useAuth } from "@/components/Desktop-APP/auth-context"
+import { usePageSearch } from "@/components/Desktop-APP/page-search-context"
 import { dark, light } from "@/constants/ui/people"
 import { TEAM_BANNER_DISMISSED_KEY } from "../constants"
 import { PEOPLE_TABLE_ROWS_PER_PAGE } from "../../shared/constants"
@@ -15,7 +16,19 @@ import { TeamsTable } from "../tables"
 import { AddTeamModal } from "../modals"
 import { fetchEnrichedTeams, type EnrichedTeam } from "../lib/enrich-teams"
 import { TeamsSkeleton } from "../skeletons/teams-skeleton"
-import { createTeam, deleteTeam as deleteTeamApi } from "@/lib/api/teams"
+import {
+  addTeamMember,
+  addTeamProject,
+  createTeam,
+  deleteTeam as deleteTeamApi,
+  getTeamMembers,
+  getTeamProjects,
+  removeTeamMember,
+  removeTeamProject,
+  updateTeam,
+  updateTeamMember,
+} from "@/lib/api/teams"
+import type { TeamWizardSavePayload } from "../modals/add-team-modal"
 import { getMembers } from "@/lib/api/members"
 
 export function TeamsPage() {
@@ -35,10 +48,11 @@ export function TeamsPage() {
     refetchOnVisibility: true,
     backgroundRefetch: { showLoading: true },
   })
-  const [search, setSearch] = useState("")
+  const { query: search, setQuery: setSearch } = usePageSearch()
   const [showBanner, setShowBanner] = useState(true)
   const [dontShow, setDontShow] = useState(false)
   const [showModal, setShowModal] = useState(false)
+  const [editingTeam, setEditingTeam] = useState<EnrichedTeam | null>(null)
   const [currentMemberRole, setCurrentMemberRole] = useState<string>("")
 
   // Fetch current user's role from members
@@ -78,17 +92,124 @@ export function TeamsPage() {
     [teams, search]
   )
 
-  const containerRef = useRef<HTMLDivElement>(null)
+  const tableBodyRef = useRef<HTMLDivElement>(null)
   const { currentPage, setCurrentPage, totalPages, visibleRows: paginatedTeams, fillsRemaining, rowsPerPage } =
-    usePaginatedTable(filtered, undefined, containerRef)
+    usePaginatedTable(filtered, undefined, tableBodyRef)
 
-  async function addTeam(teamData: { name: string; schedule_weekly_report?: boolean }) {
-    try {
-      await createTeam(teamData)
+  function openCreateTeamModal() {
+    setEditingTeam(null)
+    setShowModal(true)
+  }
+
+  function openEditTeamModal(team: EnrichedTeam) {
+    setEditingTeam(team)
+    setShowModal(true)
+  }
+
+  function closeTeamModal() {
+    setShowModal(false)
+    setEditingTeam(null)
+  }
+
+  async function syncTeamMembersForTeam(
+    teamId: string,
+    memberIds: string[],
+    leadIds: string[],
+  ): Promise<void> {
+    const existing = await getTeamMembers(teamId)
+    for (const row of existing) {
+      if (!memberIds.includes(row.member_id)) {
+        await removeTeamMember(row.id)
+      }
+    }
+    const existingIds = new Set(existing.map((row) => row.member_id))
+    const leadIdSet = new Set(leadIds)
+    for (const memberId of memberIds) {
+      if (!existingIds.has(memberId)) {
+        await addTeamMember({
+          team_id: teamId,
+          member_id: memberId,
+          is_lead: leadIdSet.has(memberId),
+        })
+      }
+    }
+    for (const row of existing) {
+      if (!memberIds.includes(row.member_id)) continue
+      const shouldLead = leadIdSet.has(row.member_id)
+      if (row.is_lead !== shouldLead) {
+        await updateTeamMember(row.id, { is_lead: shouldLead })
+      }
+    }
+  }
+
+  async function syncTeamProjectsForTeam(teamId: string, projectIds: string[]): Promise<void> {
+    const existing = await getTeamProjects(teamId)
+    for (const row of existing) {
+      if (!projectIds.includes(row.project_id)) {
+        await removeTeamProject(row.id)
+      }
+    }
+    const existingIds = new Set(existing.map((row) => row.project_id))
+    for (const projectId of projectIds) {
+      if (!existingIds.has(projectId)) {
+        await addTeamProject({ team_id: teamId, project_id: projectId })
+      }
+    }
+  }
+
+  async function saveTeam(teamData: TeamWizardSavePayload) {
+    if (editingTeam) {
+      await updateTeam(editingTeam.id, {
+        name: teamData.name,
+        schedule_weekly_report: teamData.schedule_weekly_report,
+      })
+      await syncTeamMembersForTeam(editingTeam.id, teamData.memberIds, teamData.leadIds)
+      await syncTeamProjectsForTeam(editingTeam.id, teamData.projectIds)
       await refetchTeams({ showLoading: true, forceRefetch: true })
-      setShowModal(false)
-    } catch (err) {
-      console.error("Failed to create team:", err)
+      closeTeamModal()
+      return
+    }
+
+    await createTeamWithLinks(teamData)
+  }
+
+  async function createTeamWithLinks(teamData: TeamWizardSavePayload) {
+    const created = await createTeam({
+      name: teamData.name,
+      schedule_weekly_report: teamData.schedule_weekly_report,
+    })
+    const teamId = created?.id
+    if (!teamId) throw new Error("Team was created but no id was returned")
+
+    const linkErrors: string[] = []
+    for (const memberId of teamData.memberIds) {
+      try {
+        await addTeamMember({
+          team_id: teamId,
+          member_id: memberId,
+          is_lead: teamData.leadIds.includes(memberId),
+        })
+      } catch (err) {
+        linkErrors.push(
+          `member ${memberId}: ${err instanceof Error ? err.message : "failed"}`,
+        )
+      }
+    }
+    for (const projectId of teamData.projectIds) {
+      try {
+        await addTeamProject({ team_id: teamId, project_id: projectId })
+      } catch (err) {
+        linkErrors.push(
+          `project ${projectId}: ${err instanceof Error ? err.message : "failed"}`,
+        )
+      }
+    }
+
+    await refetchTeams({ showLoading: true, forceRefetch: true })
+    closeTeamModal()
+
+    if (linkErrors.length > 0) {
+      throw new Error(`Team created, but some links failed: ${linkErrors.join("; ")}`)
     }
   }
 
@@ -159,7 +280,7 @@ export function TeamsPage() {
                 {/* Actions */}
                 <div className="flex items-center gap-3">
                   <button
-                    onClick={() => setShowModal(true)}
+                    onClick={openCreateTeamModal}
                     className={cn("px-4 py-2 text-sm font-semibold rounded-lg transition-colors", t.btnPrimary)}
                   >
                     Create team
@@ -210,7 +331,7 @@ export function TeamsPage() {
           <div className="flex items-center gap-2">
             {canManageTeams && (
               <button
-                onClick={() => setShowModal(true)}
+                onClick={openCreateTeamModal}
                 className={cn("flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg transition-colors", t.btnPrimary)}
               >
                 <Plus className="h-4 w-4" />
@@ -225,7 +346,6 @@ export function TeamsPage() {
             <TeamsSkeleton isDark={isDark} rowCount={PEOPLE_TABLE_ROWS_PER_PAGE} fillHeight />
           ) : (
             <motion.div
-              ref={containerRef}
               className={cn(
                 "flex min-h-0 flex-col overflow-hidden rounded-lg border",
                 "flex-1",
@@ -242,17 +362,17 @@ export function TeamsPage() {
                   {search ? `No teams matching "${search}"` : "No teams yet. Create your first team."}
                 </p>
                 {!search && canManageTeams && (
-                  <button onClick={() => setShowModal(true)} className={cn("mt-2 text-sm font-medium hover:underline", isDark ? "text-[#4be277]" : "text-blue-500")}>
+                  <button onClick={openCreateTeamModal} className={cn("mt-2 text-sm font-medium hover:underline", isDark ? "text-[#4be277]" : "text-blue-500")}>
                     + Add team
                   </button>
                 )}
               </motion.div>
             ) : (
               <>
-                <PeopleTableScroll fillsRemaining={fillsRemaining} visibleRowCount={paginatedTeams.length}>
-                  {() => (
+                <PeopleTableScroll visibleRowCount={paginatedTeams.length} scrollRef={tableBodyRef}>
+                  {(rowH) => (
                     <table className="w-full">
-                      <thead className={cn("sticky top-0 z-10 border-b", t.tableBorder, t.tableBg)}>
+                      <thead className={cn("border-b", t.tableBorder, t.tableBg)}>
                         <tr className={t.tableHeader}>
                           <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Name</th>
                           <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Members</th>
@@ -261,7 +381,13 @@ export function TeamsPage() {
                         </tr>
                       </thead>
                       <tbody className={cn("divide-y", t.tableBorder)}>
-                        <TeamsTable teams={paginatedTeams} onDelete={deleteTeam} isDark={isDark} />
+                        <TeamsTable
+                          teams={paginatedTeams}
+                          onEdit={openEditTeamModal}
+                          onDelete={deleteTeam}
+                          isDark={isDark}
+                          distributedRowHeight={rowH}
+                        />
                       </tbody>
                     </table>
                   )}
@@ -284,7 +410,24 @@ export function TeamsPage() {
 
       {/* Modal */}
       <AnimatePresence>
-        {showModal && <AddTeamModal onClose={() => setShowModal(false)} onSave={addTeam} />}
+        {showModal && (
+          <AddTeamModal
+            mode={editingTeam ? "edit" : "create"}
+            initial={
+              editingTeam
+                ? {
+                    name: editingTeam.name,
+                    schedule_weekly_report: editingTeam.schedule_weekly_report,
+                    memberIds: editingTeam.members.map((m) => m.id),
+                    leadIds: editingTeam.members.filter((m) => m.is_lead).map((m) => m.id),
+                    projectIds: editingTeam.projects.map((p) => p.id),
+                  }
+                : null
+            }
+            onClose={closeTeamModal}
+            onSave={saveTeam}
+          />
+        )}
       </AnimatePresence>
     </div>
   )

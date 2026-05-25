@@ -1,7 +1,7 @@
 import { getDb } from "../../config/firebase.js";
 import { getAuthAdmin } from "../../config/firebase.js";
-import { sendJson } from "../../shared/http/response.js";
-import { readJsonBody } from "../../shared/http/read-json-body.js";
+import { sendJson } from "../../http/response.js";
+import { readJsonBody } from "../../http/read-json-body.js";
 import {
   recordMemberRelationship,
   getMemberAncestors,
