@@ -1,0 +1,11 @@
+/** Main content areas that manage their own scroll (full-bleed tables/trees). */
+export const FULL_BLEED_PAGE_IDS = new Set([
+  "people-members",
+  "people-teams",
+  "people-members-tree",
+  "pm-overview",
+])
+
+export function isFullBleedPage(pageId: string): boolean {
+  return FULL_BLEED_PAGE_IDS.has(pageId)
+}

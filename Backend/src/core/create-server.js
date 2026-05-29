@@ -1,5 +1,6 @@
 import { createServer as createNodeServer } from "node:http";
 import { handleRequest } from "../app/handle-request.js";
+import { sanitizePathForLog } from "../http/sanitize-log.js";
 import { logRequest, logResponse, logError } from "./logger.js";
 
 export function createServer() {
@@ -10,7 +11,7 @@ export function createServer() {
       url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
       await handleRequest(req, res);
     } catch (err) {
-      logError(err, `${req.method} ${req.url}`);
+      logError(err, `${req.method} ${sanitizePathForLog(req.url ?? "/")}`);
       if (!res.headersSent) {
         res.writeHead(500, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ success: false, error: "Internal server error" }));

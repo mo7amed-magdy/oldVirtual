@@ -10,7 +10,7 @@ Firestore-backed backend (`Backend/src`). Canonical field names are **snake_case
 | Schema CRUD entities | `src/modules/schema/catalog/` → `schemaEntities` |
 | Canonical collection names | `src/lib/firestore/collections.js` |
 | Org startup seeds | `src/bootstrap/entity-bootstrap.js` |
-| Manual UI test fixtures | `test-data/` (not loaded by the server) |
+| Manual UI test fixtures | `tooling/seeds/` (not loaded by the server) |
 
 Dedicated route modules live under `src/modules/*`; shared HTTP helpers under `src/http/`.
 
@@ -39,8 +39,81 @@ Dedicated route modules live under `src/modules/*`; shared HTTP helpers under `s
 
 ## Entity diagram
 
+> **Nothing removed from this document.** All **42** collections, every field block, and all **58** relationships from the previous single diagram are kept. They are split into **seven domain diagrams** (top-to-bottom layout) so Mermaid does not stack collections on top of each other, plus a domain map for bandwidth planning.
+
+### Diagram index
+
+| # | Domain | Collections | When to load together |
+|---|--------|-------------|------------------------|
+| 1 | [Identity & roles](#diagram-1--identity-auth--roles) | 7 | Auth verify, `GET /members/current`, presence |
+| 2 | [Invites](#diagram-2--invites--pre-provision) | 5 + stubs | Invite admin, registration |
+| 3 | [Member HR](#diagram-3--member-hr--profile-extensions) | 9 + stub | Member profile modal only |
+| 4 | [Teams & tree](#diagram-4--teams--member-tree) | 4 + stub | Tree / visibility routes |
+| 5 | [Clients](#diagram-5--clients) | 4 + stubs | Client enriched list / edit |
+| 6 | [Projects & tasks](#diagram-6--projects-tasks--team-links) | 9 + stubs | Per-project workspace |
+| 7 | [Activity](#diagram-7--activity-tracking-runtime) | 4 + stub | Tracking session & feed |
+
+### Domain map (read order / bandwidth)
+
+Collections are **not nested under** `members/{id}/…` (see `INVALID_MEMBER_SUBCOLLECTIONS`). Cross-domain links use **FK tables** — fetch only the domain you need per screen.
+
+```mermaid
+flowchart LR
+  subgraph d1 [Identity]
+    members
+    User_profiles
+    member_roles
+  end
+  subgraph d2 [Invites]
+    invites
+    pending_auth
+  end
+  subgraph d3 [Member HR]
+    employment
+    pay_rates
+  end
+  subgraph d4 [Tree]
+    member_relationships
+    teams
+  end
+  subgraph d5 [Clients]
+    clients
+  end
+  subgraph d6 [Projects]
+    projects
+    tasks
+  end
+  subgraph d7 [Activity]
+    activity_sessions
+  end
+  d1 --> d3
+  d1 --> d4
+  d1 --> d6
+  d5 --> d6
+  d6 --> d7
+  d1 --> d7
+```
+
+### Bandwidth guidelines
+
+| Screen / flow | Prefer these collections | Avoid loading at the same time |
+|---------------|--------------------------|--------------------------------|
+| Login bootstrap | `member_auth_index`, `members`, `member_roles`, `roles`, `User_profiles`, `member_presence` | `activity_*`, full `tasks`, all `members` (500) |
+| Members list | `members` (capped), `member_presence`, enrich roles/teams in batch | `activity_screenshots`, per-member `employment` |
+| Member manage modal | `members` + profile service tables (§3) | Org-wide `projects`, `tasks` |
+| Projects / tasks UI | `projects`, `project_members`, `tasks` **filtered by project_id** | All members, activity feed |
+| Activity feed | `activity_sessions`, `activity_screenshots` / logs **for one member** | `GET /api/members` repeat polling |
+| Client edit | `clients`, `client_budgets`, `client_invoicing`, `client_projects` | Unrelated member HR rows |
+
+**List enrichment** (`GET /api/members`): merges `member_presence` and denormalized `role` / `role_name` on read — still backed by FK tables in §1–2, not extra subcollections.
+
+### Diagram 1 — Identity, auth & roles
+
+Login, profile, role assignment, presence. Fetch together on auth verify — not with project/task lists.
+
 ```mermaid
 erDiagram
+    direction TB
 
   MEMBERS {
     uuid id PK
@@ -52,12 +125,22 @@ erDiagram
     string ip_address
     string firebase_uid UK
     uuid role_id FK
+    string role_name
+    string role
     string status
     timestamp date_added
     uuid created_by FK
     string created_by_uid
     uuid updated_by FK
     timestamp updated_at
+  }
+
+  USER_PROFILES {
+    string uid PK
+    string primaryEmail
+    string photoURL
+    boolean must_change_password
+    timestamp updatedAt
   }
 
   MEMBER_PRESENCE {
@@ -74,14 +157,6 @@ erDiagram
     timestamp updated_at
   }
 
-  USER_PROFILES {
-    string uid PK
-    string primaryEmail
-    string photoURL
-    boolean must_change_password
-    timestamp updatedAt
-  }
-
   ROLES {
     uuid id PK
     string name
@@ -95,27 +170,37 @@ erDiagram
     uuid id PK
     uuid member_id FK
     uuid role_id FK
+    string role_name
+    string member_name
+    string member_work_email
     timestamp assigned_at
     uuid assigned_by FK
   }
 
-  MEMBER_ONBOARDING {
-    uuid id PK
-    uuid member_id FK
-    uuid invite_id FK
-    boolean created_account
-    timestamp created_account_at
-    boolean downloaded_app
-    timestamp downloaded_app_at
-    boolean tracked_time
-    timestamp tracked_time_at
-    timestamp last_reminder_sent_at
-    uuid last_reminder_sent_by FK
-    timestamp created_at
-    uuid created_by FK
-    uuid updated_by FK
-    timestamp updated_at
+  ACCESS_REQUESTS {
+    string id PK
+    string name
+    string email
+    string phone
+    string source
+    timestamp createdAt
   }
+
+  MEMBERS ||--o| USER_PROFILES : "firebase_uid = uid"
+  MEMBERS ||--o| MEMBER_PRESENCE : "doc id = member_id"
+  MEMBER_AUTH_INDEX ||--|| MEMBERS : "one uid to one member"
+  MEMBERS }o--o| ROLES : "role_id"
+  MEMBERS ||--o{ MEMBER_ROLES : has
+  ROLES ||--o{ MEMBER_ROLES : assigned_via
+```
+
+### Diagram 2 — Invites & pre-provision
+
+Invite flows and pending auth. Load only on People › Invites or register — avoid with activity feeds.
+
+```mermaid
+erDiagram
+    direction TB
 
   INVITES {
     uuid id PK
@@ -161,63 +246,64 @@ erDiagram
     timestamp created_at
   }
 
-  MEMBERS_FIELD_DATA {
+  MEMBER_ONBOARDING {
     uuid id PK
-    string type
-    string recordType
-    string label
-    int position
-    uuid memberDocId FK
-    json formData
-    string modifiedBy
+    uuid member_id FK
+    uuid invite_id FK
+    boolean created_account
+    timestamp created_account_at
+    boolean downloaded_app
+    timestamp downloaded_app_at
+    boolean tracked_time
+    timestamp tracked_time_at
+    timestamp last_reminder_sent_at
+    uuid last_reminder_sent_by FK
     timestamp created_at
+    uuid created_by FK
+    uuid updated_by FK
     timestamp updated_at
   }
 
-  ACCESS_REQUESTS {
-    string id PK
-    string name
-    string email
-    string phone
-    string source
-    timestamp createdAt
+  MEMBERS {
+    uuid id PK
+    string firebase_uid UK
+    uuid role_id FK
   }
 
-  JOB_TITLES {
+  ROLES {
     uuid id PK
     string name
-    string list_ranking
-    timestamp created_at
-    uuid created_by FK
-    uuid updated_by FK
   }
 
-  DEPARTMENTS {
+  PROJECTS {
     uuid id PK
     string name
-    string list_ranking
-    timestamp created_at
-    uuid created_by FK
-    uuid updated_by FK
   }
 
-  JOB_TYPES {
-    uuid id PK
-    string name
-    string list_ranking
-    timestamp created_at
-    uuid created_by FK
-    uuid updated_by FK
+  USER_PROFILES {
+    string uid PK
   }
 
-  TAX_TYPES {
-    uuid id PK
-    string name
-    string list_ranking
-    timestamp created_at
-    uuid created_by FK
-    uuid updated_by FK
-  }
+  MEMBERS ||--o| USER_PROFILES : "firebase_uid = uid"
+  MEMBERS }o--o| ROLES : "role_id"
+  MEMBERS ||--o| MEMBER_ONBOARDING : tracks
+  INVITES ||--o{ MEMBER_ONBOARDING : invite_flow
+  INVITES ||--|| ROLES : given
+  INVITES ||--o{ INVITE_PROJECTS : includes
+  PROJECTS ||--o{ INVITE_PROJECTS : pre_assigned
+  PENDING_AUTH_MEMBERS ||--o{ PENDING_AUTH_PROJECTS : includes
+  PROJECTS ||--o{ PENDING_AUTH_PROJECTS : pre_assigned_pending
+  PENDING_AUTH_MEMBERS ||--|| USER_PROFILES : "doc id = uid"
+  MEMBERS ||--o{ INVITES : created_by
+```
+
+### Diagram 3 — Member HR & profile extensions
+
+Manage-modal tabs. Load per `GET /api/members/:id/profile` — not on every members list poll.
+
+```mermaid
+erDiagram
+    direction TB
 
   EMPLOYMENT {
     uuid id PK
@@ -291,6 +377,141 @@ erDiagram
     timestamp updated_at
   }
 
+  MEMBERS_FIELD_DATA {
+    uuid id PK
+    string type
+    string recordType
+    string label
+    int position
+    uuid memberDocId FK
+    json formData
+    string modifiedBy
+    timestamp created_at
+    timestamp updated_at
+  }
+
+  JOB_TITLES {
+    uuid id PK
+    string name
+    string list_ranking
+    timestamp created_at
+    uuid created_by FK
+    uuid updated_by FK
+  }
+
+  DEPARTMENTS {
+    uuid id PK
+    string name
+    string list_ranking
+    timestamp created_at
+    uuid created_by FK
+    uuid updated_by FK
+  }
+
+  JOB_TYPES {
+    uuid id PK
+    string name
+    string list_ranking
+    timestamp created_at
+    uuid created_by FK
+    uuid updated_by FK
+  }
+
+  TAX_TYPES {
+    uuid id PK
+    string name
+    string list_ranking
+    timestamp created_at
+    uuid created_by FK
+    uuid updated_by FK
+  }
+
+  MEMBERS {
+    uuid id PK
+    string firebase_uid UK
+    uuid role_id FK
+  }
+
+  MEMBERS ||--o| EMPLOYMENT : has
+  EMPLOYMENT }o--o| JOB_TITLES : references
+  EMPLOYMENT }o--o| DEPARTMENTS : references
+  EMPLOYMENT }o--o| JOB_TYPES : references
+  EMPLOYMENT }o--o| TAX_TYPES : references
+  MEMBERS ||--o{ PAY_RATES : has
+  MEMBERS ||--o| TIME_SETTINGS : has
+  MEMBERS ||--o{ LIMITS : has
+  MEMBERS ||--o{ MEMBERS_FIELD_DATA : options_and_snapshots
+```
+
+### Diagram 4 — Teams & member tree
+
+Org structure and visibility. Tree routes batch relationships + cache — separate from flat members list.
+
+```mermaid
+erDiagram
+    direction TB
+
+  TEAMS {
+    uuid id PK
+    string name
+    boolean schedule_weekly_report
+    timestamp created_at
+    uuid created_by FK
+    uuid updated_by FK
+  }
+
+  TEAM_MEMBERS {
+    uuid id PK
+    uuid team_id FK
+    uuid member_id FK
+    boolean is_lead
+    timestamp joined_at
+    uuid assigned_by FK
+    uuid updated_by FK
+  }
+
+  MEMBER_RELATIONSHIPS {
+    uuid id PK
+    uuid parent_member_id FK
+    uuid child_member_id FK
+    string relationship_type
+    array projects
+    timestamp created_at
+    uuid created_by FK
+  }
+
+  MEMBER_TREE_CACHE {
+    uuid id PK
+    array ancestors
+    array descendants
+    uuid root_id FK
+    int depth
+    timestamp updated_at
+  }
+
+  MEMBERS {
+    uuid id PK
+    string firebase_uid UK
+    uuid role_id FK
+  }
+
+  MEMBERS ||--o{ TEAM_MEMBERS : belongs_to
+  TEAMS ||--o{ TEAM_MEMBERS : contains
+  MEMBERS ||--o{ MEMBER_RELATIONSHIPS : parent_in
+  MEMBERS ||--o{ MEMBER_RELATIONSHIPS : child_in
+  MEMBER_RELATIONSHIPS ||--o| MEMBERS : created_by
+  MEMBERS ||--o| MEMBER_TREE_CACHE : cached_tree
+  MEMBER_TREE_CACHE }o--|| MEMBERS : root_of
+```
+
+### Diagram 5 — Clients
+
+Client module aggregate (`/api/clients/enriched`). One client + budgets + invoicing + project links per screen.
+
+```mermaid
+erDiagram
+    direction TB
+
   CLIENTS {
     uuid id PK
     uuid member_id FK
@@ -353,6 +574,33 @@ erDiagram
     uuid assigned_by FK
     timestamp assigned_at
   }
+
+  MEMBERS {
+    uuid id PK
+    string firebase_uid UK
+    uuid role_id FK
+  }
+
+  PROJECTS {
+    uuid id PK
+    string name
+  }
+
+  MEMBERS ||--o| CLIENTS : "client role profile"
+  CLIENTS ||--o| CLIENT_BUDGETS : has
+  CLIENTS ||--o| CLIENT_INVOICING : has
+  CLIENTS ||--o{ CLIENT_PROJECTS : linked_to
+  PROJECTS ||--o{ CLIENT_PROJECTS : linked_to
+  PROJECTS }o--o| CLIENTS : belongs_to
+```
+
+### Diagram 6 — Projects, tasks & team links
+
+Project workspace. Scope tasks query by `project_id`; do not load all tasks with org-wide members.
+
+```mermaid
+erDiagram
+    direction TB
 
   PROJECTS {
     uuid id PK
@@ -430,6 +678,7 @@ erDiagram
     int order_index
     int duration_minutes
     uuid assigned_to FK
+    timestamp start_date
     timestamp due_date
     timestamp created_at
     timestamp updated_at
@@ -466,25 +715,6 @@ erDiagram
     uuid uploaded_by FK
   }
 
-  TEAMS {
-    uuid id PK
-    string name
-    boolean schedule_weekly_report
-    timestamp created_at
-    uuid created_by FK
-    uuid updated_by FK
-  }
-
-  TEAM_MEMBERS {
-    uuid id PK
-    uuid team_id FK
-    uuid member_id FK
-    boolean is_lead
-    timestamp joined_at
-    uuid assigned_by FK
-    uuid updated_by FK
-  }
-
   TEAM_PROJECTS {
     uuid id PK
     uuid team_id FK
@@ -493,24 +723,50 @@ erDiagram
     uuid assigned_by FK
   }
 
-  MEMBER_RELATIONSHIPS {
+  MEMBERS {
     uuid id PK
-    uuid parent_member_id FK
-    uuid child_member_id FK
-    string relationship_type
-    array projects
-    timestamp created_at
-    uuid created_by FK
+    string firebase_uid UK
+    uuid role_id FK
   }
 
-  MEMBER_TREE_CACHE {
+  TEAMS {
     uuid id PK
-    array ancestors
-    array descendants
-    uuid root_id FK
-    int depth
-    timestamp updated_at
+    string name
   }
+
+  CLIENTS {
+    uuid id PK
+    string name
+  }
+
+  MEMBERS ||--o| CLIENTS : "client role profile"
+  PROJECTS }o--o| CLIENTS : belongs_to
+  MEMBERS ||--o{ PROJECT_MEMBERS : assigned_to
+  PROJECTS ||--o{ PROJECT_MEMBERS : has
+  PROJECTS ||--o| PROJECT_BUDGETS : has
+  PROJECTS ||--o{ PROJECT_MEMBER_LIMITS : has
+  MEMBERS ||--o{ PROJECT_MEMBER_LIMITS : limited_in
+  PROJECTS ||--o{ TASKS : contains
+  TEAMS ||--o{ TASKS : optional_scope
+  MEMBERS ||--o{ TASKS : created_by
+  MEMBERS ||--o{ TASKS : assigned_to
+  TASKS ||--o{ TASK_COMMENTS : has
+  MEMBERS ||--o{ TASK_COMMENTS : authored
+  TASKS ||--o{ TASK_SUBTASKS : contains
+  MEMBERS ||--o{ TASK_SUBTASKS : created_by
+  TASKS ||--o{ TASK_ATTACHMENTS : has
+  MEMBERS ||--o{ TASK_ATTACHMENTS : uploaded_by
+  TEAMS ||--o{ TEAM_PROJECTS : tracks
+  PROJECTS ||--o{ TEAM_PROJECTS : tracked_by
+```
+
+### Diagram 7 — Activity tracking (runtime)
+
+High-volume runtime data. Sessions + incremental events — never bundle screenshots into members SSE.
+
+```mermaid
+erDiagram
+    direction TB
 
   ACTIVITY_SESSIONS {
     uuid id PK
@@ -555,60 +811,12 @@ erDiagram
     int duration_seconds
   }
 
-  MEMBERS ||--o| USER_PROFILES : "firebase_uid = uid"
-  MEMBERS ||--o| MEMBER_PRESENCE : "doc id = member_id"
-  MEMBER_AUTH_INDEX ||--|| MEMBERS : "one uid to one member"
-  MEMBERS }o--o| ROLES : "role_id"
-  MEMBERS ||--o{ MEMBER_ROLES : has
-  ROLES ||--o{ MEMBER_ROLES : assigned_via
-  MEMBERS ||--o| MEMBER_ONBOARDING : tracks
-  INVITES ||--o{ MEMBER_ONBOARDING : invite_flow
-  MEMBERS ||--o| CLIENTS : "client role profile"
-  CLIENTS ||--o| CLIENT_BUDGETS : has
-  CLIENTS ||--o| CLIENT_INVOICING : has
-  CLIENTS ||--o{ CLIENT_PROJECTS : linked_to
-  PROJECTS ||--o{ CLIENT_PROJECTS : linked_to
-  PROJECTS }o--o| CLIENTS : belongs_to
-  INVITES ||--|| ROLES : given
-  INVITES ||--o{ INVITE_PROJECTS : includes
-  PROJECTS ||--o{ INVITE_PROJECTS : pre_assigned
-  PENDING_AUTH_MEMBERS ||--o{ PENDING_AUTH_PROJECTS : includes
-  PROJECTS ||--o{ PENDING_AUTH_PROJECTS : pre_assigned_pending
-  PENDING_AUTH_MEMBERS ||--|| USER_PROFILES : "doc id = uid"
-  MEMBERS ||--o{ INVITES : created_by
-  MEMBERS ||--o{ PROJECT_MEMBERS : assigned_to
-  PROJECTS ||--o{ PROJECT_MEMBERS : has
-  PROJECTS ||--o| PROJECT_BUDGETS : has
-  PROJECTS ||--o{ PROJECT_MEMBER_LIMITS : has
-  MEMBERS ||--o{ PROJECT_MEMBER_LIMITS : limited_in
-  PROJECTS ||--o{ TASKS : contains
-  TEAMS ||--o{ TASKS : optional_scope
-  MEMBERS ||--o{ TASKS : created_by
-  MEMBERS ||--o{ TASKS : assigned_to
-  TASKS ||--o{ TASK_COMMENTS : has
-  MEMBERS ||--o{ TASK_COMMENTS : authored
-  TASKS ||--o{ TASK_SUBTASKS : contains
-  MEMBERS ||--o{ TASK_SUBTASKS : created_by
-  TASKS ||--o{ TASK_ATTACHMENTS : has
-  MEMBERS ||--o{ TASK_ATTACHMENTS : uploaded_by
-  MEMBERS ||--o{ TEAM_MEMBERS : belongs_to
-  TEAMS ||--o{ TEAM_MEMBERS : contains
-  TEAMS ||--o{ TEAM_PROJECTS : tracks
-  PROJECTS ||--o{ TEAM_PROJECTS : tracked_by
-  MEMBERS ||--o| EMPLOYMENT : has
-  EMPLOYMENT }o--o| JOB_TITLES : references
-  EMPLOYMENT }o--o| DEPARTMENTS : references
-  EMPLOYMENT }o--o| JOB_TYPES : references
-  EMPLOYMENT }o--o| TAX_TYPES : references
-  MEMBERS ||--o{ PAY_RATES : has
-  MEMBERS ||--o| TIME_SETTINGS : has
-  MEMBERS ||--o{ LIMITS : has
-  MEMBERS ||--o{ MEMBERS_FIELD_DATA : options_and_snapshots
-  MEMBERS ||--o{ MEMBER_RELATIONSHIPS : parent_in
-  MEMBERS ||--o{ MEMBER_RELATIONSHIPS : child_in
-  MEMBER_RELATIONSHIPS ||--o| MEMBERS : created_by
-  MEMBERS ||--o| MEMBER_TREE_CACHE : cached_tree
-  MEMBER_TREE_CACHE }o--|| MEMBERS : root_of
+  MEMBERS {
+    uuid id PK
+    string firebase_uid UK
+    uuid role_id FK
+  }
+
   MEMBERS ||--o{ ACTIVITY_SESSIONS : tracks
   ACTIVITY_SESSIONS ||--o{ ACTIVITY_SCREENSHOTS : captures
   ACTIVITY_SESSIONS ||--o{ ACTIVITY_APP_LOGS : logs
@@ -617,8 +825,9 @@ erDiagram
 
 > **Firestore collection names** match the diagram entities (snake_case plural). Exceptions: `USER_PROFILES` → `User_profiles`; `MEMBER_PRESENCE` / `MEMBER_AUTH_INDEX` use document id = `member_id` or `firebase_uid` respectively.
 
-> **List/API enrichment:** `GET /api/members` merges `member_presence` onto each row (`tracking_status`, `last_presence_at`) and may surface mirrored `pay_rate`, `weekly_limit`, `role` from `pay_rates`, `limits`, and `member_roles` — those are not the canonical storage location for assignments.
+> **List/API enrichment:** `GET /api/members` merges `member_presence` onto each row (`tracking_status`, `last_presence_at`) and may surface mirrored `pay_rate`, `weekly_limit`, `role` from `pay_rates`, `limits`, and `member_roles` — those are not always the canonical storage location for assignments.
 
+> **Denormalization (console / fast reads):** `members` carries `role_name` and `role` (display) next to `role_id`. Each `member_roles` row carries `role_name`, `member_name`, and `member_work_email` beside the foreign keys so the assignment is readable without joining `roles` or `members`. `syncMemberPrimaryRole` keeps these fields aligned when the primary role changes.
 > **Never nest** `employment`, `limits`, `pay_rates`, `time_settings`, etc. under `members/{id}/…`. See `src/lib/firestore/collections.js` (`INVALID_MEMBER_SUBCOLLECTIONS`).
 
 ---
@@ -795,7 +1004,7 @@ Assignment and role data must not be duplicated on `members` documents. List vie
 
 **One Firebase user → one member:** canonical map is `member_auth_index/{firebase_uid}` → `members.id` (verify runs `dedupeMembersForFirebaseUid`). `members.firebase_uid` is still written for queries and legacy compat.
 
-**Manual test data:** `test-data/seed-variant-data.mjs` seeds People/Profile/Projects fixtures with `_seedTag: vt-variant-test-v1` — not run by the API server.
+**Manual test data:** `tooling/seeds/seed-variant-data.mjs` (`npm run seed:variants`) seeds People/Profile/Projects fixtures with `_seedTag` — not run by the API server.
 
 ---
 
@@ -884,6 +1093,34 @@ Service: `src/modules/clients/services/client-service.js`, `budget-logic.js`, `i
 | Teams | Team list | `team_projects.team_id` |
 | Budget | Type, based on, cost, notify, resets, dates | `project_budgets.*` |
 | Budget | Member limits | `project_member_limits.*` + member multiselect |
+
+**Task ↔ team rule:** When `tasks.team_id` is set, that team must already be linked to the same `tasks.project_id` via `team_projects` (enforced in `schema-crud.service.js` on create/update).
+
+---
+
+## Tasks module API
+
+| Method | Route | Purpose |
+|--------|-------|---------|
+| GET/POST/PATCH/DELETE | `/api/tasks` (schema key) | Task CRUD via schema catalog |
+| PATCH | `/api/tasks/batch/reorder` | Bulk `order_index` updates |
+| GET | `/api/projects/:id/teams` | Teams linked to project via `team_projects` (used by task forms) |
+| GET/POST/PATCH/DELETE | `/api/task-subtasks`, `/api/task-comments`, `/api/task-attachments` | Task child entities |
+
+### Add / edit task modal → entity fields
+
+| Form field | Entity table.column | Notes |
+|------------|---------------------|-------|
+| Name | `tasks.title` | Required |
+| Description | `tasks.description` | |
+| Team | `tasks.team_id` | Must exist in `team_projects` for `project_id` |
+| Duration | `tasks.duration_minutes` | Stored as minutes |
+| List / status | `tasks.status` | `todo`, `in_progress`, `in_review`, `blocked`, `done` |
+| Priority | `tasks.priority` | `low`, `medium`, `high`, `urgent` |
+| Assignee | `tasks.assigned_to` | Member on selected team |
+| Start date | `tasks.start_date` | Optional ISO date |
+| Due date | `tasks.due_date` | Optional ISO date |
+| Position (create) | `tasks.order_index` | Top vs bottom of list |
 
 ---
 

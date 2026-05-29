@@ -6,7 +6,19 @@ const __dirname = dirname(__filename)
 
 /** @type {import('next').NextConfig} */
 
+const backendBase = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5712").replace(/\/$/, "")
+
 const nextConfig = {
+  /** Dev: browser calls `/api/*` on :3000; Next proxies to the Node API (avoids CORS / Failed to fetch). */
+  async rewrites() {
+    if (process.env.NODE_ENV !== "development") return []
+    return [
+      {
+        source: "/api/:path*",
+        destination: `${backendBase}/api/:path*`,
+      },
+    ]
+  },
   async headers() {
     return [
       {

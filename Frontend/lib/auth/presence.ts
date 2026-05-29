@@ -1,4 +1,5 @@
 import { getApiBaseUrl } from "@/lib/api/url"
+import { bearerAuthHeaders } from "@/lib/auth/bearer-headers"
 
 const API_BASE = getApiBaseUrl()
 
@@ -16,10 +17,14 @@ export async function postMemberPresence(trackingStatus: MemberPresenceState = "
   const u = auth.currentUser
   if (!u) return false
   const token = idToken ?? (await u.getIdToken())
-  const res = await fetch(`${API_BASE}/api/auth/presence`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ idToken: token, trackingStatus }),
-  })
-  return res.ok
+  try {
+    const res = await fetch(`${API_BASE}/api/auth/presence`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...bearerAuthHeaders(token) },
+      body: JSON.stringify({ trackingStatus }),
+    })
+    return res.ok
+  } catch {
+    return false
+  }
 }

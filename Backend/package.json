@@ -9,7 +9,14 @@
   "scripts": {
     "start": "node --use-system-ca --env-file-if-exists=.env index.js",
     "dev": "node --use-system-ca --env-file-if-exists=.env --watch index.js",
-    "sync:firebase-web": "node --use-system-ca --env-file-if-exists=.env scripts/sync-firebase-web-config.mjs"
+    "sync:firebase-web": "node --use-system-ca --env-file-if-exists=.env tooling/ops/sync-firebase-web-config.mjs",
+    "seed:variants": "node --use-system-ca --env-file-if-exists=.env tooling/seeds/seed-variant-data.mjs",
+    "role:set": "node --env-file-if-exists=.env tooling/maintenance/set-member-role.mjs",
+    "roles:reconcile": "node --env-file-if-exists=.env tooling/maintenance/reconcile-member-roles.mjs",
+    "fix:detect": "node tooling/maintenance/detect-errors.mjs",
+    "fix:format": "node tooling/maintenance/fix-format.mjs",
+    "fix:format:write": "node tooling/maintenance/fix-format.mjs --write",
+    "fix:all": "node tooling/maintenance/run-all.mjs"
   },
   "dependencies": {
     "firebase-admin": "^13.8.0"

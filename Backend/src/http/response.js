@@ -1,9 +1,35 @@
+import { gzipSync } from "node:zlib";
 import { corsHeaders } from "./cors.js";
 
-export function sendJson(res, origin, status, payload) {
-  res.writeHead(status, {
+const MIN_GZIP_BYTES = 512;
+
+/**
+ * @param {import("node:http").ServerResponse} res
+ * @param {string|undefined} origin
+ * @param {number} status
+ * @param {unknown} payload
+ * @param {import("node:http").IncomingMessage} [req]
+ */
+export function sendJson(res, origin, status, payload, req) {
+  const body = JSON.stringify(payload);
+  const headers = {
     ...corsHeaders(origin),
     "Content-Type": "application/json; charset=utf-8",
-  });
-  res.end(JSON.stringify(payload));
+  };
+
+  const accept = typeof req?.headers?.["accept-encoding"] === "string" ? req.headers["accept-encoding"] : "";
+  if (accept.includes("gzip") && body.length >= MIN_GZIP_BYTES) {
+    const compressed = gzipSync(body);
+    res.writeHead(status, {
+      ...headers,
+      "Content-Encoding": "gzip",
+      "Content-Length": compressed.length,
+      Vary: "Accept-Encoding",
+    });
+    res.end(compressed);
+    return;
+  }
+
+  res.writeHead(status, headers);
+  res.end(body);
 }

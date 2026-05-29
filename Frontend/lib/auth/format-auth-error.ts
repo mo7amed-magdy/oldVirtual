@@ -15,6 +15,9 @@ export function formatAuthError(err: unknown): string {
   if (code === "auth/unauthorized-domain") {
     return "This site's domain is not allowed. In Firebase Console: Authentication → Settings → Authorized domains, add this app's host (e.g. localhost and your production domain)."
   }
+  if (code === "auth/popup-blocked") {
+    return "Your browser blocked the Google sign-in popup. Allow popups for this site, or try again after disabling strict popup blockers."
+  }
   if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
     return "Sign-in was interrupted (for example, a second sign-in was started, or the popup was blocked). Wait a moment and try again, or refresh the page."
   }

@@ -4,6 +4,7 @@ import {
   isDesktopAgentEventIngestEnabled,
 } from "../../config/activity.js";
 import { getAuthAdmin, getDb } from "../../config/firebase.js";
+import { readIdToken } from "../../http/auth-token.js";
 import { readJsonBody } from "../../http/read-json-body.js";
 import { sendJson } from "../../http/response.js";
 
@@ -121,9 +122,9 @@ export async function routeActivity(req, res, url, origin) {
   }
 
   if (pn === "/api/activity/session" && req.method === "GET") {
-    const idToken = url.searchParams.get("idToken") || "";
+    const idToken = readIdToken(req, url);
     if (!idToken) {
-      sendJson(res, origin, 400, { success: false, error: "idToken is required" });
+      sendJson(res, origin, 401, { success: false, error: "Authorization Bearer token is required" });
       return true;
     }
     try {
@@ -151,12 +152,12 @@ export async function routeActivity(req, res, url, origin) {
       sendJson(res, origin, 400, { success: false, error: e instanceof Error ? e.message : "Invalid body" });
       return true;
     }
-    const idToken = typeof body.idToken === "string" ? body.idToken : "";
+    const idToken = readIdToken(req, url, body);
     const action = typeof body.action === "string" ? body.action.trim().toLowerCase() : "";
     const activeSeconds = typeof body.activeSeconds === "number" ? Math.max(0, Math.floor(body.activeSeconds)) : undefined;
     const idleSeconds = typeof body.idleSeconds === "number" ? Math.max(0, Math.floor(body.idleSeconds)) : undefined;
     if (!idToken) {
-      sendJson(res, origin, 400, { success: false, error: "idToken is required" });
+      sendJson(res, origin, 401, { success: false, error: "Authorization Bearer token is required" });
       return true;
     }
   const allowed = new Set(["start", "idle", "resume", "stop", "sync"]);
@@ -274,11 +275,11 @@ export async function routeActivity(req, res, url, origin) {
       sendJson(res, origin, 400, { success: false, error: e instanceof Error ? e.message : "Invalid body" });
       return true;
     }
-    const idToken = typeof body.idToken === "string" ? body.idToken : "";
+    const idToken = readIdToken(req, url, body);
     const sessionId = typeof body.sessionId === "string" ? body.sessionId : "";
     const events = Array.isArray(body.events) ? body.events : [];
     if (!idToken || !sessionId) {
-      sendJson(res, origin, 400, { success: false, error: "idToken and sessionId are required" });
+      sendJson(res, origin, 401, { success: false, error: "Authorization Bearer token and sessionId are required" });
       return true;
     }
     try {
@@ -353,11 +354,11 @@ export async function routeActivity(req, res, url, origin) {
   }
 
   if (pn === "/api/activity/feed" && req.method === "GET") {
-    const idToken = url.searchParams.get("idToken") || "";
+    const idToken = readIdToken(req, url);
     const feedType = (url.searchParams.get("type") || "screenshots").toLowerCase();
     const memberIdFilter = url.searchParams.get("memberId") || "";
     if (!idToken) {
-      sendJson(res, origin, 400, { success: false, error: "idToken is required" });
+      sendJson(res, origin, 401, { success: false, error: "Authorization Bearer token is required" });
       return true;
     }
     try {
@@ -553,9 +554,9 @@ export async function routeActivity(req, res, url, origin) {
       sendJson(res, origin, 400, { success: false, error: e instanceof Error ? e.message : "Invalid body" });
       return true;
     }
-    const idToken = typeof body.idToken === "string" ? body.idToken : "";
+    const idToken = readIdToken(req, url, body);
     if (!idToken) {
-      sendJson(res, origin, 400, { success: false, error: "idToken is required" });
+      sendJson(res, origin, 401, { success: false, error: "Authorization Bearer token is required" });
       return true;
     }
     try {

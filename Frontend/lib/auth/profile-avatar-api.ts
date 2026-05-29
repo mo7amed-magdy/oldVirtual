@@ -1,4 +1,5 @@
 import { getApiBaseUrl } from "@/lib/api/url"
+import { bearerAuthHeaders } from "@/lib/auth/bearer-headers"
 import type { User } from "firebase/auth"
 import { parseAuthProfileSnapshot, type AuthProfileSnapshot } from "@/lib/auth/verify-session"
 
@@ -17,8 +18,8 @@ async function postProfileAvatar(
   const idToken = await user.getIdToken()
   const res = await fetch(`${getApiBaseUrl()}/api/auth/profile-avatar`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ idToken, ...body }),
+    headers: { "Content-Type": "application/json", ...bearerAuthHeaders(idToken) },
+    body: JSON.stringify(body),
   })
   const data: unknown = await res.json().catch(() => ({}))
   if (!res.ok) {

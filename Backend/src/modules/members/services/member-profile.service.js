@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { ensureMemberScopedEntities } from "./member-entity-bootstrap.js";
 import { enrichMemberWithPresence, upsertMemberPresence } from "./member-presence.service.js";
-import { syncMemberPrimaryRole, resolveRoleIdByName } from "./relation-sync.js";
+import { alignMemberRoleTables, resolveRoleIdByName } from "./relation-sync.js";
 
 const LOOKUP_COLLECTIONS = {
   jobTitle: "job_titles",
@@ -331,7 +331,15 @@ export async function updateMemberProfile(db, memberId, body, updatedBy = "") {
 
   const roleName = typeof rolesIn.role === "string" ? rolesIn.role.trim() : "";
   if (roleName) {
-    memberUpdates.role_id = await resolveRoleIdByName(db, roleName);
+    const resolvedRoleId = await resolveRoleIdByName(db, roleName);
+    memberUpdates.role_id = resolvedRoleId;
+    const roleDoc = await db.collection("roles").doc(resolvedRoleId).get();
+    const canonicalRoleName =
+      roleDoc.exists && typeof roleDoc.data()?.name === "string" && roleDoc.data().name.trim()
+        ? roleDoc.data().name.trim()
+        : roleName;
+    memberUpdates.role_name = canonicalRoleName;
+    memberUpdates.role = canonicalRoleName;
   }
 
   const payRate = parsePayRate(payBill.payRate);
@@ -350,7 +358,22 @@ export async function updateMemberProfile(db, memberId, body, updatedBy = "") {
   );
 
   await memberRef.update(memberUpdates);
-  if (roleName) await syncMemberPrimaryRole(db, memberId, roleName, actor);
+
+  const refreshedMember = await memberRef.get();
+  const memberRow = refreshedMember.exists ? refreshedMember.data() || {} : {};
+  const syncRoleName =
+    roleName ||
+    (typeof memberRow.role_name === "string" && memberRow.role_name.trim() ? memberRow.role_name.trim() : "") ||
+    (typeof memberRow.role === "string" && memberRow.role.trim() ? memberRow.role.trim() : "") ||
+    "User";
+  const shouldSyncPrimaryRoleRow =
+    Boolean(roleName) ||
+    memberUpdates.first_name !== undefined ||
+    memberUpdates.last_name !== undefined ||
+    memberUpdates.work_email !== undefined;
+  if (shouldSyncPrimaryRoleRow) {
+    await alignMemberRoleTables(db, memberId, actor);
+  }
 
   const [jobTitleId, departmentId, jobTypeId, taxTypeId] = await Promise.all([
     resolveLookupIdByName(db, LOOKUP_COLLECTIONS.jobTitle, employmentIn.empJobTitle),

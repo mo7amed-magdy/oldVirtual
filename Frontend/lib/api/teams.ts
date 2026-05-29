@@ -1,5 +1,5 @@
+import { apiFetch } from "./http"
 import { getApiBaseUrl } from "./url"
-import { getFirebaseAuth } from "@/lib/firebase/config"
 
 const API_BASE = getApiBaseUrl()
 
@@ -88,59 +88,30 @@ export interface CreateTeamProjectPayload {
   project_id: string
 }
 
-async function authHeaders(json = false): Promise<HeadersInit> {
-  const headers: Record<string, string> = {}
-  if (json) headers["Content-Type"] = "application/json"
-  try {
-    const auth = getFirebaseAuth()
-    const user = auth.currentUser
-    if (user) {
-      const token = await user.getIdToken()
-      if (token) headers.Authorization = `Bearer ${token}`
-    }
-  } catch {
-    // Backend accepts unauthenticated schema calls; token is optional.
-  }
-  return headers
-}
-
 // Teams API
 export async function getTeams(): Promise<Team[]> {
-  const res = await fetch(`${API_BASE}/api/teams`, {
-    headers: await authHeaders(),
-  })
+  const res = await apiFetch(`${API_BASE}/api/teams`)
   if (!res.ok) throw new Error(`Failed to fetch teams: ${res.status}`)
   const data = await res.json()
   return data.data || []
 }
 
 export async function createTeam(payload: CreateTeamPayload): Promise<Team> {
-  const res = await fetch(`${API_BASE}/api/teams`, {
-    method: "POST",
-    headers: await authHeaders(true),
-    body: JSON.stringify(payload),
-  })
+  const res = await apiFetch(`${API_BASE}/api/teams`, { method: "POST", body: JSON.stringify(payload) }, { json: true })
   if (!res.ok) throw new Error(`Failed to create team: ${res.status}`)
   const data = await res.json()
   return data.data
 }
 
 export async function updateTeam(id: string, payload: Partial<CreateTeamPayload>): Promise<Team> {
-  const res = await fetch(`${API_BASE}/api/teams/${id}`, {
-    method: "PATCH",
-    headers: await authHeaders(true),
-    body: JSON.stringify(payload),
-  })
+  const res = await apiFetch(`${API_BASE}/api/teams/${id}`, { method: "PATCH", body: JSON.stringify(payload) }, { json: true })
   if (!res.ok) throw new Error(`Failed to update team: ${res.status}`)
   const data = await res.json()
   return data.data
 }
 
 export async function deleteTeam(id: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/api/teams/${id}`, {
-    method: "DELETE",
-    headers: await authHeaders(),
-  })
+  const res = await apiFetch(`${API_BASE}/api/teams/${id}`, { method: "DELETE" })
   if (!res.ok) throw new Error(`Failed to delete team: ${res.status}`)
 }
 
@@ -149,9 +120,7 @@ export async function getTeamMembers(teamId?: string): Promise<TeamMember[]> {
   const url = teamId
     ? `${API_BASE}/api/team-members?team_id=${encodeURIComponent(teamId)}`
     : `${API_BASE}/api/team-members`
-  const res = await fetch(url, {
-    headers: await authHeaders(),
-  })
+  const res = await apiFetch(url)
   if (!res.ok) throw new Error(`Failed to fetch team members: ${res.status}`)
   const data = await res.json()
   const rows = Array.isArray(data.data) ? data.data : []
@@ -159,11 +128,7 @@ export async function getTeamMembers(teamId?: string): Promise<TeamMember[]> {
 }
 
 export async function addTeamMember(payload: CreateTeamMemberPayload): Promise<TeamMember> {
-  const res = await fetch(`${API_BASE}/api/team-members`, {
-    method: "POST",
-    headers: await authHeaders(true),
-    body: JSON.stringify(payload),
-  })
+  const res = await apiFetch(`${API_BASE}/api/team-members`, { method: "POST", body: JSON.stringify(payload) }, { json: true })
   if (!res.ok) throw new Error(`Failed to add team member: ${res.status}`)
   const data = await res.json()
   return data.data
@@ -173,21 +138,14 @@ export async function updateTeamMember(
   id: string,
   payload: Partial<Pick<TeamMember, "is_lead">>,
 ): Promise<TeamMember> {
-  const res = await fetch(`${API_BASE}/api/team-members/${id}`, {
-    method: "PATCH",
-    headers: await authHeaders(true),
-    body: JSON.stringify(payload),
-  })
+  const res = await apiFetch(`${API_BASE}/api/team-members/${id}`, { method: "PATCH", body: JSON.stringify(payload) }, { json: true })
   if (!res.ok) throw new Error(`Failed to update team member: ${res.status}`)
   const data = await res.json()
   return data.data
 }
 
 export async function removeTeamMember(id: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/api/team-members/${id}`, {
-    method: "DELETE",
-    headers: await authHeaders(),
-  })
+  const res = await apiFetch(`${API_BASE}/api/team-members/${id}`, { method: "DELETE" })
   if (!res.ok) throw new Error(`Failed to remove team member: ${res.status}`)
 }
 
@@ -196,29 +154,20 @@ export async function getTeamProjects(teamId?: string): Promise<TeamProject[]> {
   const url = teamId
     ? `${API_BASE}/api/team-projects?team_id=${encodeURIComponent(teamId)}`
     : `${API_BASE}/api/team-projects`
-  const res = await fetch(url, {
-    headers: await authHeaders(),
-  })
+  const res = await apiFetch(url)
   if (!res.ok) throw new Error(`Failed to fetch team projects: ${res.status}`)
   const data = await res.json()
   return data.data || []
 }
 
 export async function addTeamProject(payload: CreateTeamProjectPayload): Promise<TeamProject> {
-  const res = await fetch(`${API_BASE}/api/team-projects`, {
-    method: "POST",
-    headers: await authHeaders(true),
-    body: JSON.stringify(payload),
-  })
+  const res = await apiFetch(`${API_BASE}/api/team-projects`, { method: "POST", body: JSON.stringify(payload) }, { json: true })
   if (!res.ok) throw new Error(`Failed to add team project: ${res.status}`)
   const data = await res.json()
   return data.data
 }
 
 export async function removeTeamProject(id: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/api/team-projects/${id}`, {
-    method: "DELETE",
-    headers: await authHeaders(),
-  })
+  const res = await apiFetch(`${API_BASE}/api/team-projects/${id}`, { method: "DELETE" })
   if (!res.ok) throw new Error(`Failed to remove team project: ${res.status}`)
 }

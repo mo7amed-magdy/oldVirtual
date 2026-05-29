@@ -1,3 +1,4 @@
+import { bearerAuthHeaders } from "@/lib/auth/bearer-headers"
 import { getApiBaseUrl } from "./url"
 
 const API_BASE = getApiBaseUrl()
@@ -31,10 +32,16 @@ async function getIdToken(): Promise<string | null> {
 export async function fetchActivitySession(): Promise<ActivitySession | null> {
   const token = await getIdToken()
   if (!token) return null
-  const res = await fetch(`${API_BASE}/api/activity/session?idToken=${encodeURIComponent(token)}`)
-  if (!res.ok) return null
-  const json = await res.json()
-  return json.data ?? null
+  try {
+    const res = await fetch(`${API_BASE}/api/activity/session`, {
+      headers: bearerAuthHeaders(token),
+    })
+    if (!res.ok) return null
+    const json = await res.json()
+    return json.data ?? null
+  } catch {
+    return null
+  }
 }
 
 export async function postActivitySession(
@@ -43,19 +50,22 @@ export async function postActivitySession(
 ): Promise<ActivitySession | null> {
   const token = await getIdToken()
   if (!token) return null
-  const res = await fetch(`${API_BASE}/api/activity/session`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      idToken: token,
-      action,
-      activeSeconds: counters?.activeSeconds,
-      idleSeconds: counters?.idleSeconds,
-    }),
-  })
-  if (!res.ok) return null
-  const json = await res.json()
-  return json.data ?? null
+  try {
+    const res = await fetch(`${API_BASE}/api/activity/session`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...bearerAuthHeaders(token) },
+      body: JSON.stringify({
+        action,
+        activeSeconds: counters?.activeSeconds,
+        idleSeconds: counters?.idleSeconds,
+      }),
+    })
+    if (!res.ok) return null
+    const json = await res.json()
+    return json.data ?? null
+  } catch {
+    return null
+  }
 }
 
 export async function postActivityEvents(sessionId: string, events: ActivityEvent[]): Promise<boolean> {
@@ -63,8 +73,8 @@ export async function postActivityEvents(sessionId: string, events: ActivityEven
   if (!token || events.length === 0) return false
   const res = await fetch(`${API_BASE}/api/activity/events`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ idToken: token, sessionId, events }),
+    headers: { "Content-Type": "application/json", ...bearerAuthHeaders(token) },
+    body: JSON.stringify({ sessionId, events }),
   })
   return res.ok
 }
@@ -82,9 +92,11 @@ export async function fetchActivityFeed<T>(
 ): Promise<ActivityFeedResult<T> | null> {
   const token = await getIdToken()
   if (!token) return null
-  const params = new URLSearchParams({ idToken: token, type })
+  const params = new URLSearchParams({ type })
   if (memberId) params.set("memberId", memberId)
-  const res = await fetch(`${API_BASE}/api/activity/feed?${params}`)
+  const res = await fetch(`${API_BASE}/api/activity/feed?${params}`, {
+    headers: bearerAuthHeaders(token),
+  })
   if (!res.ok) return null
   const json = await res.json()
   const members = json.members ?? []

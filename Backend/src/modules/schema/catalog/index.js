@@ -6,6 +6,8 @@ import { projectSchemas } from "./projects/index.js";
 import { taskSchemas } from "./tasks/index.js";
 import { teamSchemas } from "./teams/index.js";
 import { activitySchemas } from "./activity/index.js";
+import { memberRelationshipSchemas } from "./member-relationships/index.js";
+import { timesheetSchemas } from "./timesheets/index.js";
 import { schemaRulesByKey } from "./rules.js";
 
 export const schemaEntities = [
@@ -16,6 +18,8 @@ export const schemaEntities = [
   ...taskSchemas,
   ...teamSchemas,
   ...activitySchemas,
+  ...memberRelationshipSchemas,
+  ...timesheetSchemas,
 ];
 export const schemaByKey = new Map(schemaEntities.map((entity) => [entity.key, entity]));
 export const foreignKeyCollectionByField = {

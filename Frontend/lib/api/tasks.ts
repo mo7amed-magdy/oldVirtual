@@ -1,5 +1,5 @@
 import { getApiBaseUrl } from "./url"
-import { extractApiError, fetchJsonWithRetry, type RequestOptions } from "./http"
+import { extractApiError, apiFetch, fetchJsonWithRetry, type RequestOptions } from "./http"
 
 const API_BASE = getApiBaseUrl()
 type Envelope<T> = { success?: boolean; error?: string; data?: T; task?: T; tasks?: T }
@@ -61,6 +61,7 @@ function normalizeTask(input: any): Task {
     orderIndex: asNumber(input.orderIndex || input.order_index),
     durationMinutes: Number.isFinite(durationMinutes) ? durationMinutes : null,
     assignedTo: input.assigned_to || input.assignedTo ? asString(input.assigned_to || input.assignedTo) : null,
+    startDate: input.start_date || input.startDate ? asString(input.start_date || input.startDate) : null,
     dueDate: input.due_date || input.dueDate ? asString(input.due_date || input.dueDate) : null,
     completed: input.status === "done" || asBoolean(input.completed),
     subtasks,
@@ -95,6 +96,7 @@ export interface Task {
   orderIndex: number
   durationMinutes: number | null
   assignedTo: string | null
+  startDate: string | null
   dueDate: string | null
   completed: boolean
   subtasks: TaskSubtask[]
@@ -133,6 +135,7 @@ export interface CreateTaskInput {
   orderIndex?: number
   durationMinutes?: number | null
   assignedTo?: string | null
+  startDate?: string | null
   dueDate?: string | null
 }
 
@@ -145,6 +148,7 @@ export interface UpdateTaskInput {
   teamId?: string | null
   durationMinutes?: number | null
   assignedTo?: string | null
+  startDate?: string | null
   dueDate?: string | null
 }
 
@@ -192,6 +196,7 @@ export async function createTask(input: CreateTaskInput, options?: RequestOption
     priority: input.priority || "medium",
     order_index: input.orderIndex || 0,
     assigned_to: input.assignedTo || null,
+    start_date: input.startDate || null,
     due_date: input.dueDate || null,
   }
   if (input.teamId) payload.team_id = input.teamId
@@ -221,6 +226,7 @@ export async function updateTask(id: string, input: UpdateTaskInput, options?: R
   if (input.teamId !== undefined) payload.team_id = input.teamId
   if (input.durationMinutes !== undefined) payload.duration_minutes = input.durationMinutes
   if (input.assignedTo !== undefined) payload.assigned_to = input.assignedTo
+  if (input.startDate !== undefined) payload.start_date = input.startDate
   if (input.dueDate !== undefined) payload.due_date = input.dueDate
 
   const { res, json } = await fetchJsonWithRetry<Envelope<Task>>(`${API_BASE}/api/tasks/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }, { ...options })
@@ -313,7 +319,7 @@ export async function deleteSubtask(id: string, options?: RequestOptions): Promi
 // Task Comments
 export async function getTaskComments(taskId?: string): Promise<TaskComment[]> {
   const query = taskId ? `?task_id=${encodeURIComponent(taskId)}` : ""
-  const res = await fetch(`${API_BASE}/api/task-comments${query}`)
+  const res = await apiFetch(`${API_BASE}/api/task-comments${query}`)
   if (!res.ok) throw new Error(`Failed to fetch comments: ${res.status}`)
   const json = await res.json()
   if (!json.success) throw new Error(json.error || "Failed to fetch comments")
@@ -321,10 +327,10 @@ export async function getTaskComments(taskId?: string): Promise<TaskComment[]> {
 }
 
 export async function createTaskComment(taskId: string, body: string, createdBy?: string): Promise<TaskComment> {
-  const res = await fetch(`${API_BASE}/api/task-comments`, {
+  const res = await apiFetch(`${API_BASE}/api/task-comments`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ taskId, body, createdBy }),
+    body: JSON.stringify({ task_id: taskId, body, created_by: createdBy }),
   })
   if (!res.ok) throw new Error(`Failed to create comment: ${res.status}`)
   const json = await res.json()
@@ -333,10 +339,10 @@ export async function createTaskComment(taskId: string, body: string, createdBy?
 }
 
 export async function updateTaskComment(id: string, body: string, updatedBy?: string): Promise<TaskComment> {
-  const res = await fetch(`${API_BASE}/api/task-comments/${id}`, {
+  const res = await apiFetch(`${API_BASE}/api/task-comments/${id}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ body, updatedBy }),
+    body: JSON.stringify({ body, updated_by: updatedBy }),
   })
   if (!res.ok) throw new Error(`Failed to update comment: ${res.status}`)
   const json = await res.json()
@@ -345,14 +351,14 @@ export async function updateTaskComment(id: string, body: string, updatedBy?: st
 }
 
 export async function deleteTaskComment(id: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/api/task-comments/${id}`, { method: "DELETE" })
+  const res = await apiFetch(`${API_BASE}/api/task-comments/${id}`, { method: "DELETE" })
   if (!res.ok) throw new Error(`Failed to delete comment: ${res.status}`)
 }
 
 // Task Attachments
 export async function getTaskAttachments(taskId?: string): Promise<TaskAttachment[]> {
   const query = taskId ? `?task_id=${encodeURIComponent(taskId)}` : ""
-  const res = await fetch(`${API_BASE}/api/task-attachments${query}`)
+  const res = await apiFetch(`${API_BASE}/api/task-attachments${query}`)
   if (!res.ok) throw new Error(`Failed to fetch attachments: ${res.status}`)
   const json = await res.json()
   if (!json.success) throw new Error(json.error || "Failed to fetch attachments")
@@ -360,7 +366,7 @@ export async function getTaskAttachments(taskId?: string): Promise<TaskAttachmen
 }
 
 export async function createTaskAttachment(taskId: string, fileUrl: string, fileName: string, uploadedBy?: string): Promise<TaskAttachment> {
-  const res = await fetch(`${API_BASE}/api/task-attachments`, {
+  const res = await apiFetch(`${API_BASE}/api/task-attachments`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ taskId, fileUrl, fileName, uploadedBy }),
@@ -372,6 +378,6 @@ export async function createTaskAttachment(taskId: string, fileUrl: string, file
 }
 
 export async function deleteTaskAttachment(id: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/api/task-attachments/${id}`, { method: "DELETE" })
+  const res = await apiFetch(`${API_BASE}/api/task-attachments/${id}`, { method: "DELETE" })
   if (!res.ok) throw new Error(`Failed to delete attachment: ${res.status}`)
 }

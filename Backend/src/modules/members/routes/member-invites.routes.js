@@ -3,7 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { getAuthAdmin, getDb } from "../../../config/firebase.js";
 import { readJsonBody } from "../../../http/read-json-body.js";
 import { sendJson } from "../../../http/response.js";
-import { normalizeDoc } from "../../schema/service/schema-crud.service.js";
+import { normalizeDoc } from "../../schema/services/schema-crud.service.js";
 import { USER_PROFILES_COLLECTION } from "../../auth/profile-collection-name.js";
 import { upsertProfileFromUserRecord } from "../../auth/profile-sync.js";
 import { assertEmailCanUseMemberInviteOrPreprovision, validateEmailsForAddMembersFlow } from "../services/eligibility.js";
@@ -86,7 +86,15 @@ async function promotePendingMemberCore(db, auth, uid) {
     firebase_uid: uid,
   };
   const roleName = typeof p.role_name === "string" && p.role_name ? p.role_name : "User";
-  memberPayload.role_id = await resolveRoleIdByName(db, roleName);
+  const resolvedRoleId = await resolveRoleIdByName(db, roleName);
+  memberPayload.role_id = resolvedRoleId;
+  const rSnap = await db.collection("roles").doc(resolvedRoleId).get();
+  const canonicalRole =
+    rSnap.exists && typeof rSnap.data()?.name === "string" && rSnap.data().name.trim()
+      ? rSnap.data().name.trim()
+      : roleName;
+  memberPayload.role_name = canonicalRole;
+  memberPayload.role = canonicalRole;
   if (typeof p.pay_rate === "number" && !Number.isNaN(p.pay_rate)) memberPayload.pay_rate = p.pay_rate;
 
   const projects = await getPendingAuthProjectIds(db, uid);
@@ -299,6 +307,12 @@ export async function routeMemberInvites(req, res, url, origin) {
       const roleName = typeof row.role_name === "string" ? row.role_name : "User";
       const payRate = typeof row.pay_rate === "number" && !Number.isNaN(row.pay_rate) ? row.pay_rate : 0;
       const inviteProjects = await getInviteProjectIds(db, inv.id);
+      const roleResolvedId = await resolveRoleIdByName(db, roleName);
+      const roleDocSnap = await db.collection("roles").doc(roleResolvedId).get();
+      const canonicalInviteRole =
+        roleDocSnap.exists && typeof roleDocSnap.data()?.name === "string" && roleDocSnap.data().name.trim()
+          ? roleDocSnap.data().name.trim()
+          : roleName;
       const memberPayload = {
         id: memberId,
         first_name: email.split("@")[0] || "Member",
@@ -313,7 +327,9 @@ export async function routeMemberInvites(req, res, url, origin) {
         created_by_uid: typeof row.created_by_uid === "string" ? row.created_by_uid : "",
         updated_by: "",
         updated_at: new Date(),
-        role_id: await resolveRoleIdByName(db, roleName),
+        role_id: roleResolvedId,
+        role_name: canonicalInviteRole,
+        role: canonicalInviteRole,
         pay_rate: payRate,
         firebase_uid: uid,
       };

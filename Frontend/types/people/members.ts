@@ -1,5 +1,15 @@
 export type MemberStatus = "active" | "inactive" | "paused"
-export type MemberRole = "Admin" | "Manager" | "Employee" | "Viewer" | "Client" | "User"
+export type MemberRole =
+  | "Owner"
+  | "SuperAdmin"
+  | "Admin"
+  | "SuperManager"
+  | "Manager"
+  | "Employee"
+  | "Viewer"
+  | "Client"
+  | "User"
+  | string
 export type TrackingStatus = "online" | "active" | "tracking" | "idle" | "offline"
 export type InviteStatus = "Pending" | "Expired" | "Joined" | "Awaiting signup" | "Pending sign-in"
 
@@ -29,6 +39,8 @@ export interface Member {
   avatarColor: string
   status: MemberStatus
   role: MemberRole
+  /** Canonical role from Backend `member_roles` / `roles` enrichment. */
+  role_name?: string
   projects: number
   payment: string
   limits: string

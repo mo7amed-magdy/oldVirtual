@@ -1,6 +1,8 @@
+import { getFirebaseAuth } from "@/lib/firebase/config"
+import { extractRoleFromRecord } from "@/lib/auth/member-role-access"
 import { getApiBaseUrl } from "./url"
 import type { Member, Invite, MemberRole, MemberStatus, InviteListKind } from "@/types/people/members"
-import { extractApiError, fetchJsonWithRetry, type RequestOptions } from "./http"
+import { extractApiError, apiFetch, fetchJsonWithRetry, readJsonSafe, type RequestOptions } from "./http"
 
 const API_BASE = getApiBaseUrl()
 
@@ -61,7 +63,8 @@ function normalizeMember(input: Partial<Member> & Record<string, unknown>): Memb
     avatar: avatarUrl ? initials : asString(input.avatar) || initials,
     avatarColor: asString(input.avatarColor || input.avatar_color) || "#3b82f6",
     status: (asString(input.status, "active") as MemberStatus),
-    role: (asString(input.role, "User") as MemberRole),
+    role: extractRoleFromRecord(input) as MemberRole,
+    role_name: extractRoleFromRecord(input),
     projects: asNumber(input.projects, 0),
     payment: asString(input.payment) || (typeof input.payRate === "number" ? `$${input.payRate}/hr` : "$0/hr"),
     limits: asString(input.limits) || asString(input.weeklyLimit) || "No limit",
@@ -126,6 +129,24 @@ function normalizeInvite(input: Partial<Invite> & Record<string, unknown>): Invi
 }
 
 // API Functions
+/**
+ * Signed-in user's `members` row (`GET /api/members/current`). Provisions the row if missing.
+ */
+export async function fetchCurrentMember(): Promise<Member | null> {
+  if (!getFirebaseAuth().currentUser) return null
+  try {
+    const res = await apiFetch(`${API_BASE}/api/members/current`, { cache: "no-store" })
+    if (!res.ok) return null
+    const json = await readJsonSafe<ApiEnvelope<Member>>(res)
+    if (!json?.success) return null
+    const payload = pickPayload(json)
+    if (!payload || typeof payload !== "object") return null
+    return normalizeMember(payload as unknown as Record<string, unknown>)
+  } catch {
+    return null
+  }
+}
+
 export async function getMembers(options: RequestOptions = {}): Promise<Member[]> {
   const { res, json } = await fetchJsonWithRetry<ApiEnvelope<Member[]>>(`${API_BASE}/api/members`, {}, { ...options, retries: 1 })
   if (!res.ok) throw extractApiError(res.status, "Failed to fetch members", json)
@@ -135,11 +156,30 @@ export async function getMembers(options: RequestOptions = {}): Promise<Member[]
 }
 
 export async function getMember(id: string): Promise<Member> {
-  const res = await fetch(`${API_BASE}/api/members/${id}`)
+  const res = await apiFetch(`${API_BASE}/api/members/${id}`)
   if (!res.ok) throw new Error(`Failed to fetch member: ${res.status}`)
   const json = (await res.json()) as ApiEnvelope<Member>
   if (!json.success) throw new Error(json.error || "Failed to fetch member")
   return normalizeMember((pickPayload(json) ?? {}) as Record<string, unknown>)
+}
+
+/** Loads signed-in member; falls back to `GET /api/members/:id` when verify returned an id. */
+export async function fetchCurrentMemberWithFallback(memberId?: string): Promise<Member | null> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const member = await fetchCurrentMember()
+    if (member) return member
+    if (attempt === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 250))
+    }
+  }
+  if (memberId) {
+    try {
+      return await getMember(memberId)
+    } catch {
+      return null
+    }
+  }
+  return null
 }
 
 export interface CreateMemberInput {
@@ -167,7 +207,7 @@ export async function createMember(data: CreateMemberInput, createdBy?: string):
     createdBy,
   }
   
-  const res = await fetch(`${API_BASE}/api/members`, {
+  const res = await apiFetch(`${API_BASE}/api/members`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -190,7 +230,7 @@ export interface UpdateMemberInput {
 }
 
 export async function updateMember(id: string, data: UpdateMemberInput, updatedBy?: string): Promise<Member> {
-  const res = await fetch(`${API_BASE}/api/members/${id}`, {
+  const res = await apiFetch(`${API_BASE}/api/members/${id}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...data, updatedBy }),
@@ -202,7 +242,7 @@ export async function updateMember(id: string, data: UpdateMemberInput, updatedB
 }
 
 export async function deleteMember(id: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/api/members/${id}`, { method: "DELETE" })
+  const res = await apiFetch(`${API_BASE}/api/members/${id}`, { method: "DELETE" })
   if (!res.ok) throw new Error(`Failed to delete member: ${res.status}`)
 }
 
@@ -279,13 +319,13 @@ export type MemberProfileForm = MemberProfilePayload["info"] &
   }
 
 export async function getMemberProfile(id: string): Promise<{ form: Partial<MemberProfileForm>; member: Member }> {
-  const res = await fetch(`${API_BASE}/api/members/${id}/profile`)
+  const res = await apiFetch(`${API_BASE}/api/members/${id}/profile`)
   const json = (await res.json()) as ApiEnvelope<{ form: Partial<MemberProfileForm>; member: Member }>
   if (!res.ok || !json.success) throw new Error(json.error || `Failed to load member profile: ${res.status}`)
   const data = pickPayload(json) ?? { form: {}, member: {} as Member }
   return {
     form: (data.form ?? {}) as Partial<MemberProfileForm>,
-    member: normalizeMember((data.member ?? {}) as Record<string, unknown>),
+    member: normalizeMember((data.member ?? {}) as unknown as Record<string, unknown>),
   }
 }
 
@@ -294,7 +334,7 @@ export async function updateMemberProfile(
   payload: MemberProfilePayload,
   updatedBy?: string,
 ): Promise<{ form: Partial<MemberProfileForm>; member: Member }> {
-  const res = await fetch(`${API_BASE}/api/members/${id}/profile`, {
+  const res = await apiFetch(`${API_BASE}/api/members/${id}/profile`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...payload, updatedBy }),
@@ -304,7 +344,7 @@ export async function updateMemberProfile(
   const data = pickPayload(json) ?? { form: {}, member: {} as Member }
   return {
     form: (data.form ?? {}) as Partial<MemberProfileForm>,
-    member: normalizeMember((data.member ?? {}) as Record<string, unknown>),
+    member: normalizeMember((data.member ?? {}) as unknown as Record<string, unknown>),
   }
 }
 
@@ -335,7 +375,7 @@ export async function createInvite(data: CreateInviteInput, createdBy?: string):
     createdBy,
   }
   
-  const res = await fetch(`${API_BASE}/api/invites`, {
+  const res = await apiFetch(`${API_BASE}/api/invites`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -356,7 +396,7 @@ export async function updateInvite(id: string, data: Partial<CreateInviteInput>,
   if (data.payRate !== undefined) payload.pay_rate = data.payRate
   if (data.weeklyLimit !== undefined) payload.weekly_limit = data.weeklyLimit
 
-  const res = await fetch(`${API_BASE}/api/invites/${id}`, {
+  const res = await apiFetch(`${API_BASE}/api/invites/${id}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -382,7 +422,7 @@ export async function createInvitesBulk(
   projects: string[] = [],
   options: CreateInvitesBulkOptions = {},
 ): Promise<Invite[]> {
-  const res = await fetch(`${API_BASE}/api/invites/bulk`, {
+  const res = await apiFetch(`${API_BASE}/api/invites/bulk`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -411,7 +451,7 @@ export type OpenInviteLinkInput = {
 }
 
 export async function createOpenInviteLink(input: OpenInviteLinkInput): Promise<{ inviteUrl: string; token: string }> {
-  const res = await fetch(`${API_BASE}/api/invites/open-link`, {
+  const res = await apiFetch(`${API_BASE}/api/invites/open-link`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -446,7 +486,7 @@ export async function validateEmailsForAddMembers(
   emails: string[],
   options: { forOpenInviteLink?: boolean } = {},
 ): Promise<{ allOk: boolean; results: ValidateAddEmailResult[] }> {
-  const res = await fetch(`${API_BASE}/api/members/validate-add`, {
+  const res = await apiFetch(`${API_BASE}/api/members/validate-add`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ emails, forOpenInviteLink: options.forOpenInviteLink === true }),
@@ -474,7 +514,7 @@ export type ResolvePublicInviteResult = {
 }
 
 export async function resolvePublicInvite(token: string): Promise<ResolvePublicInviteResult> {
-  const res = await fetch(`${API_BASE}/api/public/invites/${encodeURIComponent(token)}`)
+  const res = await apiFetch(`${API_BASE}/api/public/invites/${encodeURIComponent(token)}`, {}, { requireAuth: false })
   const json = (await res.json()) as { success?: boolean; error?: string; invite?: ResolvePublicInviteResult }
   if (!res.ok) throw new Error(json.error || `Invite lookup failed: ${res.status}`)
   if (!json.success || !json.invite) throw new Error(json.error || "Invalid invite")
@@ -485,11 +525,11 @@ export async function registerViaInviteToken(
   token: string,
   body: { email: string; password: string },
 ): Promise<void> {
-  const res = await fetch(`${API_BASE}/api/public/invites/${encodeURIComponent(token)}/register`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  })
+  const res = await apiFetch(
+    `${API_BASE}/api/public/invites/${encodeURIComponent(token)}/register`,
+    { method: "POST", body: JSON.stringify(body) },
+    { requireAuth: false, json: true },
+  )
   const json = (await res.json()) as { success?: boolean; error?: string }
   if (!res.ok) throw new Error(json.error || `Registration failed: ${res.status}`)
   if (!json.success) throw new Error(json.error || "Registration failed")
@@ -512,7 +552,7 @@ export type PreprovisionMemberResult = {
 }
 
 export async function preprovisionMember(input: PreprovisionMemberInput): Promise<PreprovisionMemberResult> {
-  const res = await fetch(`${API_BASE}/api/members/preprovision`, {
+  const res = await apiFetch(`${API_BASE}/api/members/preprovision`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -538,7 +578,7 @@ export async function preprovisionMember(input: PreprovisionMemberInput): Promis
 }
 
 export async function acceptInvite(id: string, acceptedBy?: string): Promise<Invite> {
-  const res = await fetch(`${API_BASE}/api/invites/${id}/accept`, {
+  const res = await apiFetch(`${API_BASE}/api/invites/${id}/accept`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ acceptedBy }),
@@ -550,6 +590,6 @@ export async function acceptInvite(id: string, acceptedBy?: string): Promise<Inv
 }
 
 export async function deleteInvite(id: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/api/invites/${id}`, { method: "DELETE" })
+  const res = await apiFetch(`${API_BASE}/api/invites/${id}`, { method: "DELETE" })
   if (!res.ok) throw new Error(`Failed to delete invite: ${res.status}`)
 }

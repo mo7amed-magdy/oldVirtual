@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useState } from "react"
 import { useSearchParams } from "next/navigation"
-import { useAuth } from "@/components/Desktop-APP/auth-context"
+import { useAuth } from "@/components/providers/auth-context"
 import { getFirebaseAuth } from "@/lib/firebase/config"
 import { Monitor, CheckCircle2, Loader2, AlertCircle } from "lucide-react"
 import Link from "next/link"

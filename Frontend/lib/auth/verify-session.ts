@@ -1,4 +1,5 @@
 import { getApiBaseUrl } from "@/lib/api/url"
+import { bearerAuthHeaders } from "@/lib/auth/bearer-headers"
 import { handleSuspiciousAuthFailure, isSuspiciousAuthError } from "@/lib/auth/browser-state-hygiene"
 import type { User } from "firebase/auth"
 
@@ -102,7 +103,7 @@ function parseProfile(raw: unknown): AuthProfileSnapshot | undefined {
 }
 
 export type VerifyIdTokenResult =
-  | { success: true; profile?: AuthProfileSnapshot }
+  | { success: true; profile?: AuthProfileSnapshot; memberId?: string }
   | { success: false; error: string }
 
 /**
@@ -110,11 +111,16 @@ export type VerifyIdTokenResult =
  */
 export async function verifyIdTokenWithBackend(user: User): Promise<VerifyIdTokenResult> {
   const idToken = await user.getIdToken()
-  const res = await fetch(`${getApiBaseUrl()}/api/auth/verify`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ idToken }),
-  })
+  let res: Response
+  try {
+    res = await fetch(`${getApiBaseUrl()}/api/auth/verify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...bearerAuthHeaders(idToken) },
+      body: JSON.stringify({}),
+    })
+  } catch {
+    return { success: false, error: "Failed to fetch" }
+  }
   const data: unknown = await res.json().catch(() => ({}))
   if (!res.ok) {
     const err =
@@ -130,5 +136,7 @@ export async function verifyIdTokenWithBackend(user: User): Promise<VerifyIdToke
     return { success: false, error: "Invalid verify response" }
   }
   const profile = parseProfile((data as { profile?: unknown }).profile)
-  return { success: true, ...(profile ? { profile } : {}) }
+  const memberIdRaw = (data as { memberId?: unknown }).memberId
+  const memberId = typeof memberIdRaw === "string" && memberIdRaw.trim() ? memberIdRaw.trim() : undefined
+  return { success: true, ...(profile ? { profile } : {}), ...(memberId ? { memberId } : {}) }
 }

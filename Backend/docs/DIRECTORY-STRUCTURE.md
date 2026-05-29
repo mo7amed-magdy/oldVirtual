@@ -8,7 +8,7 @@ This document describes each top-level folder and the main files under `src/`. P
 |------|---------|
 | `index.js` | Application entry: loads `.env`, initializes Firebase, runs `ensureOrganizationEntities()` on startup, creates the HTTP server, handles graceful shutdown. |
 | `server.js` | Thin export of `createServer()` for tests or alternate entry points. |
-| `package.json` | Dependencies and npm scripts (`dev`, `start`, `sync:firebase-web`). |
+| `package.json` | Dependencies and npm scripts (`dev`, `start`, `sync:firebase-web`, `fix:*`, `seed:variants`). |
 | `firebase.json` | Firebase project config (deploy rules/indexes if used). |
 | `firestore.indexes.json` | Composite indexes required by queries. |
 | `.env` / `.env.example` | Runtime secrets and Firebase web config (gitignored: `.env`, `firebase-admin.local.json`, `firebase-web.local.json`). |
@@ -24,13 +24,17 @@ Human-readable documentation (not loaded at runtime).
 | `firebase-new-project.md` | Step-by-step Firebase project + Admin SDK setup. |
 | `firestore-setup.md` | Firestore indexes and local emulator notes. |
 
-## `scripts/`
+## `tooling/`
 
-Maintenance utilities run manually (not part of the HTTP server).
+**Not loaded by the HTTP server.** See [tooling/README.md](../tooling/README.md).
 
-| File | Purpose |
+| Path | Purpose |
 |------|---------|
-| `sync-firebase-web-config.mjs` | Writes `firebase-web.local.json` from `.env` web keys (`npm run sync:firebase-web`). |
+| `tooling/maintenance/` | Format, syntax scan, role reconcile/set (was `fixing/`) |
+| `tooling/seeds/` | Variant UI test fixtures (was `test-data/`) |
+| `tooling/ops/` | `sync-firebase-web-config.mjs` (`npm run sync:firebase-web`) |
+
+Legacy pointers: `fixing/README.md`, `test-data/README.md` redirect here.
 
 ## `src/app/`
 
@@ -164,7 +168,7 @@ Generic schema CRUD and catalog definitions for dynamic UI.
 | Path | Purpose |
 |------|---------|
 | `routes.js` | `/api/schema/*` |
-| `service/schema-crud.service.js` | Firestore CRUD with normalization. |
+| `services/schema-crud.service.js` | Firestore CRUD with normalization. |
 | `catalog/` | Per-entity field rules (`members`, `tasks`, `clients`, `teams`, …). |
 
 ## Conventions

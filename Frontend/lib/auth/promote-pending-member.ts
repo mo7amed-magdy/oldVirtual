@@ -1,4 +1,5 @@
 import { getApiBaseUrl } from "@/lib/api/url"
+import { bearerAuthHeaders } from "@/lib/auth/bearer-headers"
 import type { User } from "firebase/auth"
 import { parseAuthProfileSnapshot, type AuthProfileSnapshot } from "@/lib/auth/verify-session"
 
@@ -9,8 +10,8 @@ export async function promotePendingMemberAfterPasswordChange(user: User): Promi
   const idToken = await user.getIdToken()
   const res = await fetch(`${getApiBaseUrl()}/api/auth/promote-pending-member`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ idToken }),
+    headers: { "Content-Type": "application/json", ...bearerAuthHeaders(idToken) },
+    body: JSON.stringify({}),
   })
   const data: unknown = await res.json().catch(() => ({}))
   if (!res.ok) {

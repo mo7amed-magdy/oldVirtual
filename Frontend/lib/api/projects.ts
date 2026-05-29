@@ -1,5 +1,5 @@
 import { getApiBaseUrl } from "./url"
-import { extractApiError, fetchJsonWithRetry, type RequestOptions } from "./http"
+import { extractApiError, apiFetch, fetchJsonWithRetry, type RequestOptions } from "./http"
 import { isValidUuid } from "@/lib/uuid"
 
 const API_BASE = getApiBaseUrl()
@@ -140,7 +140,7 @@ export async function getProject(id: string): Promise<Project> {
 }
 
 export async function createProject(data: CreateProjectInput): Promise<Project> {
-  const res = await fetch(`${API_BASE}/api/projects`, {
+  const res = await apiFetch(`${API_BASE}/api/projects`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(toProjectPayload(data)),
@@ -152,7 +152,7 @@ export async function createProject(data: CreateProjectInput): Promise<Project> 
 }
 
 export async function updateProject(id: string, data: UpdateProjectInput): Promise<Project> {
-  const res = await fetch(`${API_BASE}/api/projects/${id}`, {
+  const res = await apiFetch(`${API_BASE}/api/projects/${id}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(toProjectPayload(data)),
@@ -164,7 +164,7 @@ export async function updateProject(id: string, data: UpdateProjectInput): Promi
 }
 
 export async function deleteProject(id: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/api/projects/${id}`, { method: "DELETE" })
+  const res = await apiFetch(`${API_BASE}/api/projects/${id}`, { method: "DELETE" })
   if (!res.ok) {
     const json = await res.json().catch(() => null)
     throw extractApiError(res.status, "Failed to delete project", json)
@@ -224,7 +224,7 @@ export async function addProjectMember(
     project_role: projectRole,
   }
   if (assignedBy && isValidUuid(assignedBy)) body.assigned_by = assignedBy
-  const res = await fetch(`${API_BASE}/api/project-members`, {
+  const res = await apiFetch(`${API_BASE}/api/project-members`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -244,7 +244,7 @@ export async function addProjectMember(
 }
 
 export async function removeProjectMember(id: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/api/project-members/${id}`, { method: "DELETE" })
+  const res = await apiFetch(`${API_BASE}/api/project-members/${id}`, { method: "DELETE" })
   if (!res.ok) {
     const json = await res.json().catch(() => null)
     throw extractApiError(res.status, "Failed to remove project member", json)

@@ -1,9 +1,9 @@
 import { apiPath } from "./path"
-import { extractApiError, fetchJsonWithRetry, type ApiEnvelope, type RequestOptions } from "./http"
+import { extractApiError, apiFetch, fetchJsonWithRetry, type ApiEnvelope, type RequestOptions } from "./http"
 
-/** Backend has no timesheet routes yet; calls return 404 until implemented. */
+/** Schema CRUD at /api/time-entries and /api/timesheets (see Backend schema catalog). */
 const TIMESHEETS_NOT_ON_BACKEND =
-  "Timesheets API is not available on the Backend yet (/api/timesheets, /api/time-entries)."
+  "Timesheets API is not available. Ensure Backend is running and schema catalog includes time-entries."
 
 function assertTimesheetsAvailable(status: number): void {
   if (status === 404) {
@@ -128,7 +128,7 @@ export async function getTimeEntries(filters?: {
 }
 
 export async function getTimeEntry(id: string): Promise<TimeEntry> {
-  const res = await fetch(apiPath(`/api/time-entries/${id}`))
+  const res = await apiFetch(apiPath(`/api/time-entries/${id}`))
   assertTimesheetsAvailable(res.status)
   if (!res.ok) throw new Error(`Failed to fetch time entry: ${res.status}`)
   const json = (await res.json()) as ApiEnvelope<unknown>
@@ -137,7 +137,7 @@ export async function getTimeEntry(id: string): Promise<TimeEntry> {
 }
 
 export async function createTimeEntry(data: CreateTimeEntryInput, createdBy?: string): Promise<TimeEntry> {
-  const res = await fetch(apiPath("/api/time-entries"), {
+  const res = await apiFetch(apiPath("/api/time-entries"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...data, member_id: data.memberId, project_id: data.projectId, task_id: data.taskId, created_by: createdBy }),
@@ -150,7 +150,7 @@ export async function createTimeEntry(data: CreateTimeEntryInput, createdBy?: st
 }
 
 export async function updateTimeEntry(id: string, data: UpdateTimeEntryInput, updatedBy?: string): Promise<TimeEntry> {
-  const res = await fetch(apiPath(`/api/time-entries/${id}`), {
+  const res = await apiFetch(apiPath(`/api/time-entries/${id}`), {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...data, project_id: data.projectId, task_id: data.taskId, updated_by: updatedBy }),
@@ -163,7 +163,7 @@ export async function updateTimeEntry(id: string, data: UpdateTimeEntryInput, up
 }
 
 export async function deleteTimeEntry(id: string): Promise<void> {
-  const res = await fetch(apiPath(`/api/time-entries/${id}`), { method: "DELETE" })
+  const res = await apiFetch(apiPath(`/api/time-entries/${id}`), { method: "DELETE" })
   assertTimesheetsAvailable(res.status)
   if (!res.ok) throw new Error(`Failed to delete time entry: ${res.status}`)
 }
@@ -195,7 +195,7 @@ export async function getTimesheets(filters?: {
 }
 
 export async function getTimesheet(id: string): Promise<Timesheet> {
-  const res = await fetch(apiPath(`/api/timesheets/${id}`))
+  const res = await apiFetch(apiPath(`/api/timesheets/${id}`))
   assertTimesheetsAvailable(res.status)
   if (!res.ok) throw new Error(`Failed to fetch timesheet: ${res.status}`)
   assertTimesheetsAvailable(res.status)
@@ -205,7 +205,7 @@ export async function getTimesheet(id: string): Promise<Timesheet> {
 }
 
 export async function submitTimesheet(id: string, submittedBy?: string): Promise<Timesheet> {
-  const res = await fetch(apiPath(`/api/timesheets/${id}/submit`), {
+  const res = await apiFetch(apiPath(`/api/timesheets/${id}/submit`), {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ submittedBy }),
@@ -218,7 +218,7 @@ export async function submitTimesheet(id: string, submittedBy?: string): Promise
 }
 
 export async function approveTimesheet(id: string, approvedBy?: string): Promise<Timesheet> {
-  const res = await fetch(apiPath(`/api/timesheets/${id}/approve`), {
+  const res = await apiFetch(apiPath(`/api/timesheets/${id}/approve`), {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ approvedBy }),
@@ -231,7 +231,7 @@ export async function approveTimesheet(id: string, approvedBy?: string): Promise
 }
 
 export async function rejectTimesheet(id: string, reason?: string, rejectedBy?: string): Promise<Timesheet> {
-  const res = await fetch(apiPath(`/api/timesheets/${id}/reject`), {
+  const res = await apiFetch(apiPath(`/api/timesheets/${id}/reject`), {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ reason, rejectedBy }),

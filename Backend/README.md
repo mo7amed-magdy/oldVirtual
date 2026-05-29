@@ -1,40 +1,55 @@
 # Virtual Tracker API (Backend)
 
-Node.js HTTP API for the Virtual Tracker desktop app. Uses Firebase Admin (Auth + Firestore).
+Node.js HTTP API for Virtual Tracker. Firebase Admin (Auth + Firestore). ESM (`"type": "module"`).
 
 ## Quick start
 
 ```bash
 cd Backend
-cp .env.example .env   # fill Firebase web + admin credentials
+cp .env.example .env   # Firebase web + admin credentials
 npm install
 npm run dev            # default port 5712
 ```
 
-See [docs/firebase-new-project.md](docs/firebase-new-project.md) for Firebase setup and [docs/firestore-setup.md](docs/firestore-setup.md) for indexes.
+Setup: [docs/firebase-new-project.md](docs/firebase-new-project.md), [docs/firestore-setup.md](docs/firestore-setup.md).
 
 ## Layout
 
-Full directory guide: **[docs/DIRECTORY-STRUCTURE.md](docs/DIRECTORY-STRUCTURE.md)**
-
 | Path | Role |
 |------|------|
-| `index.js` | Process entry: TLS dev fix, org entity bootstrap, HTTP listen |
-| `server.js` | Re-exports `createServer()` from `src/core` |
-| `src/app/` | Request router — wires `/api/*` to feature modules |
-| `src/bootstrap/` | Org-wide Firestore seeds on startup |
-| `src/config/` | Firebase Admin + feature flags (activity) |
-| `src/http/` | CORS, JSON body, response helpers |
-| `src/modules/` | Feature routes and services (auth, members, clients, …) |
-| `docs/` | Architecture and setup documentation |
-| `scripts/` | One-off maintenance scripts |
+| `index.js` | Entry: TLS dev workaround, org bootstrap, HTTP listen |
+| `server.js` | Re-exports `createServer()` |
+| **`src/`** | **Runtime API** — see [src/README.md](src/README.md) |
+| **`tooling/`** | **Not loaded by server** — maintenance, seeds, ops — see [tooling/README.md](tooling/README.md) |
+| `docs/` | Architecture, entity diagram, setup guides |
 
-Entity model and API map: [docs/entity-diagram.md](docs/entity-diagram.md).
+Full guide: [docs/DIRECTORY-STRUCTURE.md](docs/DIRECTORY-STRUCTURE.md)  
+Entity model: [docs/entity-diagram.md](docs/entity-diagram.md)
 
-## Variant test data (manual)
+## npm scripts
 
-Rich Firestore fixtures for People, Profile, and Projects UI testing live in [test-data/](test-data/). They are **not** started with the API — run explicitly:
+| Script | Purpose |
+|--------|---------|
+| `dev` / `start` | Run API |
+| `sync:firebase-web` | Pull web config into `.env` / local json |
+| `fix:all` | Format + syntax scan (`src/`; skips `tooling/` by default) |
+| `seed:variants` | Manual UI test fixtures (dev Firebase only) |
+| `role:set` | One-off member role (`-- email RoleName`) |
+| `roles:reconcile` | Align all members with `member_roles` |
+
+## Variant test data
+
+**Not started with the API.** Use an isolated Firebase project:
 
 ```bash
-node --env-file-if-exists=.env test-data/seed-variant-data.mjs
+npm run seed:variants
+npm run seed:variants -- --dry-run
 ```
+
+Details: [tooling/seeds/README.md](tooling/seeds/README.md).
+
+## Production
+
+- Set `NODE_ENV=production` and valid Firebase credentials on the host.
+- Do **not** run `seed:variants` or `roles:reconcile` against production unless intentional.
+- `compat/` is legacy surface — prefer `schema` CRUD + dedicated module routes for new features.

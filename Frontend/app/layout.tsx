@@ -2,8 +2,7 @@
 import type { Metadata } from 'next'
 import { Inter } from 'next/font/google'
 import './globals.css'
-import { ThemeProvider } from '@/components/Desktop-APP/theme-context'
-import { AuthProvider } from '@/components/Desktop-APP/auth-context'
+import { ThemeProvider, AuthProvider } from '@/components/providers'
 
 export const metadata: Metadata = {
   title: 'Virtual Tracker - Time Tracking & Productivity',

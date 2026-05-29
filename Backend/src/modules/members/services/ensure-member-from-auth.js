@@ -1,5 +1,7 @@
 import crypto from "node:crypto";
 import { dedupeMembersForFirebaseUid, ensureMemberAuthIndex } from "./member-dedupe.js";
+import { placeholderEmailForUid, resolveEmailFromUserRecord } from "./auth-user-email.js";
+import { syncMemberPrimaryRole } from "./relation-sync.js";
 
 const PENDING_AUTH = "pending_auth_members";
 const MEMBER_AUTH_INDEX = "member_auth_index";
@@ -16,16 +18,12 @@ const MEMBER_AUTH_INDEX = "member_auth_index";
  */
 export async function ensureMemberRowForUserRecord(db, userRecord) {
   const uid = userRecord.uid;
-  const emailRaw = typeof userRecord.email === "string" ? userRecord.email.trim() : "";
+  const emailRaw = resolveEmailFromUserRecord(userRecord) || placeholderEmailForUid(uid);
   const email = emailRaw.toLowerCase();
 
   const pend = await db.collection(PENDING_AUTH).doc(uid).get();
   if (pend.exists) {
     return { created: false, memberId: null, linked: false, skipped: "pending_auth" };
-  }
-
-  if (!email) {
-    return { created: false, memberId: null, linked: false, skipped: "no_email" };
   }
 
   const dedupe = await dedupeMembersForFirebaseUid(db, uid);
@@ -105,6 +103,7 @@ export async function ensureMemberRowForUserRecord(db, userRecord) {
     updated_by: "",
     updated_at: new Date(),
     firebase_uid: uid,
+    role_name: "User",
     role: "User",
   };
 
@@ -127,6 +126,8 @@ export async function ensureMemberRowForUserRecord(db, userRecord) {
     }
     throw e;
   }
+
+  await syncMemberPrimaryRole(db, memberId, "User", uid);
 
   return { created: true, memberId, linked: false };
 }

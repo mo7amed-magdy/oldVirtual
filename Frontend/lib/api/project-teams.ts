@@ -1,23 +1,7 @@
 import { getApiBaseUrl } from "./url"
-import { extractApiError, fetchJsonWithRetry } from "./http"
-import { getFirebaseAuth } from "@/lib/firebase/config"
+import { extractApiError, apiFetch, fetchJsonWithRetry } from "./http"
 
 const API_BASE = getApiBaseUrl()
-
-async function authHeaders(): Promise<HeadersInit> {
-  const headers: Record<string, string> = {}
-  try {
-    const auth = getFirebaseAuth()
-    const user = auth.currentUser
-    if (user) {
-      const token = await user.getIdToken()
-      if (token) headers.Authorization = `Bearer ${token}`
-    }
-  } catch {
-    // optional auth
-  }
-  return headers
-}
 type Envelope<T> = { success?: boolean; error?: string; data?: T }
 
 export type ProjectTeamOption = {
@@ -29,7 +13,7 @@ export type ProjectTeamOption = {
 export async function getProjectTeams(projectId: string): Promise<ProjectTeamOption[]> {
   const { res, json } = await fetchJsonWithRetry<Envelope<ProjectTeamOption[]>>(
     `${API_BASE}/api/projects/${encodeURIComponent(projectId)}/teams`,
-    { headers: await authHeaders() },
+    {},
     { retries: 1 },
   )
 
@@ -57,14 +41,17 @@ export async function ensureTeamLinkedToProject(
   const linked = await getProjectTeams(projectId)
   if (linked.some((team) => team.id === teamId)) return
 
-  const res = await fetch(`${API_BASE}/api/team-projects`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      team_id: teamId,
-      project_id: projectId,
-    }),
-  })
+  const res = await apiFetch(
+    `${API_BASE}/api/team-projects`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        team_id: teamId,
+        project_id: projectId,
+      }),
+    },
+    { json: true },
+  )
   const json = (await res.json().catch(() => null)) as Envelope<unknown>
   if (!res.ok) {
     throw extractApiError(res.status, "Failed to link team to project", json)

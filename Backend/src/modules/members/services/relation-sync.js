@@ -56,7 +56,32 @@ export async function ensureDefaultRoles(db) {
  */
 export async function syncMemberPrimaryRole(db, memberId, roleName, assignedBy = "") {
   const roleId = await resolveRoleIdByName(db, roleName);
-  const existing = await db.collection("member_roles").where("member_id", "==", memberId).get();
+  const [existing, roleDocSnap, memberDocSnap] = await Promise.all([
+    db.collection("member_roles").where("member_id", "==", memberId).get(),
+    db.collection("roles").doc(roleId).get(),
+    db.collection("members").doc(memberId).get(),
+  ]);
+
+  const roleRow = roleDocSnap.exists ? roleDocSnap.data() || {} : {};
+  const roleDisplayName =
+    typeof roleRow.name === "string" && roleRow.name.trim()
+      ? roleRow.name.trim()
+      : typeof roleName === "string"
+        ? roleName.trim()
+        : "";
+
+  const m = memberDocSnap.exists ? memberDocSnap.data() || {} : {};
+  const fn = typeof m.first_name === "string" ? m.first_name : "";
+  const ln = typeof m.last_name === "string" ? m.last_name : "";
+  const memberDisplayName = `${fn} ${ln}`.trim();
+  const workEmail = typeof m.work_email === "string" ? m.work_email : "";
+
+  const denormRoles = {
+    role_name: roleDisplayName,
+    member_name: memberDisplayName,
+    member_work_email: workEmail,
+  };
+
   const batch = db.batch();
   let hasRole = false;
   for (const doc of existing.docs) {
@@ -72,12 +97,162 @@ export async function syncMemberPrimaryRole(db, memberId, roleName, assignedBy =
       id,
       member_id: memberId,
       role_id: roleId,
+      ...denormRoles,
       assigned_at: new Date(),
-      assigned_by: assignedBy,
+      assigned_by: assignedBy || "",
     });
   }
   await batch.commit();
+
+  const mrAfter = await db.collection("member_roles").where("member_id", "==", memberId).get();
+  if (!mrAfter.empty) {
+    const patchBatch = db.batch();
+    for (const d of mrAfter.docs) {
+      patchBatch.update(d.ref, denormRoles);
+    }
+    await patchBatch.commit();
+  }
+
+  const memberMerge = {
+    role_id: roleId,
+    role_name: roleDisplayName,
+    role: roleDisplayName,
+    updated_at: new Date(),
+  };
+  if (assignedBy) memberMerge.updated_by = assignedBy;
+  await db.collection("members").doc(memberId).set(memberMerge, { merge: true });
+
   return roleId;
+}
+
+/**
+ * @param {import("firebase-admin/firestore").Firestore} db
+ */
+async function loadRoleNameById(db) {
+  const snap = await db.collection("roles").limit(100).get();
+  return new Map(
+    snap.docs.map((doc) => {
+      const row = doc.data() || {};
+      return [doc.id, typeof row.name === "string" ? row.name.trim() : ""];
+    }),
+  );
+}
+
+/**
+ * @param {string} roleId
+ * @param {Map<string, string>} roleNameById
+ */
+function roleNameFromId(roleId, roleNameById) {
+  if (!roleId) return "";
+  return roleNameById.get(roleId) || "";
+}
+
+/** Higher rank wins when `members.role` and `member_roles` disagree (e.g. auto-provision wrote `User`). */
+const ROLE_PRIVILEGE_RANK = {
+  superadmin: 100,
+  admin: 90,
+  owner: 85,
+  supermanager: 80,
+  supermanger: 80,
+  manager: 70,
+  client: 60,
+  employee: 50,
+  viewer: 40,
+  user: 10,
+};
+
+/**
+ * @param {string} roleName
+ */
+function normalizeRoleKey(roleName) {
+  return typeof roleName === "string" ? roleName.trim().toLowerCase().replace(/\s+/g, "") : "";
+}
+
+/**
+ * @param {string} roleName
+ */
+function rolePrivilegeRank(roleName) {
+  const key = normalizeRoleKey(roleName);
+  if (!key) return -1;
+  return ROLE_PRIVILEGE_RANK[key] ?? 35;
+}
+
+/**
+ * @param {string[]} candidates
+ */
+export function pickHighestPrivilegeRoleName(candidates) {
+  let bestName = "";
+  let bestRank = -1;
+  for (const candidate of candidates) {
+    if (typeof candidate !== "string") continue;
+    const trimmed = candidate.trim();
+    if (!trimmed) continue;
+    const rank = rolePrivilegeRank(trimmed);
+    if (rank > bestRank) {
+      bestRank = rank;
+      bestName = trimmed;
+    }
+  }
+  return bestName || "User";
+}
+
+/**
+ * Resolve the canonical primary role for a member from `members` + `member_roles` (+ `roles`).
+ * When sources disagree, keeps the highest-privilege name (so seed `member_roles` beats stale `User` on `members`).
+ *
+ * @param {Record<string, unknown>} memberData
+ * @param {Array<Record<string, unknown>>} memberRoleRows
+ * @param {Map<string, string>} roleNameById
+ */
+export function pickCanonicalPrimaryRoleName(memberData, memberRoleRows, roleNameById) {
+  const memberRoleId = typeof memberData.role_id === "string" ? memberData.role_id : "";
+  const candidates = [];
+
+  const memberRoleName =
+    (typeof memberData.role_name === "string" && memberData.role_name.trim()) ||
+    (typeof memberData.role === "string" && memberData.role.trim()) ||
+    roleNameFromId(memberRoleId, roleNameById);
+  if (memberRoleName) candidates.push(memberRoleName);
+
+  let mrRoleId = "";
+  for (const row of memberRoleRows) {
+    const rowRoleId = typeof row.role_id === "string" ? row.role_id : "";
+    const stored = typeof row.role_name === "string" && row.role_name.trim() ? row.role_name.trim() : "";
+    const resolved = stored || roleNameFromId(rowRoleId, roleNameById);
+    if (resolved) candidates.push(resolved);
+    if (!mrRoleId && rowRoleId) mrRoleId = rowRoleId;
+  }
+
+  const name = pickHighestPrivilegeRoleName(candidates);
+  const roleId =
+    name === memberRoleName && memberRoleId
+      ? memberRoleId
+      : mrRoleId || memberRoleId;
+  return { name, roleId };
+}
+
+/**
+ * Force `members` and `member_roles` (and `roles`) to agree on one primary role.
+ * Safe to call after login, profile save, or schema edits.
+ *
+ * @param {import("firebase-admin/firestore").Firestore} db
+ * @param {string} memberId
+ * @param {string} [assignedBy]
+ * @returns {Promise<string|null>} canonical role_id
+ */
+export async function alignMemberRoleTables(db, memberId, assignedBy = "role-align") {
+  if (!memberId) return null;
+  const [memberSnap, mrSnap, roleNameById] = await Promise.all([
+    db.collection("members").doc(memberId).get(),
+    db.collection("member_roles").where("member_id", "==", memberId).get(),
+    loadRoleNameById(db),
+  ]);
+  if (!memberSnap.exists) return null;
+
+  const memberData = memberSnap.data() || {};
+  const mrRows = mrSnap.docs.map((d) => d.data() || {});
+  const { name } = pickCanonicalPrimaryRoleName(memberData, mrRows, roleNameById);
+  return syncMemberPrimaryRole(db, memberId, name, assignedBy);
 }
 
 /**
@@ -267,22 +442,42 @@ export async function enrichMembersWithRoleNames(db, members) {
   const roleNameById = new Map(
     rolesSnap.docs.map((doc) => {
       const row = doc.data() || {};
-      return [doc.id, typeof row.name === "string" ? row.name : ""];
+      return [doc.id, typeof row.name === "string" ? row.name.trim() : ""];
     }),
   );
-  const roleByMember = new Map();
+  const roleNamesByMember = new Map();
+  const roleIdByMember = new Map();
   for (const doc of memberRolesSnap.docs) {
     const row = doc.data() || {};
     const memberId = typeof row.member_id === "string" ? row.member_id : "";
     const roleId = typeof row.role_id === "string" ? row.role_id : "";
     if (!memberIdSet.has(memberId) || !roleId) continue;
-    const roleName = roleNameById.get(roleId);
-    if (roleName) roleByMember.set(memberId, roleName);
+    roleIdByMember.set(memberId, roleId);
+    const storedName = typeof row.role_name === "string" && row.role_name.trim() ? row.role_name.trim() : "";
+    const roleNameResolved = storedName || roleNameById.get(roleId);
+    if (!roleNameResolved) continue;
+    const list = roleNamesByMember.get(memberId) || [];
+    list.push(roleNameResolved);
+    roleNamesByMember.set(memberId, list);
   }
-  return members.map((member) => ({
-    ...member,
-    role: roleByMember.get(member.id) || member.role || "User",
-  }));
+  return members.map((member) => {
+    const fromMemberDoc =
+      (typeof member.role_name === "string" && member.role_name.trim())
+        ? member.role_name.trim()
+        : typeof member.role === "string" && member.role.trim()
+          ? member.role.trim()
+          : "";
+    const fromMemberRoles = roleNamesByMember.get(member.id) || [];
+    const resolvedRole = pickHighestPrivilegeRoleName([fromMemberDoc, ...fromMemberRoles]);
+    const roleId =
+      (typeof member.role_id === "string" && member.role_id) || roleIdByMember.get(member.id) || "";
+    return {
+      ...member,
+      role: resolvedRole,
+      role_name: resolvedRole,
+      role_id: roleId,
+    };
+  });
 }
 
 /**

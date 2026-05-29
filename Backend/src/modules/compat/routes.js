@@ -2,13 +2,14 @@ import crypto from "node:crypto";
 import { getAuthAdmin } from "../../config/firebase.js";
 import { sendJson } from "../../http/response.js";
 import { readJsonBody } from "../../http/read-json-body.js";
-import { normalizeDoc } from "../schema/service/schema-crud.service.js";
+import { normalizeDoc } from "../schema/services/schema-crud.service.js";
 import { assertEmailCanUseMemberInviteOrPreprovision } from "../members/services/eligibility.js";
 import {
   cascadeDeleteMemberRelations,
   enrichMembersWithRoleNames,
   resolveRoleIdByName,
   syncInviteProjects,
+  alignMemberRoleTables,
   syncMemberPrimaryRole,
   syncProjectMembersForMember,
 } from "../members/services/relation-sync.js";
@@ -18,6 +19,7 @@ import {
   updateMemberProfile,
   upsertMemberFormSnapshot,
 } from "../members/services/member-profile.service.js";
+import { ensureMemberLinkedRecordsForUserRecord } from "../members/services/ensure-member-linked-records.js";
 
 function parseWithVersion(pathname, base) {
   const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -127,6 +129,7 @@ function mapLegacyMember(doc, profilePhotoUrl = "") {
       .toUpperCase() || "??";
   return {
     ...normalizeDoc(doc),
+    firebaseUid: typeof doc.firebase_uid === "string" ? doc.firebase_uid : "",
     name,
     email: doc.work_email || doc.personal_email || "",
     personalEmail: typeof doc.personal_email === "string" ? doc.personal_email : "",
@@ -139,7 +142,9 @@ function mapLegacyMember(doc, profilePhotoUrl = "") {
     avatarColor: typeof doc.avatar_color === "string" ? doc.avatar_color : "#3b82f6",
     lastIp: doc.ip_address || "",
     trackingStatus: effectiveTrackingStatusFromDoc(doc),
-    role: doc.role || "User",
+    role: doc.role_name || doc.role || "User",
+    role_name: doc.role_name || doc.role || "User",
+    role_id: typeof doc.role_id === "string" ? doc.role_id : "",
     payment: doc.pay_rate ? `$${doc.pay_rate}/hr` : "",
     limits:
       doc.weekly_limit == null || doc.weekly_limit === ""
@@ -210,11 +215,31 @@ export async function routeCompatibility(req, res, url, db, origin) {
     const decoded = await auth.verifyIdToken(token);
     let snap = await db.collection("members").where("firebase_uid", "==", decoded.uid).limit(1).get();
     if (snap.empty && typeof decoded.email === "string" && decoded.email) {
-      snap = await db.collection("members").where("work_email", "==", decoded.email).limit(1).get();
+      snap = await db.collection("members").where("work_email", "==", decoded.email.trim().toLowerCase()).limit(1).get();
+    }
+    if (snap.empty) {
+      const indexSnap = await db.collection("member_auth_index").doc(decoded.uid).get();
+      const indexedId =
+        indexSnap.exists && typeof indexSnap.data()?.member_id === "string" ? indexSnap.data().member_id : "";
+      if (indexedId) {
+        const indexedDoc = await db.collection("members").doc(indexedId).get();
+        if (indexedDoc.exists) snap = { empty: false, docs: [indexedDoc] };
+      }
+    }
+    if (snap.empty) {
+      const userRecord = await auth.getUser(decoded.uid);
+      await ensureMemberLinkedRecordsForUserRecord(db, userRecord);
+      snap = await db.collection("members").where("firebase_uid", "==", decoded.uid).limit(1).get();
+      if (snap.empty && typeof decoded.email === "string" && decoded.email) {
+        snap = await db.collection("members").where("work_email", "==", decoded.email.trim().toLowerCase()).limit(1).get();
+      }
     }
     if (snap.empty) return sendJson(res, origin, 404, { success: false, error: "Member not found" }), true;
     const doc = snap.docs[0];
-    const [member] = await mapMembersWithProfilePhotos(db, [doc]);
+    await alignMemberRoleTables(db, doc.id, decoded.uid);
+    const refreshed = await db.collection("members").doc(doc.id).get();
+    const memberDoc = refreshed.exists ? refreshed : doc;
+    const [member] = await mapMembersWithProfilePhotos(db, [memberDoc]);
     let enriched = await enrichMembersWithRoleNames(db, [member]);
     enriched = await enrichMembersWithRelations(db, enriched);
     sendJson(res, origin, 200, { success: true, data: enriched[0] });
@@ -263,7 +288,15 @@ export async function routeCompatibility(req, res, url, db, origin) {
       updated_at: new Date(),
     };
     if (typeof body.role === "string") {
-      payload.role_id = await resolveRoleIdByName(db, body.role);
+      const rid = await resolveRoleIdByName(db, body.role);
+      payload.role_id = rid;
+      const rSnap = await db.collection("roles").doc(rid).get();
+      const canonical =
+        rSnap.exists && typeof rSnap.data()?.name === "string" && rSnap.data().name.trim()
+          ? rSnap.data().name.trim()
+          : body.role.trim();
+      payload.role_name = canonical;
+      payload.role = canonical;
     }
     if (typeof body.payRate === "number") payload.pay_rate = body.payRate;
     if (typeof body.payPeriod === "string") payload.pay_period = body.payPeriod;
@@ -363,7 +396,15 @@ export async function routeCompatibility(req, res, url, db, origin) {
     if (typeof body.lastIp === "string") updates.ip_address = body.lastIp;
     if (typeof body.updatedBy === "string") updates.updated_by = body.updatedBy;
     if (typeof body.role === "string") {
-      updates.role_id = await resolveRoleIdByName(db, body.role);
+      const rid = await resolveRoleIdByName(db, body.role);
+      updates.role_id = rid;
+      const rSnap = await db.collection("roles").doc(rid).get();
+      const canonical =
+        rSnap.exists && typeof rSnap.data()?.name === "string" && rSnap.data().name.trim()
+          ? rSnap.data().name.trim()
+          : body.role.trim();
+      updates.role_name = canonical;
+      updates.role = canonical;
     }
     if (typeof body.payRate === "number") updates.pay_rate = body.payRate;
     if (typeof body.payPeriod === "string") updates.pay_period = body.payPeriod;
@@ -371,8 +412,23 @@ export async function routeCompatibility(req, res, url, db, origin) {
     if (typeof body.trackingStatus === "string") updates.tracking_status = body.trackingStatus;
     updates.updated_at = new Date();
     await db.collection("members").doc(id).update(updates);
-    if (typeof body.role === "string") {
-      await syncMemberPrimaryRole(db, id, body.role, typeof body.updatedBy === "string" ? body.updatedBy : "");
+    const nextDoc = await db.collection("members").doc(id).get();
+    const row = nextDoc.exists ? nextDoc.data() || {} : {};
+    const syncRoleName =
+      typeof body.role === "string"
+        ? body.role.trim()
+        : typeof row.role_name === "string" && row.role_name.trim()
+          ? row.role_name.trim()
+          : typeof row.role === "string" && row.role.trim()
+            ? row.role.trim()
+            : "User";
+    const shouldRefreshMemberRoles =
+      typeof body.role === "string" ||
+      updates.first_name !== undefined ||
+      updates.last_name !== undefined ||
+      updates.work_email !== undefined;
+    if (shouldRefreshMemberRoles) {
+      await syncMemberPrimaryRole(db, id, syncRoleName, typeof body.updatedBy === "string" ? body.updatedBy : "");
     }
     const next = await db.collection("members").doc(id).get();
     let mapped = mapLegacyMember({ id: next.id, ...next.data() });

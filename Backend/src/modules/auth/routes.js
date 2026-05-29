@@ -1,4 +1,5 @@
 import { getAuthAdmin, getDb, readFirebaseWebConfigFromEnv } from "../../config/firebase.js";
+import { readIdToken } from "../../http/auth-token.js";
 import { readJsonBody } from "../../http/read-json-body.js";
 import { sendJson } from "../../http/response.js";
 import { upsertProfileFromUserRecord } from "./profile-sync.js";
@@ -6,6 +7,7 @@ import { patchProfileSettings } from "./profile-settings.js";
 import { clearProfileAvatar, setProfileAvatarFromUpload, stripBase64DataUrl } from "./profile-avatar.js";
 import { promotePendingMemberCore } from "../members/routes/member-invites.routes.js";
 import { ensureMemberLinkedRecordsForUserRecord } from "../members/services/ensure-member-linked-records.js";
+import { alignMemberRoleTables } from "../members/services/relation-sync.js";
 
 /**
  * @param {import("node:http").IncomingMessage} req
@@ -31,9 +33,9 @@ export async function routeAuth(req, res, url, origin) {
       sendJson(res, origin, 400, { success: false, error: e instanceof Error ? e.message : "Invalid body" });
       return true;
     }
-    const idToken = typeof body.idToken === "string" ? body.idToken : "";
+    const idToken = readIdToken(req, url, body);
     if (!idToken) {
-      sendJson(res, origin, 400, { success: false, error: "body.idToken is required" });
+      sendJson(res, origin, 401, { success: false, error: "Authorization Bearer token is required" });
       return true;
     }
     try {
@@ -80,33 +82,32 @@ export async function routeAuth(req, res, url, origin) {
       sendJson(res, origin, 400, { success: false, error: e instanceof Error ? e.message : "Invalid body" });
       return true;
     }
-    const idToken = typeof body.idToken === "string" ? body.idToken : "";
+    const idToken = readIdToken(req, url, body);
     if (!idToken) {
-      sendJson(res, origin, 400, { success: false, error: "body.idToken is required" });
+      sendJson(res, origin, 401, { success: false, error: "Authorization Bearer token is required" });
       return true;
     }
     try {
       const decoded = await auth.verifyIdToken(idToken);
-      let profile = null;
-      try {
-        const userRecord = await auth.getUser(decoded.uid);
-        const db = getDb();
-        /** Creates `User_profiles/{uid}` on first sign-in and refreshes from Auth on each verify. */
-        if (db) {
-          profile = await upsertProfileFromUserRecord(db, userRecord);
-          try {
-            await ensureMemberLinkedRecordsForUserRecord(db, userRecord);
-          } catch (memberErr) {
-            console.warn("[auth/verify] ensure member-linked records failed:", memberErr instanceof Error ? memberErr.message : memberErr);
-          }
-        }
-      } catch (syncErr) {
-        console.warn("[auth/verify] profile sync failed:", syncErr instanceof Error ? syncErr.message : syncErr);
+      const db = getDb();
+      if (!db) {
+        sendJson(res, origin, 503, { success: false, error: "Firestore is not configured." });
+        return true;
+      }
+      const userRecord = await auth.getUser(decoded.uid);
+      /** `User_profiles/{uid}` + `members` row (and related profile entities) on every successful verify. */
+      const profile = await upsertProfileFromUserRecord(db, userRecord);
+      const memberBootstrap = await ensureMemberLinkedRecordsForUserRecord(db, userRecord);
+      if (!memberBootstrap.memberId && memberBootstrap.skipped !== "pending_auth") {
+        console.warn("[auth/verify] member bootstrap incomplete:", memberBootstrap);
+      } else if (memberBootstrap.memberId) {
+        await alignMemberRoleTables(db, memberBootstrap.memberId, decoded.uid);
       }
       sendJson(res, origin, 200, {
         success: true,
         user: { uid: decoded.uid, email: decoded.email || null, emailVerified: Boolean(decoded.email_verified) },
         profile,
+        memberId: memberBootstrap.memberId,
       });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Invalid or expired token";
@@ -129,9 +130,9 @@ export async function routeAuth(req, res, url, origin) {
       sendJson(res, origin, 400, { success: false, error: e instanceof Error ? e.message : "Invalid body" });
       return true;
     }
-    const idToken = typeof body.idToken === "string" ? body.idToken : "";
+    const idToken = readIdToken(req, url, body);
     if (!idToken) {
-      sendJson(res, origin, 400, { success: false, error: "body.idToken is required" });
+      sendJson(res, origin, 401, { success: false, error: "Authorization Bearer token is required" });
       return true;
     }
     const raw = typeof body.trackingStatus === "string" ? body.trackingStatus.trim().toLowerCase() : "idle";
@@ -187,9 +188,9 @@ export async function routeAuth(req, res, url, origin) {
       sendJson(res, origin, 400, { success: false, error: e instanceof Error ? e.message : "Invalid body" });
       return true;
     }
-    const idToken = typeof body.idToken === "string" ? body.idToken : "";
+    const idToken = readIdToken(req, url, body);
     if (!idToken) {
-      sendJson(res, origin, 400, { success: false, error: "body.idToken is required" });
+      sendJson(res, origin, 401, { success: false, error: "Authorization Bearer token is required" });
       return true;
     }
     try {
@@ -231,9 +232,9 @@ export async function routeAuth(req, res, url, origin) {
       sendJson(res, origin, 400, { success: false, error: e instanceof Error ? e.message : "Invalid body" });
       return true;
     }
-    const idToken = typeof body.idToken === "string" ? body.idToken : "";
+    const idToken = readIdToken(req, url, body);
     if (!idToken) {
-      sendJson(res, origin, 400, { success: false, error: "body.idToken is required" });
+      sendJson(res, origin, 401, { success: false, error: "Authorization Bearer token is required" });
       return true;
     }
     try {
@@ -371,7 +372,7 @@ export async function routeAuth(req, res, url, origin) {
         .where("email", "==", email)
         .limit(1)
         .get();
-      
+
       const exists = !membersSnapshot.empty;
       sendJson(res, origin, 200, { success: true, exists });
     } catch (e) {

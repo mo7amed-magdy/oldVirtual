@@ -13,6 +13,7 @@ export const taskSchemas = [
       order_index: "int",
       duration_minutes: "int",
       assigned_to: "uuid",
+      start_date: "timestamp",
       due_date: "timestamp",
       created_at: "timestamp",
       updated_at: "timestamp",

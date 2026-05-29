@@ -105,11 +105,7 @@ export async function ensureMemberScopedEntities(db, { memberId, memberData = {}
   const now = () => new Date();
 
   const roleName = memberRoleName(memberData);
-  const roleId = await syncMemberPrimaryRole(db, memberId, roleName, actor);
-  await db.collection("members").doc(memberId).set(
-    { role_id: roleId, role: roleName, updated_at: now(), updated_by: actor },
-    { merge: true },
-  );
+  await syncMemberPrimaryRole(db, memberId, roleName, actor);
 
   if (!(skipOnboardingForOwner && isOwnerRole(memberData?.role))) {
     const onboarding = await ensureSingleByMemberId(db, "member_onboarding", memberId, () => ({

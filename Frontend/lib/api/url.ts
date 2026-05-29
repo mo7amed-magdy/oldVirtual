@@ -1,7 +1,10 @@
-/** Base URL for the Node API (no trailing slash). */
+/** Base URL for the Node API (no trailing slash). Empty string = same-origin (dev proxy in next.config). */
 export function getApiBaseUrl(): string {
-  const raw = process.env.NEXT_PUBLIC_API_URL?.trim()
-  if (raw) return raw.replace(/\/$/, "")
+  const configured = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/$/, "")
+  if (typeof window !== "undefined" && process.env.NODE_ENV === "development") {
+    return ""
+  }
+  if (configured) return configured
   if (typeof window !== "undefined") {
     return "http://localhost:5712"
   }

@@ -1,8 +1,8 @@
-import { extractApiError, readJsonSafe, fetchJsonWithRetry, type ApiEnvelope } from "./http"
+import { extractApiError, readJsonSafe, apiFetch, fetchJsonWithRetry, type ApiEnvelope } from "./http"
 import { apiPath } from "./path"
 import { resolveCurrentMemberId } from "./current-member"
 import { isValidUuid } from "@/lib/uuid"
-import type { ClientEditLoadedState, ClientFormData } from "@/components/Desktop-APP/Projects/clients/types"
+import type { ClientEditLoadedState, ClientFormData } from "@/components/projects/clients/types"
 
 // Types (API response / list shape)
 export interface Client {
@@ -116,7 +116,7 @@ export async function createClientWithDetails(
   userId?: string,
 ): Promise<Client> {
   const actorId = userId && isValidUuid(userId) ? userId : await resolveCurrentMemberId()
-  const res = await fetch(apiPath("/api/clients/with-details"), {
+  const res = await apiFetch(apiPath("/api/clients/with-details"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(buildDetailsBody(data, undefined, actorId)),
@@ -136,7 +136,7 @@ export async function updateClientWithDetails(
 ): Promise<Client> {
   const actorId =
     actorMemberId && isValidUuid(actorMemberId) ? actorMemberId : await resolveCurrentMemberId()
-  const res = await fetch(apiPath(`/api/clients/${encodeURIComponent(clientId)}/with-details`), {
+  const res = await apiFetch(apiPath(`/api/clients/${encodeURIComponent(clientId)}/with-details`), {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(buildDetailsBody(data, options, actorId)),
@@ -169,7 +169,7 @@ export async function updateClient(
   if (data.status !== undefined) body.status = data.status
   if (actorId) body.updated_by = actorId
 
-  const res = await fetch(apiPath(`/api/clients/${id}`), {
+  const res = await apiFetch(apiPath(`/api/clients/${id}`), {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -181,6 +181,6 @@ export async function updateClient(
 }
 
 export async function deleteClient(id: string): Promise<void> {
-  const res = await fetch(apiPath(`/api/clients/${id}`), { method: "DELETE" })
+  const res = await apiFetch(apiPath(`/api/clients/${id}`), { method: "DELETE" })
   if (!res.ok) throw new Error(`Failed to delete client: ${res.status}`)
 }

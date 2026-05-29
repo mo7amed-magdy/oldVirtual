@@ -1,4 +1,4 @@
-import { NAV_SECTIONS, getPageLabel, getSectionForPage, type NavSection } from "@/components/Desktop-APP/nav-sections"
+import { NAV_SECTIONS, getPageLabel, getSectionForPage, type NavSection } from "@/components/layout/nav-sections"
 import { REPORTS_POPULAR, REPORTS_SECTIONS } from "@/constants/reports/reports-hub-data"
 import { SHIFT_STYLE_HUB_REPORTS } from "@/constants/reports/hub-shift-style-reports"
 import { APP_UI_SEARCH_ENTRIES } from "./app-search-ui-catalog"

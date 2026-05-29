@@ -2,7 +2,16 @@
 export { getApiBaseUrl } from "./url"
 export { apiPath } from "./path"
 export { resolveCurrentMemberId } from "./current-member"
-export { type ApiEnvelope, pickEnvelopePayload } from "./http"
+export {
+  type ApiEnvelope,
+  type ApiFetchOptions,
+  type RequestOptions,
+  pickEnvelopePayload,
+  apiFetch,
+  apiAuthHeaders,
+  getApiAuthToken,
+  fetchJsonWithRetry,
+} from "./http"
 
 // Clients API
 export * from "./clients"
@@ -10,6 +19,7 @@ export * from "./client-form"
 
 // Projects API
 export * from "./projects"
+export * from "./project-overview"
 export * from "./project-details"
 export * from "./project-form"
 export * from "./project-teams"
@@ -38,6 +48,7 @@ export * from "./organization-fields"
 
 // Teams API
 export * from "./teams"
+export * from "./bootstrap-prefetch"
 
 // HTTP helpers
 export * from "./http"

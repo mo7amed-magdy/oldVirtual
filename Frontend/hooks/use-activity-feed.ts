@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { fetchActivityFeed } from "@/lib/api/activity"
-import { useAuth } from "@/components/Desktop-APP/auth-context"
+import { useAuth } from "@/components/providers/auth-context"
 
 export interface ActivityMemberOption {
   id: string

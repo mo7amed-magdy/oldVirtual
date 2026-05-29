@@ -1,3 +1,4 @@
+import { apiFetch } from "./http"
 import { getApiBaseUrl } from "./url"
 
 const API_BASE = getApiBaseUrl()
@@ -9,14 +10,14 @@ export interface OrganizationFieldOption {
 }
 
 export async function getOrganizationFieldOptions(type: string): Promise<OrganizationFieldOption[]> {
-  const res = await fetch(`${API_BASE}/api/organization-field-options?type=${encodeURIComponent(type)}`)
+  const res = await apiFetch(`${API_BASE}/api/organization-field-options?type=${encodeURIComponent(type)}`)
   if (!res.ok) return []
   const json = (await res.json()) as { success?: boolean; options?: OrganizationFieldOption[]; data?: OrganizationFieldOption[] }
   return json.options ?? json.data ?? []
 }
 
 export async function createOrganizationFieldOption(payload: Record<string, unknown>): Promise<OrganizationFieldOption | null> {
-  const res = await fetch(`${API_BASE}/api/organization-field-options`, {
+  const res = await apiFetch(`${API_BASE}/api/organization-field-options`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),

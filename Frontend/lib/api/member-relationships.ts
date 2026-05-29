@@ -1,3 +1,4 @@
+import { apiFetch } from "./http"
 import { getApiBaseUrl } from "./url"
 
 const API_BASE = getApiBaseUrl()
@@ -26,7 +27,7 @@ export interface ConnectedMembers {
  * Get all ancestors of a member (who added them, up the tree)
  */
 export async function getMemberAncestors(memberId: string): Promise<TreeNode[]> {
-  const res = await fetch(`${API_BASE}/api/member-relationships/${encodeURIComponent(memberId)}/ancestors`)
+  const res = await apiFetch(`${API_BASE}/api/member-relationships/${encodeURIComponent(memberId)}/ancestors`)
   if (!res.ok) throw new Error(`Failed to fetch ancestors: ${res.status}`)
   const json = await res.json()
   if (!json.success) throw new Error(json.error || "Failed to fetch ancestors")
@@ -38,7 +39,7 @@ export async function getMemberAncestors(memberId: string): Promise<TreeNode[]> 
  */
 export async function getMemberDescendants(memberId: string, maxDepth?: number): Promise<TreeNode[]> {
   const params = maxDepth ? `?maxDepth=${maxDepth}` : ""
-  const res = await fetch(`${API_BASE}/api/member-relationships/${encodeURIComponent(memberId)}/descendants${params}`)
+  const res = await apiFetch(`${API_BASE}/api/member-relationships/${encodeURIComponent(memberId)}/descendants${params}`)
   if (!res.ok) throw new Error(`Failed to fetch descendants: ${res.status}`)
   const json = await res.json()
   if (!json.success) throw new Error(json.error || "Failed to fetch descendants")
@@ -49,7 +50,7 @@ export async function getMemberDescendants(memberId: string, maxDepth?: number):
  * Get the full tree path from root to this member
  */
 export async function getMemberTreePath(memberId: string): Promise<string[]> {
-  const res = await fetch(`${API_BASE}/api/member-relationships/${encodeURIComponent(memberId)}/tree-path`)
+  const res = await apiFetch(`${API_BASE}/api/member-relationships/${encodeURIComponent(memberId)}/tree-path`)
   if (!res.ok) throw new Error(`Failed to fetch tree path: ${res.status}`)
   const json = await res.json()
   if (!json.success) throw new Error(json.error || "Failed to fetch tree path")
@@ -60,7 +61,7 @@ export async function getMemberTreePath(memberId: string): Promise<string[]> {
  * Get the root (top-most ancestor) of a member's tree
  */
 export async function getMemberRoot(memberId: string): Promise<string | null> {
-  const res = await fetch(`${API_BASE}/api/member-relationships/${encodeURIComponent(memberId)}/root`)
+  const res = await apiFetch(`${API_BASE}/api/member-relationships/${encodeURIComponent(memberId)}/root`)
   if (!res.ok) throw new Error(`Failed to fetch root: ${res.status}`)
   const json = await res.json()
   if (!json.success) throw new Error(json.error || "Failed to fetch root")
@@ -71,7 +72,7 @@ export async function getMemberRoot(memberId: string): Promise<string | null> {
  * Get all members connected in the same tree
  */
 export async function getConnectedMembers(memberId: string): Promise<ConnectedMembers> {
-  const res = await fetch(`${API_BASE}/api/member-relationships/${encodeURIComponent(memberId)}/connected`)
+  const res = await apiFetch(`${API_BASE}/api/member-relationships/${encodeURIComponent(memberId)}/connected`)
   if (!res.ok) throw new Error(`Failed to fetch connected members: ${res.status}`)
   const json = await res.json()
   if (!json.success) throw new Error(json.error || "Failed to fetch connected members")
@@ -82,7 +83,7 @@ export async function getConnectedMembers(memberId: string): Promise<ConnectedMe
  * Get the full nested tree structure starting from a member
  */
 export async function getMemberTree(memberId: string): Promise<MemberTree> {
-  const res = await fetch(`${API_BASE}/api/member-relationships/${encodeURIComponent(memberId)}/tree`)
+  const res = await apiFetch(`${API_BASE}/api/member-relationships/${encodeURIComponent(memberId)}/tree`)
   if (!res.ok) throw new Error(`Failed to fetch tree: ${res.status}`)
   const json = await res.json()
   if (!json.success) throw new Error(json.error || "Failed to fetch tree")
@@ -93,7 +94,7 @@ export async function getMemberTree(memberId: string): Promise<MemberTree> {
  * Get the direct parent of a member
  */
 export async function getMemberParent(memberId: string): Promise<TreeNode | null> {
-  const res = await fetch(`${API_BASE}/api/member-relationships/${encodeURIComponent(memberId)}/parent`)
+  const res = await apiFetch(`${API_BASE}/api/member-relationships/${encodeURIComponent(memberId)}/parent`)
   if (!res.ok) throw new Error(`Failed to fetch parent: ${res.status}`)
   const json = await res.json()
   if (!json.success) throw new Error(json.error || "Failed to fetch parent")
@@ -104,7 +105,7 @@ export async function getMemberParent(memberId: string): Promise<TreeNode | null
  * Get direct children of a member
  */
 export async function getMemberChildren(memberId: string): Promise<TreeNode[]> {
-  const res = await fetch(`${API_BASE}/api/member-relationships/${encodeURIComponent(memberId)}/children`)
+  const res = await apiFetch(`${API_BASE}/api/member-relationships/${encodeURIComponent(memberId)}/children`)
   if (!res.ok) throw new Error(`Failed to fetch children: ${res.status}`)
   const json = await res.json()
   if (!json.success) throw new Error(json.error || "Failed to fetch children")
@@ -116,7 +117,7 @@ export async function getMemberChildren(memberId: string): Promise<TreeNode[]> {
  */
 export async function checkIsAncestor(ancestorId: string, descendantId: string): Promise<boolean> {
   const params = new URLSearchParams({ ancestor: ancestorId, descendant: descendantId })
-  const res = await fetch(`${API_BASE}/api/member-relationships/check-ancestor?${params}`)
+  const res = await apiFetch(`${API_BASE}/api/member-relationships/check-ancestor?${params}`)
   if (!res.ok) throw new Error(`Failed to check ancestor: ${res.status}`)
   const json = await res.json()
   if (!json.success) throw new Error(json.error || "Failed to check ancestor")
@@ -127,7 +128,7 @@ export async function checkIsAncestor(ancestorId: string, descendantId: string):
  * Get members who share projects with the given member (for client visibility)
  */
 export async function getMembersBySharedProjects(memberId: string): Promise<string[]> {
-  const res = await fetch(`${API_BASE}/api/member-relationships/${encodeURIComponent(memberId)}/shared-projects`)
+  const res = await apiFetch(`${API_BASE}/api/member-relationships/${encodeURIComponent(memberId)}/shared-projects`)
   if (!res.ok) throw new Error(`Failed to fetch shared projects: ${res.status}`)
   const json = await res.json()
   if (!json.success) throw new Error(json.error || "Failed to fetch shared projects")
@@ -145,7 +146,7 @@ export interface VisibleMembersForClient {
  * Get all visible members for a client (tree + project-based visibility)
  */
 export async function getVisibleMembersForClient(memberId: string): Promise<VisibleMembersForClient> {
-  const res = await fetch(`${API_BASE}/api/member-relationships/${encodeURIComponent(memberId)}/visible`)
+  const res = await apiFetch(`${API_BASE}/api/member-relationships/${encodeURIComponent(memberId)}/visible`)
   if (!res.ok) throw new Error(`Failed to fetch visible members: ${res.status}`)
   const json = await res.json()
   if (!json.success) throw new Error(json.error || "Failed to fetch visible members")
@@ -161,7 +162,7 @@ export async function createMemberRelationship(
   relationshipType: "invite" | "preprovision" | "admin_create" | "self_signup",
   createdBy?: string
 ): Promise<{ id: string; parent_member_id: string; child_member_id: string; relationship_type: string }> {
-  const res = await fetch(`${API_BASE}/api/member-relationships`, {
+  const res = await apiFetch(`${API_BASE}/api/member-relationships`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({

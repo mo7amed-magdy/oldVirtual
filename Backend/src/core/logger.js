@@ -1,4 +1,6 @@
 // Simple request/response logger
+import { sanitizePathForLog } from "../http/sanitize-log.js";
+
 const startTimes = new WeakMap();
 
 export function logRequest(req) {
@@ -6,14 +8,15 @@ export function logRequest(req) {
   startTimes.set(req, start);
   const timestamp = new Date().toISOString();
   const origin = req.headers.origin || "-";
-  console.log(`[${timestamp}] → ${req.method} ${req.url} (origin: ${origin})`);
+  const safeUrl = sanitizePathForLog(req.url ?? "/");
+  console.log(`[${timestamp}] → ${req.method} ${safeUrl} (origin: ${origin})`);
 }
 
 export function logResponse(req, res, url) {
   const start = startTimes.get(req) || Date.now();
   const duration = Date.now() - start;
   const timestamp = new Date().toISOString();
-  const path = url?.pathname || req.url;
+  const path = url?.pathname || sanitizePathForLog(req.url ?? "/");
   const status = res.statusCode || 200;
   const color = status >= 500 ? "\x1b[31m" : status >= 400 ? "\x1b[33m" : status >= 300 ? "\x1b[36m" : "\x1b[32m";
   const reset = "\x1b[0m";

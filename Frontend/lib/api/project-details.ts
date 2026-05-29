@@ -1,4 +1,4 @@
-import { extractApiError, fetchJsonWithRetry, type ApiEnvelope } from "./http"
+import { extractApiError, apiFetch, fetchJsonWithRetry, type ApiEnvelope } from "./http"
 import { apiPath } from "./path"
 import { resolveCurrentMemberId } from "./current-member"
 import { getClients } from "./clients"
@@ -118,7 +118,7 @@ async function linkClientToProject(clientId: string, projectId: string, assigned
     project_id: projectId,
   }
   if (assignedBy && isValidUuid(assignedBy)) body.assigned_by = assignedBy
-  const res = await fetch(apiPath("/api/client-projects"), {
+  const res = await apiFetch(apiPath("/api/client-projects"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -183,7 +183,7 @@ export async function updateProjectBudget(
   if (data.startDate !== undefined) body.start_date = data.startDate || undefined
   if (data.includeNonBillableTime !== undefined) body.include_non_billable_time = data.includeNonBillableTime
   if (data.updatedBy && isValidUuid(data.updatedBy)) body.updated_by = data.updatedBy
-  const res = await fetch(apiPath(`/api/project-budgets/${id}`), {
+  const res = await apiFetch(apiPath(`/api/project-budgets/${id}`), {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -196,7 +196,7 @@ export async function updateProjectBudget(
 export async function createProjectBudget(
   data: Omit<ProjectBudgetRow, "id"> & { createdBy?: string },
 ): Promise<ProjectBudgetRow> {
-  const res = await fetch(apiPath("/api/project-budgets"), {
+  const res = await apiFetch(apiPath("/api/project-budgets"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -252,7 +252,7 @@ export async function getProjectMemberLimits(projectId?: string): Promise<Projec
 export async function createProjectMemberLimit(
   data: Omit<ProjectMemberLimitRow, "id"> & { createdBy?: string },
 ): Promise<void> {
-  const res = await fetch(apiPath("/api/project-member-limits"), {
+  const res = await apiFetch(apiPath("/api/project-member-limits"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -305,7 +305,7 @@ export async function getTeamProjectLinksForProject(projectId: string): Promise<
 }
 
 async function deleteTeamProjectLink(linkId: string): Promise<void> {
-  const res = await fetch(apiPath(`/api/team-projects/${encodeURIComponent(linkId)}`), {
+  const res = await apiFetch(apiPath(`/api/team-projects/${encodeURIComponent(linkId)}`), {
     method: "DELETE",
   })
   if (!res.ok) {
@@ -393,7 +393,7 @@ async function syncTeamLinks(
     if (existingTeamIds.has(teamId)) continue
     const body: Record<string, unknown> = { team_id: teamId, project_id: projectId }
     if (actorMemberId && isValidUuid(actorMemberId)) body.assigned_by = actorMemberId
-    const res = await fetch(apiPath("/api/team-projects"), {
+    const res = await apiFetch(apiPath("/api/team-projects"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),

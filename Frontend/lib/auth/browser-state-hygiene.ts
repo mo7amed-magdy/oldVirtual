@@ -1,6 +1,6 @@
 import { clearFirebaseWebConfigCache } from "@/lib/auth/backend-config"
 import { VT_EMAIL_FOR_SIGNIN, VT_REMEMBER_ME_FOR_SIGNIN } from "@/lib/auth/storage-keys"
-import { clearAllListCaches } from "@/components/Desktop-APP/people/shared/hooks/list-cache-registry"
+import { clearAllListCaches } from "@/components/people/shared/hooks/list-cache-registry"
 import { resetFirebaseClient } from "@/lib/firebase/config"
 import type { FirebaseOptions } from "firebase/app"
 
@@ -103,9 +103,15 @@ export function markAuthProjectBound(projectId: string): void {
 }
 
 /**
- * Runs before Firebase init: daily soft purge, or hard purge when backend project changed.
+ * Cache / tab hygiene AFTER Firebase finishes handling redirect / email-link completion.
+ *
+ * Important: Never call {@link purgeHardBrowserState} here on cold start — clearing
+ * localStorage/sessionStorage keys that contain `"firebase"` can wipe the pending OAuth
+ * redirect handshake *before* `getRedirectResult` runs, causing Google sign-in to appear
+ * to "do nothing". Project switches are handled by `initFirebase` + token verify failures;
+ * aligning `VT_FIREBASE_PROJECT_ID` is enough for UX on backend project changes.
  */
-export async function runStartupBrowserHygiene(config: FirebaseOptions): Promise<void> {
+export function runPostAuthRedirectHygiene(config: FirebaseOptions): void {
   if (typeof window === "undefined") return
 
   const projectId = typeof config.projectId === "string" ? config.projectId : ""
@@ -115,13 +121,19 @@ export async function runStartupBrowserHygiene(config: FirebaseOptions): Promise
   const projectMismatch = Boolean(storedProject && projectId && storedProject !== projectId)
 
   if (projectMismatch) {
-    await purgeHardBrowserState()
+    if (projectId) markAuthProjectBound(projectId)
+    purgeSoftBrowserCaches()
     return
   }
 
   if (dayExpired) {
     purgeSoftBrowserCaches()
   }
+}
+
+/** @deprecated Prefer {@link runPostAuthRedirectHygiene} after `getRedirectResult` (see doc there). Kept name for tooling; same implementation. */
+export function runStartupBrowserHygiene(config: FirebaseOptions): void {
+  runPostAuthRedirectHygiene(config)
 }
 
 /** Call when backend rejects a token for project mismatch etc. */

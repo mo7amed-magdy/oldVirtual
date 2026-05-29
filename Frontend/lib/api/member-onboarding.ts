@@ -1,3 +1,4 @@
+import { apiFetch } from "./http"
 import { getApiBaseUrl } from "./url"
 
 const API_BASE = getApiBaseUrl()
@@ -21,7 +22,7 @@ export interface MemberOnboardingRow {
 }
 
 export async function getMemberOnboarding(): Promise<MemberOnboardingRow[]> {
-  const res = await fetch(`${API_BASE}/api/member-onboarding`)
+  const res = await apiFetch(`${API_BASE}/api/member-onboarding`)
   const json = (await res.json()) as ApiEnvelope<MemberOnboardingRow[]>
   if (!res.ok || json.success !== true) {
     throw new Error(json.error || `Failed to fetch member onboarding: ${res.status}`)
@@ -30,7 +31,7 @@ export async function getMemberOnboarding(): Promise<MemberOnboardingRow[]> {
 }
 
 export async function sendMemberOnboardingReminder(id: string, updatedBy?: string): Promise<MemberOnboardingRow> {
-  const res = await fetch(`${API_BASE}/api/member-onboarding/${encodeURIComponent(id)}/reminder`, {
+  const res = await apiFetch(`${API_BASE}/api/member-onboarding/${encodeURIComponent(id)}/reminder`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ updatedBy }),

@@ -1,5 +1,5 @@
 import { generateUUID, now } from "../../schema/catalog/index.js";
-import { normalizeDoc } from "../../schema/service/schema-crud.service.js";
+import { normalizeDoc } from "../../schema/services/schema-crud.service.js";
 import {
   BUDGET_BASE_OPTIONS,
   BUDGET_RESET_OPTIONS,

@@ -1,3 +1,4 @@
+import { apiFetch } from "./http"
 import { getApiBaseUrl } from "./url"
 import { getFirebaseAuth } from "@/lib/firebase/config"
 
@@ -28,7 +29,7 @@ export async function getVisualMemberTree(): Promise<MemberTreeGraph> {
   const token = await auth.currentUser?.getIdToken()
   if (!token) throw new Error("Not authenticated")
 
-  const res = await fetch(`${API_BASE}/api/member-relationships/visual-tree`, {
+  const res = await apiFetch(`${API_BASE}/api/member-relationships/visual-tree`, {
     headers: { Authorization: `Bearer ${token}` },
   })
   const json = (await res.json()) as {

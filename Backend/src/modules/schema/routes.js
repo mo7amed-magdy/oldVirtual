@@ -1,12 +1,13 @@
 import { readJsonBody } from "../../http/read-json-body.js";
 import { sendJson } from "../../http/response.js";
 import { schemaByKey, schemaEntities } from "./catalog/index.js";
-import { buildCreatePayload, buildUpdatePayload, normalizeDoc, validateBusinessRules, validateForeignKeys, validateRequiredFields } from "./service/schema-crud.service.js";
+import { buildCreatePayload, buildUpdatePayload, normalizeDoc, validateBusinessRules, validateForeignKeys, validateRequiredFields } from "./services/schema-crud.service.js";
 import {
   deleteInviteProjects,
   deletePendingAuthProjects,
   enrichInvitesWithProjectCounts,
   enrichTeamMembersWithProfiles,
+  alignMemberRoleTables,
   resolveRoleIdByName,
 } from "../members/services/relation-sync.js";
 
@@ -197,6 +198,12 @@ export async function routeSchemaCrud(req, res, url, db, origin) {
       validateBusinessRules(parsed.key, payload);
       await validateForeignKeys(db, payload, { entityKey: parsed.key });
       await db.collection(entity.collection).doc(payload.id).set(payload);
+      if (parsed.key === "member-roles" && typeof payload.member_id === "string") {
+        await alignMemberRoleTables(db, payload.member_id, "schema-create");
+      }
+      if (parsed.key === "members") {
+        await alignMemberRoleTables(db, payload.id, "schema-create");
+      }
       sendJson(res, origin, 201, { success: true, data: normalizeDoc(payload) });
       return true;
     }
@@ -220,6 +227,18 @@ export async function routeSchemaCrud(req, res, url, db, origin) {
       const projectIdForFk = payload.project_id ?? existingData.project_id;
       await validateForeignKeys(db, payload, { projectId: projectIdForFk, entityKey: parsed.key });
       await ref.update(payload);
+      if (parsed.key === "member-roles") {
+        const memberId =
+          typeof payload.member_id === "string"
+            ? payload.member_id
+            : typeof existingData.member_id === "string"
+              ? existingData.member_id
+              : "";
+        if (memberId) await alignMemberRoleTables(db, memberId, "schema-update");
+      }
+      if (parsed.key === "members") {
+        await alignMemberRoleTables(db, parsed.id, "schema-update");
+      }
       const next = await ref.get();
       sendJson(res, origin, 200, { success: true, data: normalizeDoc({ id: next.id, ...next.data() }) });
       return true;

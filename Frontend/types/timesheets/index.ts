@@ -14,8 +14,8 @@ export interface TimeEntry {
 }
 
 export interface AddEntryFormState {
-  member: string
-  project: string
+  memberId: string
+  projectId: string
   task: string
   date: string
   startTime: string

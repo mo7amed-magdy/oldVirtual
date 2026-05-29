@@ -1,5 +1,6 @@
 import { sendJson } from "../../http/response.js";
 import { listClientsEnriched } from "../clients/services/client-service.js";
+import { getOverviewCore, getOverviewPanels } from "./services/overview-service.js";
 import { PROJECT_FORM_FIELDS, PROJECT_FORM_TABS } from "./form-config.js";
 
 function memberLabel(data) {
@@ -44,6 +45,44 @@ function toIso(value) {
  */
 export async function routeProjects(req, res, url, db, origin) {
   const pn = url.pathname.replace(/^\/api\/v1\//, "/api/");
+
+  if (pn === "/api/projects/overview" && req.method === "GET") {
+    try {
+      const data = await getOverviewCore(db);
+      sendJson(res, origin, 200, { success: true, data }, req);
+    } catch (e) {
+      console.error("[projects/overview]", e);
+      sendJson(
+        res,
+        origin,
+        500,
+        { success: false, error: e instanceof Error ? e.message : "Failed to load project overview" },
+        req,
+      );
+    }
+    return true;
+  }
+
+  if (pn === "/api/projects/overview/panels" && req.method === "GET") {
+    try {
+      const taskLimit = Number.parseInt(url.searchParams.get("task_limit") ?? "80", 10);
+      const data = await getOverviewPanels(db, { taskLimit });
+      sendJson(res, origin, 200, { success: true, data }, req);
+    } catch (e) {
+      console.error("[projects/overview/panels]", e);
+      sendJson(
+        res,
+        origin,
+        500,
+        {
+          success: false,
+          error: e instanceof Error ? e.message : "Failed to load overview panels",
+        },
+        req,
+      );
+    }
+    return true;
+  }
 
   if (pn === "/api/projects/team-links" && req.method === "GET") {
     try {

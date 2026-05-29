@@ -6,6 +6,7 @@ import {
   migrateLegacyPresenceOffMember,
   upsertMemberPresence,
 } from "./member-presence.service.js";
+import { alignMemberRoleTables } from "./relation-sync.js";
 
 /**
  * Ensures the full entity diagram for an authenticated user:
@@ -24,9 +25,14 @@ export async function ensureMemberLinkedRecordsForUserRecord(db, userRecord) {
       const memberId =
         typeof indexSnap.data()?.member_id === "string" ? indexSnap.data().member_id : null;
       if (memberId) {
-        const presence = await getMemberPresence(db, memberId);
-        if (presence?.profile_linked_records_at) {
-          return { memberId, created: [], skipped: "already_bootstrapped" };
+        const memberDoc = await db.collection("members").doc(memberId).get();
+        if (!memberDoc.exists) {
+          await db.collection("member_auth_index").doc(uid).delete();
+        } else {
+          const presence = await getMemberPresence(db, memberId);
+          if (presence?.profile_linked_records_at) {
+            return { memberId, created: [], skipped: "already_bootstrapped" };
+          }
         }
       }
     }
@@ -78,8 +84,11 @@ export async function ensureMemberLinkedRecordsForUserRecord(db, userRecord) {
   const removed = [...new Set([...dedupeFirst.removed, ...dedupeAfter.removed])];
 
   if (!bootstrapClaimed && presenceBefore?.profile_linked_records_at && created.length === 0) {
+    await alignMemberRoleTables(db, memberId, userRecord.uid || "auth-bootstrap");
     return { memberId, created, skipped: "already_bootstrapped", deduped: removed };
   }
+
+  await alignMemberRoleTables(db, memberId, userRecord.uid || "auth-bootstrap");
 
   return { memberId, created, deduped: removed };
 }
