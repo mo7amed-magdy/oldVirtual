@@ -16,6 +16,7 @@ import {
   ArrowDownRight,
   Ban,
   Loader2,
+  X,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/providers/theme-context"
@@ -192,7 +193,6 @@ function ProjectHealthGrid({
           {activeProjects.map((p, i) => {
             const hCfg = HEALTH_CONFIG[p.health as keyof typeof HEALTH_CONFIG]
             const todoPct = p.todos.total > 0 ? Math.round((p.todos.done / p.todos.total) * 100) : 0
-            const borderColor = p.health === 'on_track' ? '#10b981' : p.health === 'at_risk' ? '#f59e0b' : '#94a3b8'
             return (
               <motion.tr
                 key={p.id}
@@ -201,7 +201,6 @@ function ProjectHealthGrid({
                 transition={{ delay: 0.05 + i * 0.05 }}
                 onClick={() => onNavigate?.("pm-projects")}
                 className="hover:bg-slate-50/60 transition-colors group cursor-pointer"
-                style={{ borderLeft: `3px solid ${borderColor}` }}
               >
                 <td className="px-6 py-3.5">
                   <div className="flex items-center gap-2.5">
@@ -268,6 +267,7 @@ function TasksBreakdown({
   className?: string
 }) {
   const [activeStatus, setActiveStatus] = useState<string | null>(null)
+  const [selectedTask, setSelectedTask] = useState<OverviewTaskCard | null>(null)
 
   const grouped = useMemo(() => {
     const g: Record<string, OverviewTaskCard[]> = { todo: [], in_progress: [], in_review: [], blocked: [], done: [] }
@@ -355,7 +355,8 @@ function TasksBreakdown({
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0, scale: 0.95 }}
                     transition={{ delay: i * 0.03 }}
-                    className={cn("flex items-start gap-3 p-3 rounded-xl transition-colors group border border-transparent", isDark ? "hover:bg-[#2e3447] hover:border-[#3d4a3d]/40" : "hover:bg-slate-50 hover:border-slate-100")}
+                    onClick={() => setSelectedTask(task)}
+                    className={cn("flex items-start gap-3 p-3 rounded-xl transition-colors group border border-transparent cursor-pointer", isDark ? "hover:bg-[#2e3447] hover:border-[#3d4a3d]/40" : "hover:bg-slate-50 hover:border-slate-100")}
                   >
                     <span className={cn("mt-0.5", sCfg.color)}>{sCfg.icon}</span>
                     <div className="flex-1 min-w-0">
@@ -375,6 +376,116 @@ function TasksBreakdown({
           )}
         </AnimatePresence>
       </div>
+
+      {/* Task Detail Dialog */}
+      <AnimatePresence>
+        {selectedTask && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+            onClick={() => setSelectedTask(null)}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              transition={{ duration: 0.15 }}
+              className={cn(
+                "w-full max-w-lg rounded-2xl shadow-xl overflow-hidden",
+                isDark ? "bg-[#0c1324] border border-[#3d4a3d]/40" : "bg-white border border-slate-200"
+              )}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Header */}
+              <div className={cn("flex items-center justify-between px-6 py-4 border-b", isDark ? "border-[#3d4a3d]/40" : "border-slate-100")}>
+                <div className="flex items-center gap-2">
+                  {STATUS_CONFIG[selectedTask.status]?.icon}
+                  <h3 className={cn("text-lg font-bold", isDark ? "text-[#dce1fb]" : "text-slate-800")}>
+                    Task Details
+                  </h3>
+                </div>
+                <button
+                  onClick={() => setSelectedTask(null)}
+                  className={cn("p-1 rounded-lg transition-colors", isDark ? "hover:bg-[#2e3447]" : "hover:bg-slate-100")}
+                >
+                  <X className="w-5 h-5 text-slate-400" />
+                </button>
+              </div>
+
+              {/* Content */}
+              <div className="p-6 space-y-4">
+                {/* Title */}
+                <div>
+                  <label className={cn("text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1 block")}>
+                    Title
+                  </label>
+                  <p className={cn("text-sm font-medium", isDark ? "text-[#dce1fb]" : "text-slate-700")}>
+                    {selectedTask.title}
+                  </p>
+                </div>
+
+                {/* Status */}
+                <div className="flex items-center gap-4">
+                  <div className="flex-1">
+                    <label className={cn("text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1 block")}>
+                      Status
+                    </label>
+                    <span className={cn("text-xs font-bold px-2 py-1 rounded-full", STATUS_CONFIG[selectedTask.status]?.color, STATUS_CONFIG[selectedTask.status]?.bg)}>
+                      {STATUS_CONFIG[selectedTask.status]?.label}
+                    </span>
+                  </div>
+                  <div className="flex-1">
+                    <label className={cn("text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1 block")}>
+                      Priority
+                    </label>
+                    <span className={cn("text-xs font-semibold", PRIORITY_COLORS[selectedTask.priority])}>
+                      {selectedTask.priority}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Project */}
+                <div>
+                  <label className={cn("text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1 block")}>
+                    Project
+                  </label>
+                  <p className={cn("text-sm", isDark ? "text-[#dce1fb]/80" : "text-slate-600")}>
+                    {projectNames[selectedTask.projectId] || "Unknown"}
+                  </p>
+                </div>
+
+                {/* Assignee */}
+                <div>
+                  <label className={cn("text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1 block")}>
+                    Assigned To
+                  </label>
+                  <p className={cn("text-sm", isDark ? "text-[#dce1fb]/80" : "text-slate-600")}>
+                    {selectedTask.assignedTo ? (assigneeNames[selectedTask.assignedTo] || "Unknown") : "Unassigned"}
+                  </p>
+                </div>
+              </div>
+
+              {/* Footer */}
+              <div className={cn("flex justify-end px-6 py-4 border-t", isDark ? "border-[#3d4a3d]/40" : "border-slate-100")}>
+                <button
+                  onClick={() => {
+                    setSelectedTask(null)
+                    onNavigate?.("pm-tasks")
+                  }}
+                  className={cn(
+                    "px-4 py-2 rounded-lg text-sm font-semibold transition-colors",
+                    isDark ? "bg-[#4be277] text-[#0c1324] hover:bg-[#4be277]/90" : "bg-green-600 text-white hover:bg-green-700"
+                  )}
+                >
+                  View in Tasks
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   )
 }

@@ -774,27 +774,30 @@ function DraggableTaskCard({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.95 }}
-      onClick={() => isSelected ? onSelectTask?.(null) : onSelectTask?.(task.id)}
-      onDoubleClick={(e) => onTaskPreview?.(task, e)}
-      className={cn(
-        "group relative space-y-2.5 rounded-xl border-2 p-3 shadow-sm transition-colors cursor-pointer",
-        task.priority === "urgent" ? "border-red-500" :
-        task.priority === "high" ? "border-amber-500" :
-        task.priority === "medium" ? "border-blue-500" :
-        "border-slate-300",
-        t.tableBg,
-        isDark ? "hover:border-[#4be277]/50" : "hover:border-slate-400",
-        isSelected &&
-          (isDark ? "ring-2 ring-[#4be277]/40 border-[#4be277]" : "ring-2 ring-blue-300 border-blue-400"),
-      )}
+      className="relative"
     >
       {task.priority === "urgent" && (
-        <div className="absolute inset-0 rounded-xl border-2 border-red-500 animate-pulse pointer-events-none" />
+        <div className="absolute inset-0 -inset-1 rounded-xl bg-red-500/20 blur-md animate-pulse pointer-events-none -z-10" />
       )}
       {task.priority === "high" && (
-        <div className="absolute inset-0 rounded-xl border-2 border-amber-500 animate-pulse pointer-events-none" />
+        <div className="absolute inset-0 -inset-1 rounded-xl bg-amber-500/20 blur-md animate-pulse pointer-events-none -z-10" />
       )}
-      <button
+      <motion.div
+        onClick={() => isSelected ? onSelectTask?.(null) : onSelectTask?.(task.id)}
+        onDoubleClick={(e) => onTaskPreview?.(task, e)}
+        className={cn(
+          "group relative space-y-2.5 rounded-xl border-2 p-3 shadow-sm transition-colors cursor-pointer",
+          task.priority === "urgent" ? "border-red-500" :
+          task.priority === "high" ? "border-amber-500" :
+          task.priority === "medium" ? "border-blue-500" :
+          "border-slate-300",
+          t.tableBg,
+          isDark ? "hover:border-[#4be277]/50" : "hover:border-slate-400",
+          isSelected &&
+            (isDark ? "ring-2 ring-[#4be277]/40 border-[#4be277]" : "ring-2 ring-blue-300 border-blue-400"),
+        )}
+      >
+        <button
         type="button"
         className="absolute left-1.5 top-1.5 flex cursor-grab items-center rounded p-0.5 active:cursor-grabbing"
         onClick={(e) => e.stopPropagation()}
@@ -868,6 +871,7 @@ function DraggableTaskCard({
           ) : null}
         </div>
       </div>
+      </motion.div>
     </motion.div>
   )
 }
@@ -981,8 +985,21 @@ function BoardView({
     return cols
   }, [tasks, showCompleted, search])
 
+  const visibleColumns = useMemo(() => {
+    return BOARD_COLUMNS.filter((status) => showCompleted || status !== "done")
+  }, [showCompleted])
+
+  const gridCols = useMemo(() => {
+    const count = visibleColumns.length
+    if (count === 5) return "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
+    if (count === 4) return "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
+    if (count === 3) return "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"
+    if (count === 2) return "grid-cols-1 sm:grid-cols-2"
+    return "grid-cols-1"
+  }, [visibleColumns])
+
   return (
-    <div className="scrollbar-hide grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-auto pb-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+    <div className={`scrollbar-hide grid min-h-0 flex-1 ${gridCols} gap-3 overflow-auto pb-2`}>
       {BOARD_COLUMNS.map((status) => {
         if (!showCompleted && status === "done") return null
         const cfg = STATUS_CONFIG[status]

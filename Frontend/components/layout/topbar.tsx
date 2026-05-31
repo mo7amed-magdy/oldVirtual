@@ -719,12 +719,12 @@ export function Topbar({ activeItem, onNavigate, isCollapsed = false, selectedTa
             <AnimatePresence>
               {showTimerTooltip && phase === "idle" && activeSeconds > 0 && (
                 <motion.div
-                  initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 4 }}
+                  initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
                   transition={{ duration: 0.12 }}
-                  className={cn("absolute bottom-full mb-2 left-1/2 -translate-x-1/2 text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap shadow-lg z-50 pointer-events-none", t.timerTooltip)}
+                  className={cn("absolute top-full mt-2 left-1/2 -translate-x-1/2 text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap shadow-lg z-50 pointer-events-none", t.timerTooltip)}
                 >
                   Idle · {fmt(activeSeconds)}
-                  <span className={cn("absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent", t.timerArrow)} />
+                  <span className={cn("absolute bottom-full left-1/2 -translate-x-1/2 border-4 border-transparent", t.timerArrow)} />
                 </motion.div>
               )}
             </AnimatePresence>
