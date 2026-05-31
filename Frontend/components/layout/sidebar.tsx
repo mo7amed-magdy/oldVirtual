@@ -17,6 +17,7 @@ import { THEME_OPTIONS, USER_MENU, dark, light, type ThemeColors, type UserMenuA
 import { prefetchChunkForPage } from "@/components/app"
 import { canAccessAllSidebarTabs } from "@/lib/auth/member-role-access"
 import { getTasks } from "@/lib/api/tasks"
+import { setTimerTask } from "@/lib/activity/timer-task-storage"
 
 interface SidebarProps {
   isCollapsed: boolean
@@ -37,7 +38,7 @@ function Divider({ sep }: { sep: string }) {
 
 export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate, selectedTaskForTimer, setSelectedTaskForTimer }: SidebarProps) {
   const { theme, setTheme, isDark } = useTheme()
-  const { user, profile, logout, memberRole } = useAuth()
+  const { user, profile, logout, memberRole, memberId } = useAuth()
   const t = isDark ? dark : light
 
   const userDisplayName = user?.displayName || "User"
@@ -68,22 +69,23 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate,
 
   useEffect(() => {
     async function fetchAssignedTasks() {
-      if (!user?.uid) return
+      if (!memberId) {
+        setAssignedTasks([])
+        return
+      }
       try {
-        const tasks = await getTasks({ assignedTo: user.uid })
-        const tasksWithTime = tasks.filter(
-          (task: any) =>
-            task.durationHoursPerDay !== null &&
-            task.durationDays !== null &&
-            task.overtimeHoursPerDay !== null
-        )
-        setAssignedTasks(tasksWithTime)
+        const tasks = await getTasks({ assignedTo: memberId })
+        const openTasks = tasks.filter((task) => task.status !== "done")
+        setAssignedTasks(openTasks)
       } catch (error) {
         console.error("Failed to fetch assigned tasks:", error)
+        setAssignedTasks([])
       }
     }
-    fetchAssignedTasks()
-  }, [user?.uid])
+    if (taskSelectorOpen || memberId) {
+      void fetchAssignedTasks()
+    }
+  }, [memberId, taskSelectorOpen])
 
   const isSectionActive = (s: NavSection) =>
     s.id === activeItem || s.pages?.some(p => p.id === activeItem) || false
@@ -281,16 +283,17 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate,
                   <div className={cn("p-1.5 space-y-0.5")}>
                     {assignedTasks.length === 0 ? (
                       <div className={cn("px-3 py-4 text-sm text-center", t.textMuted)}>
-                        No tasks with time assigned
+                        {!memberId ? "Member profile not linked yet" : "No open tasks assigned to you"}
                       </div>
                     ) : (
                       <>
                         {selectedTaskForTimer && (
                           <button
-                            onClick={() => {
-                              setSelectedTaskForTimer(null)
-                              setTaskSelectorOpen(false)
-                            }}
+                          onClick={() => {
+                            setSelectedTaskForTimer(null)
+                            setTimerTask(null)
+                            setTaskSelectorOpen(false)
+                          }}
                             className={cn(
                               "w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors text-left",
                               t.contextItem
@@ -305,6 +308,7 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate,
                             key={task.id}
                             onClick={() => {
                               setSelectedTaskForTimer(task)
+                              setTimerTask(task)
                               setTaskSelectorOpen(false)
                             }}
                             className={cn(

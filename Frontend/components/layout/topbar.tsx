@@ -20,6 +20,10 @@ import { canAccessAllSidebarTabs } from "@/lib/auth/member-role-access"
 import { GlobalSearchBar } from "@/components/layout/global-search-bar"
 import { NotifyToastHost } from "@/components/layout/notify-toast-host"
 import { prefetchChunkForPage } from "@/components/app"
+import { setTimerTask } from "@/lib/activity/timer-task-storage"
+import { getCapturePreference } from "@/lib/activity/capture-preferences"
+import { isScreenCaptureActive } from "@/lib/activity/screen-capture"
+import { ScreenCaptureConsentDialog } from "@/components/activity/screen-capture-consent-dialog"
 
 const TIMER_POPUP_NAME = "VirtualTrackerTimer"
 const TIMER_POPUP_FEATURES =
@@ -186,8 +190,11 @@ export function Topbar({ activeItem, onNavigate, isCollapsed = false, selectedTa
   const { isDark } = useTheme()
   const t = isDark ? dark : light
   const { memberRole } = useAuth()
-  const { phase, activeSeconds, isTimerRunning, startTracking, resumeTracking, toggleTimer } =
+  const { phase, activeSeconds, isTimerRunning, isScreenRecording, startTracking, resumeTracking, toggleTimer, requestScreenCaptureForTimer } =
     useActivityTracking()
+
+  const [showCaptureDialog, setShowCaptureDialog] = useState(false)
+  const [pendingTimerAction, setPendingTimerAction] = useState<"start" | "resume" | null>(null)
 
   const [showPopup, setShowPopup] = useState(false)
   const [pipWindow, setPipWindow] = useState<Window | null>(null)
@@ -335,6 +342,37 @@ export function Topbar({ activeItem, onNavigate, isCollapsed = false, selectedTa
     }
   }
 
+  async function beginTimerSession(action: "start" | "resume"): Promise<void> {
+    if (action === "start") await startTracking()
+    else await resumeTracking()
+    await openTimerPopup()
+  }
+
+  async function maybeRequestCapture(): Promise<void> {
+    if (isScreenCaptureActive()) return
+    const pref = getCapturePreference()
+    if (pref === "never") return
+    if (pref === "always") {
+      await requestScreenCaptureForTimer()
+    }
+  }
+
+  async function proceedAfterCaptureChoice(enableCapture: boolean): Promise<void> {
+    const action = pendingTimerAction
+    setShowCaptureDialog(false)
+    setPendingTimerAction(null)
+    if (!action) return
+
+    if (enableCapture) {
+      const result = await requestScreenCaptureForTimer()
+      if (!result.ok && result.reason) {
+        setPipNotice(result.reason)
+      }
+    }
+
+    await beginTimerSession(action)
+  }
+
   async function handleTimerClick() {
     if (isTimerPopupOpen()) {
       closeTimerPopup()
@@ -346,14 +384,28 @@ export function Topbar({ activeItem, onNavigate, isCollapsed = false, selectedTa
       return
     }
 
+    setTimerTask(selectedTaskForTimer)
+
     if (phase === "online") {
-      await startTracking()
-      await openTimerPopup()
+      const pref = getCapturePreference()
+      if (pref === "ask" && !isScreenCaptureActive()) {
+        setPendingTimerAction("start")
+        setShowCaptureDialog(true)
+        return
+      }
+      await maybeRequestCapture()
+      await beginTimerSession("start")
       return
     }
     if (phase === "idle") {
-      await resumeTracking()
-      await openTimerPopup()
+      const pref = getCapturePreference()
+      if (pref === "ask" && !isScreenCaptureActive()) {
+        setPendingTimerAction("resume")
+        setShowCaptureDialog(true)
+        return
+      }
+      await maybeRequestCapture()
+      await beginTimerSession("resume")
       return
     }
     await openTimerPopup()
@@ -692,6 +744,12 @@ export function Topbar({ activeItem, onNavigate, isCollapsed = false, selectedTa
                 : undefined}
             >
               {isTimerRunning && !isCollapsed && <span className="w-2 h-2 rounded-full bg-white/80 animate-pulse shrink-0" />}
+              {isScreenRecording && !isCollapsed && (
+                <span className="flex items-center gap-1 rounded-md bg-red-500/90 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white shrink-0">
+                  <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
+                  Rec
+                </span>
+              )}
               {isTimerRunning
                 ? <Timer className={cn("shrink-0", isCollapsed ? "w-5 h-5" : "w-4 h-4")} />
                 : <Play className={cn("shrink-0 fill-white", isCollapsed ? "w-5 h-5 ml-0.5" : "w-4 h-4 ml-0.5")} />}
@@ -725,6 +783,16 @@ export function Topbar({ activeItem, onNavigate, isCollapsed = false, selectedTa
         />,
         pipContainer
       )}
+
+      <ScreenCaptureConsentDialog
+        open={showCaptureDialog}
+        onOpenChange={(open) => {
+          setShowCaptureDialog(open)
+          if (!open) setPendingTimerAction(null)
+        }}
+        onEnable={() => void proceedAfterCaptureChoice(true)}
+        onSkip={() => void proceedAfterCaptureChoice(false)}
+      />
 
       <NotifyToastHost
         message={pipNotice}

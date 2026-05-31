@@ -31,6 +31,7 @@ import {
   getProjectMembers,
   getProjectTeams,
   getTasks,
+  getTask,
   createTask,
   updateTask as updateTaskApi,
   deleteTask as deleteTaskApi,
@@ -46,6 +47,7 @@ import {
 } from "@/lib/api"
 import { getMembers } from "@/lib/api/members"
 import { getTeams } from "@/lib/api/teams"
+import { useAuth } from "@/components/providers/auth-context"
 import { useTheme } from "@/components/providers/theme-context"
 import { dark, light } from "@/constants/ui/people"
 import { useCachedMultiList } from "@/components/people/shared/hooks"
@@ -174,22 +176,6 @@ const PRIORITY_CONFIG: Record<Priority, { label: string; color: string; dot: str
 
 const BOARD_COLUMNS: TaskStatus[] = ["todo", "in_progress", "in_review", "blocked", "done"]
 
-const MEMBERS: Member[] = [
-  { id: "m1", name: "Sarah Johnson", avatar: "SJ", color: "#6366f1" },
-  { id: "m2", name: "Mike Chen", avatar: "MC", color: "#22c55e" },
-  { id: "m3", name: "Emily Davis", avatar: "ED", color: "#f59e0b" },
-  { id: "m4", name: "Alex Thompson", avatar: "AT", color: "#ec4899" },
-  { id: "m5", name: "Lisa Wang", avatar: "LW", color: "#14b8a6" },
-]
-
-const PROJECTS: Project[] = [
-  { id: "p1", name: "Frontend Architecture", color: "#6366f1", members: [MEMBERS[0], MEMBERS[1], MEMBERS[2]] },
-  { id: "p2", name: "API Development", color: "#22c55e", members: [MEMBERS[1], MEMBERS[4]] },
-  { id: "p3", name: "UI/UX Design System", color: "#f59e0b", members: [MEMBERS[2], MEMBERS[3]] },
-  { id: "p4", name: "Mobile App", color: "#ec4899", members: [MEMBERS[0], MEMBERS[3], MEMBERS[4]] },
-]
-
-const INITIAL_TASKS: Task[] = []
 const EMPTY_PROJECT_MEMBERS: Member[] = []
 
 function AvatarBubble({ member, size = "sm" }: { member: Member; size?: "sm" | "md" }) {
@@ -400,6 +386,7 @@ function DraggableListRow({
   onDelete,
   onUpdate,
   onEdit,
+  onDuplicate,
   onSubmitHours,
   onReview,
 }: any) {
@@ -536,13 +523,7 @@ function DraggableListRow({
           task={task}
           onDelete={() => onDelete(task.id)}
           onStatusChange={(s) => onUpdate(task.id, { status: s, completed: s === "done" })}
-          onDuplicate={() =>
-            onUpdate(`${task.id}_dup_${Date.now()}`, {
-              ...task,
-              id: `${task.id}_dup_${Date.now()}`,
-              title: `${task.title} (copy)`,
-            })
-          }
+          onDuplicate={() => onDuplicate(task)}
           onEdit={() => onEdit(task)}
           onRename={() => {
             setEditingId(task.id)
@@ -572,6 +553,7 @@ function DroppableListGroup({
   onDelete,
   onUpdate,
   onEdit,
+  onDuplicate,
   editingId,
   setEditingId,
   editTitle,
@@ -649,6 +631,7 @@ function DroppableListGroup({
                       onDelete={onDelete}
                       onUpdate={onUpdate}
                       onEdit={onEdit}
+                      onDuplicate={onDuplicate}
                       onSubmitHours={onSubmitHours}
                       onReview={onReview}
                     />
@@ -673,6 +656,7 @@ function ListView({
   onDelete,
   onUpdate,
   onEdit,
+  onDuplicate,
   showCompleted,
   search,
   isDark,
@@ -689,6 +673,7 @@ function ListView({
   onDelete: (id: string) => void
   onUpdate: (id: string, patch: Partial<Task>) => void
   onEdit: (task: Task) => void
+  onDuplicate: (task: Task) => void
   showCompleted: boolean
   search: string
   isDark: boolean
@@ -742,6 +727,7 @@ function ListView({
             onDelete={onDelete}
             onUpdate={onUpdate}
             onEdit={onEdit}
+            onDuplicate={onDuplicate}
             editingId={editingId}
             setEditingId={setEditingId}
             editTitle={editTitle}
@@ -769,6 +755,7 @@ function DraggableTaskCard({
   onDelete,
   onUpdate,
   onEdit,
+  onDuplicate,
   onSubmitHours,
   onReview,
 }: any) {
@@ -841,13 +828,7 @@ function DraggableTaskCard({
             task={task}
             onDelete={() => onDelete(task.id)}
             onStatusChange={(s) => onUpdate(task.id, { status: s, completed: s === "done" })}
-            onDuplicate={() =>
-              onUpdate(`${task.id}_dup_${Date.now()}`, {
-                ...task,
-                id: `${task.id}_dup_${Date.now()}`,
-                title: `${task.title} (copy)`,
-              })
-            }
+            onDuplicate={() => onDuplicate(task)}
             onEdit={() => onEdit(task)}
             onRename={() => {}}
             onSubmitHours={() => onSubmitHours?.(task.id)}
@@ -904,6 +885,7 @@ function DroppableColumn({
   onDelete,
   onUpdate,
   onEdit,
+  onDuplicate,
   onAddTask,
   onSubmitHours,
   onReview,
@@ -939,6 +921,7 @@ function DroppableColumn({
                 onDelete={onDelete}
                 onUpdate={onUpdate}
                 onEdit={onEdit}
+                onDuplicate={onDuplicate}
                 onSubmitHours={onSubmitHours}
                 onReview={onReview}
               />
@@ -960,6 +943,7 @@ function BoardView({
   onDelete,
   onUpdate,
   onEdit,
+  onDuplicate,
   showCompleted,
   search,
   isDark,
@@ -976,6 +960,7 @@ function BoardView({
   onDelete: (id: string) => void
   onUpdate: (id: string, patch: Partial<Task>) => void
   onEdit: (task: Task) => void
+  onDuplicate: (task: Task) => void
   showCompleted: boolean
   search: string
   isDark: boolean
@@ -1017,6 +1002,7 @@ function BoardView({
             onDelete={onDelete}
             onUpdate={onUpdate}
             onEdit={onEdit}
+            onDuplicate={onDuplicate}
             onAddTask={onAddTask}
             onSubmitHours={onSubmitHours}
             onReview={onReview}
@@ -1068,10 +1054,15 @@ function mapApiTask(row: Record<string, unknown>): Task {
     createdAt: String(row.createdAt ?? row.created_at ?? ""),
     createdBy: String(row.createdBy ?? row.created_by ?? ""),
     updatedBy: String(row.updatedBy ?? row.updated_by ?? ""),
-    reviewState: (row.reviewState as string | null) ?? null,
-    reviewedBy: (row.reviewedBy as string | null) ?? null,
-    reviewedAt: (row.reviewedAt as string | null) ?? null,
+    reviewState: asStringOrNull(row.reviewState ?? row.review_state),
+    reviewedBy: asStringOrNull(row.reviewedBy ?? row.reviewed_by),
+    reviewedAt: asStringOrNull(row.reviewedAt ?? row.reviewed_at),
   }
+}
+
+function asStringOrNull(value: unknown): string | null {
+  if (value === null || value === undefined || value === "") return null
+  return String(value)
 }
 
 function mapApiProject(row: Record<string, unknown>, idx: number): Project {
@@ -1090,25 +1081,16 @@ function mapApiProject(row: Record<string, unknown>, idx: number): Project {
 
 async function fetchTasksList(): Promise<Task[]> {
   const rows = await getTasks()
-  const mapped = (rows ?? []).map((r) => mapApiTask(r as unknown as Record<string, unknown>))
-  return mapped
+  return (rows ?? []).map((r) => mapApiTask(r as unknown as Record<string, unknown>))
 }
 
 async function fetchProjectsList(): Promise<Project[]> {
-  const [rows, links, allMembers, allTasks] = await Promise.all([
+  const [rows, links, allMembers] = await Promise.all([
     getProjects(),
     getProjectMembers(),
     getMembers(),
-    getTasks(),
   ])
   const memberById = new Map(allMembers.map((m) => [m.id, m]))
-  
-  const taskCounts: Record<string, number> = {}
-  allTasks.forEach((t: any) => {
-    if (t.projectId) {
-      taskCounts[t.projectId] = (taskCounts[t.projectId] || 0) + 1
-    }
-  })
 
   return (rows ?? [])
     .filter((row) => row.status !== "archived")
@@ -1138,14 +1120,14 @@ async function fetchProjectsList(): Promise<Project[]> {
         name: String(row.name ?? `Project ${i + 1}`),
         color: TASK_PROJECT_COLORS[i % TASK_PROJECT_COLORS.length]!,
         members,
-        taskCount: taskCounts[projectId] || 0,
       }
     })
-    .sort((a, b) => b.taskCount - a.taskCount)
+    .sort((a, b) => a.name.localeCompare(b.name))
 }
 
 export function TasksPage() {
   const { isDark } = useTheme()
+  const { memberId: currentMemberId } = useAuth()
   const t = isDark ? dark : light
   const [view, setView] = useState<ViewMode>("list")
   const [selectedProjectId, setSelectedProjectId] = useState<string>("")
@@ -1184,6 +1166,7 @@ export function TasksPage() {
   const [reviewTaskId, setReviewTaskId] = useState<string | null>(null)
   const [reviewDecision, setReviewDecision] = useState<"approved" | "rejected">("approved")
   const [reviewError, setReviewError] = useState<string | null>(null)
+  const [isSavingTask, setIsSavingTask] = useState(false)
 
   const isEditingTask = editingTaskId !== null
 
@@ -1218,8 +1201,16 @@ export function TasksPage() {
     }
   }
 
+  function applyTaskToState(mapped: Task, taskId?: string) {
+    setTasks((prev) =>
+      prev.map((task) =>
+        task.id === (taskId ?? mapped.id) ? { ...mapped, completed: mapped.status === "done" } : task,
+      ),
+    )
+  }
+
   function handleSaveTask() {
-    if (!newTaskTitle.trim()) return
+    if (!newTaskTitle.trim() || isSavingTask) return
     if (formTeamOptions.length > 0 && !newTaskTeamId) {
       setCreateTaskError("Select a team")
       return
@@ -1245,8 +1236,9 @@ export function TasksPage() {
     if (editingTaskId) {
       void (async () => {
         setCreateTaskError(null)
+        setIsSavingTask(true)
         try {
-          const updated = await updateTaskApi(editingTaskId, {
+          await updateTaskApi(editingTaskId, {
             title: newTaskTitle.trim(),
             description: newTaskDescription.trim(),
             teamId: newTaskTeamId,
@@ -1259,18 +1251,16 @@ export function TasksPage() {
             durationDays,
             overtimeHoursPerDay,
           })
-          const mapped = mapApiTask(updated as unknown as Record<string, unknown>)
-          setTasks((prev) =>
-            prev.map((task) =>
-              task.id === editingTaskId ? { ...mapped, completed: mapped.status === "done" } : task,
-            ),
-          )
+          const fresh = await getTask(editingTaskId)
+          applyTaskToState(mapApiTask(fresh as unknown as Record<string, unknown>), editingTaskId)
           if (completed) setShowCompleted(true)
           setIsTaskModalOpen(false)
           resetTaskForm()
         } catch (error: unknown) {
           console.error("Failed to save task:", error)
           setCreateTaskError(error instanceof Error ? error.message : "Failed to save task")
+        } finally {
+          setIsSavingTask(false)
         }
       })()
       return
@@ -1279,25 +1269,25 @@ export function TasksPage() {
     if (!selectedProjectId) return
 
     void (async () => {
-      const createPayload = {
-        projectId: selectedProjectId,
-        teamId: newTaskTeamId,
-        title: newTaskTitle.trim(),
-        description: newTaskDescription.trim(),
-        status: newTaskStatus,
-        priority: newTaskPriority,
-        assignedTo: newTaskAssigneeId,
-        durationHoursPerDay,
-        durationDays,
-        overtimeHoursPerDay,
-        startDate,
-        dueDate,
-      }
-
       setCreateTaskError(null)
+      setIsSavingTask(true)
       try {
-        const created = await createTask(createPayload)
-        const createdTask = mapApiTask(created as unknown as Record<string, unknown>)
+        const created = await createTask({
+          projectId: selectedProjectId,
+          teamId: newTaskTeamId,
+          title: newTaskTitle.trim(),
+          description: newTaskDescription.trim(),
+          status: newTaskStatus,
+          priority: newTaskPriority,
+          assignedTo: newTaskAssigneeId,
+          durationHoursPerDay,
+          durationDays,
+          overtimeHoursPerDay,
+          startDate,
+          dueDate,
+        })
+        const fresh = await getTask(created.id)
+        const createdTask = mapApiTask(fresh as unknown as Record<string, unknown>)
         setTasks((prev) => {
           if (newTaskPosition === "Top") {
             return [createdTask, ...prev]
@@ -1309,6 +1299,8 @@ export function TasksPage() {
       } catch (error: unknown) {
         console.error("Failed to create task:", error)
         setCreateTaskError(error instanceof Error ? error.message : "Failed to create task")
+      } finally {
+        setIsSavingTask(false)
       }
     })()
   }
@@ -1321,8 +1313,7 @@ export function TasksPage() {
     setIsTaskModalOpen(true)
   }
 
-  function openEditTaskModal(task: Task) {
-    setEditingTaskId(task.id)
+  function populateTaskForm(task: Task) {
     setNewTaskTitle(task.title)
     setNewTaskDescription(task.description ?? "")
     setNewTaskStatus(task.status)
@@ -1333,8 +1324,25 @@ export function TasksPage() {
     setNewTaskTeamId(task.teamId)
     setNewTaskDurationHoursPerDay(task.durationHoursPerDay !== null ? String(task.durationHoursPerDay) : "")
     setNewTaskOvertimeHoursPerDay(task.overtimeHoursPerDay !== null ? String(task.overtimeHoursPerDay) : "")
+  }
+
+  function openEditTaskModal(task: Task) {
+    setEditingTaskId(task.id)
     setCreateTaskError(null)
+    populateTaskForm(task)
     setIsTaskModalOpen(true)
+
+    void (async () => {
+      try {
+        const fresh = await getTask(task.id)
+        const mapped = mapApiTask(fresh as unknown as Record<string, unknown>)
+        applyTaskToState(mapped, task.id)
+        populateTaskForm(mapped)
+      } catch (error: unknown) {
+        console.error("Failed to load task for edit:", error)
+        setCreateTaskError(error instanceof Error ? error.message : "Could not refresh task from server")
+      }
+    })()
   }
 
   function handleTaskModalOpenChange(open: boolean) {
@@ -1371,19 +1379,20 @@ export function TasksPage() {
       return
     }
 
+    if (!currentMemberId) {
+      setHoursError("Sign in to submit hours")
+      return
+    }
+
     try {
-      // Get current user ID (this would come from auth context)
-      const currentUserId = "current-user-id" // TODO: Get from auth context
-      
-      // Check if hours already exist for this user
-      const existingHours = taskHoursList.find(h => h.userId === currentUserId)
-      
+      const existingHours = taskHoursList.find((h) => h.userId === currentMemberId)
+
       if (existingHours) {
-        await updateTaskHours(existingHours.id, { hoursSpent: hours, status: "submitted" })
+        await updateTaskHours(hoursSubmissionTaskId, existingHours.id, { hoursSpent: hours, status: "submitted" })
       } else {
-        await createTaskHours({ taskId: hoursSubmissionTaskId, userId: currentUserId, hoursSpent: hours })
+        await createTaskHours({ taskId: hoursSubmissionTaskId, userId: currentMemberId, hoursSpent: hours })
       }
-      
+
       setHoursSubmissionOpen(false)
       setHoursSpent("")
       setHoursError(null)
@@ -1407,21 +1416,22 @@ export function TasksPage() {
       return
     }
 
+    if (!currentMemberId) {
+      setReviewError("Sign in to review tasks")
+      return
+    }
+
     try {
-      // Get current user ID (this would come from auth context)
-      const currentUserId = "current-user-id" // TODO: Get from auth context
-      
-      await submitTaskReview(reviewTaskId, reviewDecision, currentUserId)
-      
+      await submitTaskReview(reviewTaskId, reviewDecision, currentMemberId)
+
       setReviewDialogOpen(false)
       setReviewError(null)
-      
-      // Refresh tasks to get updated review state
-      const fetchedTasks = await getTasks({ projectId: selectedProjectId })
-      setTasks(fetchedTasks.map((task) => mapApiTask(task as unknown as Record<string, unknown>)))
+
+      const fresh = await getTask(reviewTaskId)
+      applyTaskToState(mapApiTask(fresh as unknown as Record<string, unknown>), reviewTaskId)
     } catch (error) {
       console.error("Failed to submit review:", error)
-      setReviewError("Failed to submit review. Please try again.")
+      setReviewError(error instanceof Error ? error.message : "Failed to submit review. Please try again.")
     }
   }
 
@@ -1493,6 +1503,7 @@ export function TasksPage() {
     data: { projects: projectList, tasks },
     setData: setTasksListData,
     isLoading,
+    refetch: refetchTaskLists,
   } = useCachedMultiList({
     namespace: "pm-tasks",
     lists: {
@@ -1570,7 +1581,15 @@ export function TasksPage() {
     setFormAssigneesLoading(true)
     fetchTeamAssigneeOptions(newTaskTeamId, memberLookups)
       .then((options) => {
-        if (!cancelled) setFormAssigneeOptions(options)
+        if (cancelled) return
+        const assigneeId = newTaskAssigneeId
+        if (assigneeId && !options.some((opt) => opt.value === assigneeId)) {
+          const member = memberLookups.find((m) => m.id === assigneeId)
+          if (member) {
+            options = [{ value: member.id, label: member.name }, ...options]
+          }
+        }
+        setFormAssigneeOptions(options)
       })
       .catch(() => {
         if (!cancelled) setFormAssigneeOptions([])
@@ -1581,14 +1600,7 @@ export function TasksPage() {
     return () => {
       cancelled = true
     }
-  }, [isTaskModalOpen, newTaskTeamId, memberLookups])
-
-  useEffect(() => {
-    if (!newTaskAssigneeId || formAssigneeOptions.length === 0) return
-    if (!formAssigneeOptions.some((opt) => opt.value === newTaskAssigneeId)) {
-      setNewTaskAssigneeId(null)
-    }
-  }, [formAssigneeOptions, newTaskAssigneeId])
+  }, [isTaskModalOpen, newTaskTeamId, memberLookups, newTaskAssigneeId])
 
   const selectedTask = useMemo(
     () => projectTasks.find((task: Task) => task.id === selectedTaskId) ?? null,
@@ -1662,38 +1674,38 @@ export function TasksPage() {
     if (patch.durationDays !== undefined) apiPayload.durationDays = patch.durationDays
     if (patch.overtimeHoursPerDay !== undefined) apiPayload.overtimeHoursPerDay = patch.overtimeHoursPerDay
 
-    updateTaskApi(id, apiPayload).catch(() => {
-      // Re-fetch on error
-      getTasks({ projectId: selectedProjectId }).then((fetchedTasks: any[]) => {
-        setTasks(fetchedTasks.map(mapApiTask))
+    updateTaskApi(id, apiPayload)
+      .then((updated) => {
+        applyTaskToState(mapApiTask(updated as unknown as Record<string, unknown>), id)
       })
-    })
+      .catch(() => {
+        getTasks({ projectId: selectedProjectId }).then((fetchedTasks) => {
+          setTasks(fetchedTasks.map((task) => mapApiTask(task as unknown as Record<string, unknown>)))
+        })
+      })
   }
 
-  function addTask() {
-    openTaskModal("todo")
-  }
-
-  function duplicateSelectedTask() {
-    if (!selectedTask || !selectedProjectId) return
+  function duplicateTask(task: Task) {
+    if (!selectedProjectId) return
 
     void (async () => {
       try {
         const created = await createTask({
           projectId: selectedProjectId,
-          teamId: selectedTask.teamId,
-          title: `${selectedTask.title} (copy)`,
-          description: selectedTask.description,
-          status: selectedTask.status,
-          priority: selectedTask.priority,
-          assignedTo: selectedTask.assignedTo,
-          durationHoursPerDay: selectedTask.durationHoursPerDay,
-          durationDays: selectedTask.durationDays,
-          overtimeHoursPerDay: selectedTask.overtimeHoursPerDay,
-          startDate: selectedTask.startDate,
-          dueDate: selectedTask.dueDate,
+          teamId: task.teamId,
+          title: `${task.title} (copy)`,
+          description: task.description,
+          status: task.status,
+          priority: task.priority,
+          assignedTo: task.assignedTo,
+          durationHoursPerDay: task.durationHoursPerDay,
+          durationDays: task.durationDays,
+          overtimeHoursPerDay: task.overtimeHoursPerDay,
+          startDate: task.startDate,
+          dueDate: task.dueDate,
         })
-        const createdTask = mapApiTask(created as unknown as Record<string, unknown>)
+        const fresh = await getTask(created.id)
+        const createdTask = mapApiTask(fresh as unknown as Record<string, unknown>)
         setTasks((prev) => [...prev, createdTask])
         setSelectedTaskId(createdTask.id)
       } catch (error: unknown) {
@@ -1702,9 +1714,20 @@ export function TasksPage() {
     })()
   }
 
+  function addTask() {
+    openTaskModal("todo")
+  }
+
+  function duplicateSelectedTask() {
+    if (!selectedTask) return
+    duplicateTask(selectedTask)
+  }
+
   function handleSync() {
     setSyncPulse(true)
-    setTimeout(() => setSyncPulse(false), 1200)
+    void refetchTaskLists({ forceRefetch: true, keys: ["tasks"] }).finally(() => {
+      setTimeout(() => setSyncPulse(false), 600)
+    })
   }
 
   const VIEW_TABS: { mode: ViewMode; icon: React.ReactNode; label: string }[] = [
@@ -1845,7 +1868,7 @@ export function TasksPage() {
                 </button>
                 <div
                   className={cn(
-                    "inline-flex shrink-0 rounded-xl p-1 pointer-events-none opacity-50",
+                    "inline-flex shrink-0 rounded-xl p-1",
                     isDark ? "bg-[#191f31]" : "bg-slate-100",
                   )}
                 >
@@ -1901,6 +1924,7 @@ export function TasksPage() {
                       onDelete={deleteTask}
                       onUpdate={updateTask}
                       onEdit={openEditTaskModal}
+                      onDuplicate={duplicateTask}
                       showCompleted={showCompleted}
                       search={search}
                       isDark={isDark}
@@ -1920,6 +1944,7 @@ export function TasksPage() {
                       onDelete={deleteTask}
                       onUpdate={updateTask}
                       onEdit={openEditTaskModal}
+                      onDuplicate={duplicateTask}
                       showCompleted={showCompleted}
                       search={search}
                       isDark={isDark}
@@ -2072,7 +2097,7 @@ export function TasksPage() {
                 }))}
               />
             </div>
-            <div className="space-y-1.5 sm:col-span-2">
+            <div className="space-y-1.5">
               <label className={cn("text-xs font-semibold text-slate-500", isDark && "text-slate-400")}>ASSIGNEE</label>
               {formTeamOptions.length > 0 && !newTaskTeamId ? (
                 <p className={cn("text-sm", isDark ? "text-[#bccbb9]" : "text-slate-500")}>
@@ -2135,10 +2160,10 @@ export function TasksPage() {
             </button>
             <button
               onClick={handleSaveTask}
-              disabled={!newTaskTitle.trim() || (formTeamOptions.length > 0 && !newTaskTeamId)}
+              disabled={!newTaskTitle.trim() || (formTeamOptions.length > 0 && !newTaskTeamId) || isSavingTask}
               className={cn("px-6 py-2.5 text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50", isDark ? "bg-[#4be277] hover:bg-[#4be277]/90 text-black" : "bg-blue-400 hover:bg-blue-500")}
             >
-              {isEditingTask ? "Save" : "Create"}
+              {isSavingTask ? (isEditingTask ? "Saving…" : "Creating…") : isEditingTask ? "Save" : "Create"}
             </button>
           </DialogFooter>
         </DialogContent>

@@ -145,7 +145,7 @@ export function ActivityAppsContent() {
     return (
       <ActivityEmptyState
         title="No app activity yet"
-        description="Desktop app usage is recorded while your timer is Active. Install and link the desktop agent, then start tracking."
+        description="App usage in the Virtual Tracker browser tab is recorded while your timer is active. Start the timer after selecting a task."
       />
     )
   }

@@ -1,7 +1,6 @@
 "use client"
 
 import { Monitor } from "lucide-react"
-import Link from "next/link"
 
 interface ActivityEmptyStateProps {
   title: string
@@ -17,11 +16,11 @@ export function ActivityEmptyState({ title, description, showAgentHint = true }:
       <p className="mt-2 max-w-md text-sm text-slate-500">{description}</p>
       {showAgentHint ? (
         <div className="mt-6 space-y-2 text-sm text-slate-600">
-          <p>1. Start the desktop agent: <code className="rounded bg-slate-200 px-1.5 py-0.5 text-xs">cd Desktop-Agent && npm start</code></p>
-          <p>2. Click <strong>Start timer</strong> in the app while you work</p>
-          <Link href="/agent-auth" className="inline-block text-emerald-600 font-medium hover:underline">
-            Link desktop agent
-          </Link>
+          <p>1. Select a task in the sidebar, then click <strong>Start timer</strong></p>
+          <p>2. Keep this browser tab open while you work — URLs and activity are captured automatically</p>
+          <p className="text-xs text-slate-400">
+            Optional: install the desktop agent for system-wide app and screen capture outside the browser.
+          </p>
         </div>
       ) : null}
     </div>

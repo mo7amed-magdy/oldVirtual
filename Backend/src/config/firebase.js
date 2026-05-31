@@ -50,10 +50,17 @@ export function readFirebaseWebConfigFromEnv() {
     measurementId: pick("FIREBASE_MEASUREMENT_ID", "measurementId"),
   };
 }
-const adminOptionsFromWebConfig = (overrides) => {
+const adminOptionsFromWebConfig = (overrides, credentialProjectId) => {
   const cfg = readFirebaseWebConfigFromEnv();
   const opts = { ...overrides };
-  if (cfg.projectId) opts.projectId = cfg.projectId;
+  const webProjectId = cfg.projectId || "";
+  const adminProjectId = credentialProjectId || webProjectId;
+  if (credentialProjectId && webProjectId && credentialProjectId !== webProjectId) {
+    console.warn(
+      `[firebase] Web config project (${webProjectId}) differs from service account (${credentialProjectId}); using service account project for Admin SDK.`,
+    );
+  }
+  if (adminProjectId) opts.projectId = adminProjectId;
   if (cfg.storageBucket) opts.storageBucket = cfg.storageBucket;
   return opts;
 };
@@ -85,7 +92,7 @@ export function getDb() {
   if (json) {
     try {
       const creds = JSON.parse(json);
-      admin.initializeApp(adminOptionsFromWebConfig({ credential: admin.credential.cert(creds) }));
+      admin.initializeApp(adminOptionsFromWebConfig({ credential: admin.credential.cert(creds) }, creds.project_id));
       db = admin.firestore();
       return db;
     } catch (err) { initError = `Invalid FIREBASE_SERVICE_ACCOUNT JSON: ${err.message}`; return null; }
@@ -93,7 +100,7 @@ export function getDb() {
   const credsFromParts = getServiceAccountFromEnv();
   if (credsFromParts) {
     try {
-      admin.initializeApp(adminOptionsFromWebConfig({ credential: admin.credential.cert(credsFromParts) }));
+      admin.initializeApp(adminOptionsFromWebConfig({ credential: admin.credential.cert(credsFromParts) }, credsFromParts.projectId));
       db = admin.firestore();
       return db;
     } catch (err) { initError = `Invalid FIREBASE_* service account fields: ${err.message}`; return null; }
@@ -110,7 +117,7 @@ export function getDb() {
     try {
       const creds = JSON.parse(readFileSync(localPath, "utf8"));
       if (!creds || typeof creds !== "object" || creds.type !== "service_account") { initError = `Invalid ${LOCAL_SERVICE_ACCOUNT_FILENAME}: expected a Firebase service account JSON (type: service_account).`; return null; }
-      admin.initializeApp(adminOptionsFromWebConfig({ credential: admin.credential.cert(creds) }));
+      admin.initializeApp(adminOptionsFromWebConfig({ credential: admin.credential.cert(creds) }, creds.project_id));
       db = admin.firestore();
       return db;
     } catch (err) { initError = `Failed reading ${localPath}: ${err.message}`; return null; }

@@ -74,9 +74,24 @@ export async function postActivityEvents(sessionId: string, events: ActivityEven
   const res = await fetch(`${API_BASE}/api/activity/events`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...bearerAuthHeaders(token) },
-    body: JSON.stringify({ sessionId, events }),
+    body: JSON.stringify({ sessionId, events, source: "web" }),
   })
   return res.ok
+}
+
+export async function registerWebCapture(): Promise<boolean> {
+  const token = await getIdToken()
+  if (!token) return false
+  try {
+    const res = await fetch(`${API_BASE}/api/activity/agent/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...bearerAuthHeaders(token) },
+      body: JSON.stringify({ source: "web" }),
+    })
+    return res.ok
+  } catch {
+    return false
+  }
 }
 
 export interface ActivityFeedResult<T> {

@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import {
   isActivityScreenshotsEnabled,
   isDesktopAgentEventIngestEnabled,
+  isWebActivityCaptureEnabled,
 } from "../../config/activity.js";
 import { getAuthAdmin, getDb } from "../../config/firebase.js";
 import { readIdToken } from "../../http/auth-token.js";
@@ -313,6 +314,30 @@ export async function routeActivity(req, res, url, origin) {
         const id = crypto.randomUUID();
 
         if (type === "screenshot") {
+          if (source === "agent" && !isDesktopAgentEventIngestEnabled()) continue;
+          if (source !== "agent" && !isWebActivityCaptureEnabled()) continue;
+          const imageData =
+            typeof ev.imageData === "string"
+              ? ev.imageData
+              : typeof ev.image_data === "string"
+                ? ev.image_data
+                : "";
+          if (!imageData || imageData.length > 900_000) continue;
+          batch.set(db.collection("activity_screenshots").doc(id), {
+            id,
+            member_id: member.memberId,
+            session_id: sessionId,
+            image_data: imageData,
+            app_name: typeof ev.appName === "string" ? ev.appName.slice(0, 200) : "Browser",
+            page_title: typeof ev.pageTitle === "string" ? ev.pageTitle.slice(0, 300) : "",
+            activity_level:
+              typeof ev.activityLevel === "number"
+                ? Math.max(0, Math.min(100, Math.floor(ev.activityLevel)))
+                : 50,
+            captured_at: now,
+            source,
+          });
+          count++;
           continue;
         }
         if (type === "app") {
@@ -566,9 +591,10 @@ export async function routeActivity(req, res, url, origin) {
         return true;
       }
       await db.collection("members").doc(member.memberId).update({
-        desktop_agent_linked_at: new Date(),
+        ...(body?.source === "web"
+          ? { web_capture_linked_at: new Date(), updated_by: "web" }
+          : { desktop_agent_linked_at: new Date(), updated_by: "agent" }),
         updated_at: new Date(),
-        updated_by: "agent",
       });
       sendJson(res, origin, 200, { success: true, data: { memberId: member.memberId } });
     } catch (e) {

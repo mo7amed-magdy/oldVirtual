@@ -38,6 +38,7 @@ import { VT_EMAIL_FOR_SIGNIN, VT_REMEMBER_ME_FOR_SIGNIN } from "@/lib/auth/stora
 import { AuthErrorToastHost } from "@/components/layout/auth-error-toast-host"
 import { MemberPresenceReporter } from "@/components/auth/member-presence-reporter"
 import { ActivityTrackingProvider } from "@/components/activity/activity-tracking-context"
+import { WebActivityReporter } from "@/components/activity/web-activity-reporter"
 import {
   assertCanRegisterWithEmailAndPassword,
   assertCanSendEmailSignInLink,
@@ -450,6 +451,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   return (
     <AuthContext.Provider value={value}>
       <ActivityTrackingProvider>
+        <WebActivityReporter />
         {children}
       </ActivityTrackingProvider>
       <AuthErrorToastHost message={authError} onDismiss={clearAuthError} />

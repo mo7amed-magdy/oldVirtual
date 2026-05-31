@@ -130,7 +130,7 @@ export function ActivityURLsContent() {
     return (
       <ActivityEmptyState
         title="No URL activity yet"
-        description="Browser URLs are captured by the desktop agent while your timer is Active (Chrome/Edge on Windows)."
+        description="Pages you visit in Virtual Tracker are captured while your timer is active. Keep this tab open and start the timer after selecting a task."
       />
     )
   }

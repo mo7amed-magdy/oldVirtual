@@ -204,19 +204,29 @@ export interface UpdateTaskHoursInput {
   status?: "pending" | "submitted" | "approved" | "rejected"
 }
 
+function normalizeTaskHours(input: Record<string, unknown>): TaskHours {
+  return {
+    id: asString(input.id),
+    taskId: asString(input.taskId ?? input.task_id),
+    userId: asString(input.userId ?? input.user_id),
+    hoursSpent: asNumber(input.hoursSpent ?? input.hours_spent),
+    status: asString(input.status, "pending") as TaskHours["status"],
+    submittedAt: input.submittedAt ?? input.submitted_at ? asString(input.submittedAt ?? input.submitted_at) : null,
+    createdAt: asString(input.createdAt ?? input.created_at),
+    updatedAt: asString(input.updatedAt ?? input.updated_at),
+  }
+}
+
 // API Functions
 export async function getTasks(
   filters?: { projectId?: string; teamId?: string; status?: string; assignedTo?: string },
-  options: RequestOptions & { fields?: string[] } = {},
+  options: RequestOptions = {},
 ): Promise<Task[]> {
   const params = new URLSearchParams()
   if (filters?.projectId) params.append("project_id", filters.projectId)
   if (filters?.teamId) params.append("team_id", filters.teamId)
   if (filters?.status) params.append("status", filters.status)
   if (filters?.assignedTo) params.append("assigned_to", filters.assignedTo)
-
-  const fields = options.fields ?? ["id", "projectId", "project_id", "teamId", "team_id", "title", "description", "status", "priority", "orderIndex", "order_index", "durationMinutes", "duration_minutes", "assignedTo", "assigned_to", "startDate", "start_date", "dueDate", "due_date", "completed", "createdAt", "created_at", "createdBy", "created_by", "updatedBy", "updated_by"]
-  if (fields.length) params.append("fields", fields.join(","))
 
   const query = params.toString() ? `?${params.toString()}` : ""
   const { res, json } = await fetchJsonWithRetry<Envelope<Task[]>>(`${API_BASE}/api/tasks${query}`, {}, { ...options, retries: 1 })
@@ -291,6 +301,9 @@ export async function updateTask(id: string, input: UpdateTaskInput, options?: R
   if (input.assignedTo !== undefined) payload.assigned_to = input.assignedTo
   if (input.startDate !== undefined) payload.start_date = input.startDate
   if (input.dueDate !== undefined) payload.due_date = input.dueDate
+  if (input.reviewState !== undefined) payload.review_state = input.reviewState
+  if (input.reviewedBy !== undefined) payload.reviewed_by = input.reviewedBy
+  if (input.reviewedAt !== undefined) payload.reviewed_at = input.reviewedAt
 
   const { res, json } = await fetchJsonWithRetry<Envelope<Task>>(`${API_BASE}/api/tasks/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }, { ...options })
 
@@ -447,35 +460,39 @@ export async function deleteTaskAttachment(id: string): Promise<void> {
 
 // Task Hours Functions
 export async function getTaskHours(taskId: string, options?: RequestOptions): Promise<TaskHours[]> {
-  const { res, json } = await fetchJsonWithRetry<Envelope<TaskHours[]>>(`${API_BASE}/api/tasks/${taskId}/hours`, {}, { ...options })
+  const { res, json } = await fetchJsonWithRetry<Envelope<Record<string, unknown>[]>>(`${API_BASE}/api/tasks/${taskId}/hours`, {}, { ...options })
 
   if (!res.ok) throw extractApiError(res.status, "Failed to fetch task hours", json)
   if (!json) throw new Error("Failed to parse task hours response")
   if (!json.success && json.error) throw new Error(json.error)
 
   const data = pickPayload(json) ?? []
-  return Array.isArray(data) ? data : []
+  return Array.isArray(data) ? data.map((row) => normalizeTaskHours(row)) : []
 }
 
 export async function getTaskHoursForUser(taskId: string, userId: string, options?: RequestOptions): Promise<TaskHours | null> {
-  const { res, json } = await fetchJsonWithRetry<Envelope<TaskHours>>(`${API_BASE}/api/tasks/${taskId}/hours/${userId}`, {}, { ...options })
+  const { res, json } = await fetchJsonWithRetry<Envelope<Record<string, unknown>[]>>(`${API_BASE}/api/tasks/${taskId}/hours/${userId}`, {}, { ...options })
 
   if (!res.ok) throw extractApiError(res.status, "Failed to fetch task hours for user", json)
   if (!json) throw new Error("Failed to parse task hours response")
   if (!json.success && json.error) throw new Error(json.error)
 
   const data = pickPayload(json)
-  return data || null
+  if (!Array.isArray(data) || data.length === 0) return null
+  return normalizeTaskHours(data[0]!)
 }
 
 export async function createTaskHours(input: CreateTaskHoursInput, options?: RequestOptions): Promise<TaskHours> {
   const payload = {
-    task_id: input.taskId,
     user_id: input.userId,
     hours_spent: input.hoursSpent,
   }
 
-  const { res, json } = await fetchJsonWithRetry<Envelope<TaskHours>>(`${API_BASE}/api/task-hours`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }, { ...options })
+  const { res, json } = await fetchJsonWithRetry<Envelope<Record<string, unknown>>>(
+    `${API_BASE}/api/tasks/${input.taskId}/hours`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) },
+    { ...options },
+  )
 
   if (!res.ok) throw extractApiError(res.status, "Failed to create task hours", json)
   if (!json) throw new Error("Failed to parse create response")
@@ -484,15 +501,24 @@ export async function createTaskHours(input: CreateTaskHoursInput, options?: Req
   const data = pickPayload(json)
   if (!data) throw new Error("No task hours data in response")
 
-  return data
+  return normalizeTaskHours(data)
 }
 
-export async function updateTaskHours(id: string, input: UpdateTaskHoursInput, options?: RequestOptions): Promise<TaskHours> {
+export async function updateTaskHours(
+  taskId: string,
+  hoursId: string,
+  input: UpdateTaskHoursInput,
+  options?: RequestOptions,
+): Promise<TaskHours> {
   const payload: Record<string, unknown> = {}
   if (input.hoursSpent !== undefined) payload.hours_spent = input.hoursSpent
   if (input.status !== undefined) payload.status = input.status
 
-  const { res, json } = await fetchJsonWithRetry<Envelope<TaskHours>>(`${API_BASE}/api/task-hours/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }, { ...options })
+  const { res, json } = await fetchJsonWithRetry<Envelope<Record<string, unknown>>>(
+    `${API_BASE}/api/tasks/${taskId}/hours/${hoursId}`,
+    { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) },
+    { ...options },
+  )
 
   if (!res.ok) throw extractApiError(res.status, "Failed to update task hours", json)
   if (!json) throw new Error("Failed to parse update response")
@@ -501,17 +527,25 @@ export async function updateTaskHours(id: string, input: UpdateTaskHoursInput, o
   const data = pickPayload(json)
   if (!data) throw new Error("No task hours data in response")
 
-  return data
+  return normalizeTaskHours(data)
 }
 
-export async function submitTaskReview(taskId: string, reviewState: string, reviewedBy: string, options?: RequestOptions): Promise<Task> {
+export async function submitTaskReview(
+  taskId: string,
+  decision: "approved" | "rejected",
+  reviewedBy: string,
+  options?: RequestOptions,
+): Promise<Task> {
   const payload = {
-    review_state: reviewState,
+    decision,
     reviewed_by: reviewedBy,
-    reviewed_at: new Date().toISOString(),
   }
 
-  const { res, json } = await fetchJsonWithRetry<Envelope<Task>>(`${API_BASE}/api/tasks/${taskId}/review`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }, { ...options })
+  const { res, json } = await fetchJsonWithRetry<Envelope<Task>>(
+    `${API_BASE}/api/tasks/${taskId}/review`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) },
+    { ...options },
+  )
 
   if (!res.ok) throw extractApiError(res.status, "Failed to submit task review", json)
   if (!json) throw new Error("Failed to parse review response")
