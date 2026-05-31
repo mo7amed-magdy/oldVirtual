@@ -1,10 +1,11 @@
 "use client"
 
-import { useState, useEffect, useRef, useMemo } from "react"
-import { motion, AnimatePresence, useDragControls } from "framer-motion"
+import { useState, useEffect, useRef, useMemo, useCallback } from "react"
+import { createPortal, flushSync } from "react-dom"
+import { motion, AnimatePresence } from "framer-motion"
 import {
   Bell, HelpCircle, ChevronRight, ChevronDown,
-  ChevronUp, Square, Play, Check, Timer, X,
+  ChevronUp, Play, Check, Timer,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/providers/theme-context"
@@ -17,97 +18,200 @@ import {
 import { dark, light } from "@/constants/ui/topbar"
 import { canAccessAllSidebarTabs } from "@/lib/auth/member-role-access"
 import { GlobalSearchBar } from "@/components/layout/global-search-bar"
+import { NotifyToastHost } from "@/components/layout/notify-toast-host"
 import { prefetchChunkForPage } from "@/components/app"
+
+const TIMER_POPUP_NAME = "VirtualTrackerTimer"
+const TIMER_POPUP_FEATURES =
+  "width=400,height=100,popup=yes,menubar=no,toolbar=no,location=no,status=no,scrollbars=no,resizable=no,chrome=no"
+
+function getDocumentPip() {
+  return (window as Window & {
+    documentPictureInPicture?: {
+      window?: Window
+      requestWindow: (opts: Record<string, unknown>) => Promise<Window>
+    }
+  }).documentPictureInPicture
+}
+
+function isUnsupportedBrowser(): boolean {
+  const ua = navigator.userAgent
+  return ua.includes('OPR') || ua.includes('Opera') || ua.includes('Comet')
+}
+
+function preparePipDocument(pip: Window) {
+  document.querySelectorAll("style").forEach((node) => {
+    pip.document.head.appendChild(node.cloneNode(true))
+  })
+  document.querySelectorAll('link[rel="stylesheet"]').forEach((node) => {
+    const href = (node as HTMLLinkElement).href
+    if (!href) return
+    const link = pip.document.createElement("link")
+    link.rel = "stylesheet"
+    link.href = href
+    pip.document.head.appendChild(link)
+  })
+
+  pip.document.documentElement.style.margin = "0"
+  pip.document.documentElement.style.padding = "0"
+  pip.document.documentElement.style.height = "100%"
+  pip.document.documentElement.style.background = "transparent"
+  pip.document.body.style.margin = "0"
+  pip.document.body.style.padding = "0"
+  pip.document.body.style.overflow = "hidden"
+  pip.document.body.style.height = "100%"
+  pip.document.body.style.background = "transparent"
+
+  const container = pip.document.createElement("div")
+  container.style.width = "100%"
+  container.style.height = "100%"
+  pip.document.body.appendChild(container)
+  return container
+}
 
 interface TopbarProps {
   activeItem: string
   onNavigate: (id: string) => void
   isCollapsed?: boolean
+  selectedTaskForTimer: any
 }
 
-function TimerPopup({ time, isRunning, onToggle, onClose, fmt }: {
-  time: number
-  isRunning: boolean
+// ---------------------------------------------------------------------------
+// Inline PiP Timer widget – rendered into the Document PiP window via portal
+// ---------------------------------------------------------------------------
+function PipTimerWidget({
+  activeSeconds,
+  isTimerRunning,
+  isDark,
+  onToggle,
+  onClose,
+  taskName,
+}: {
+  activeSeconds: number
+  isTimerRunning: boolean
+  isDark: boolean
   onToggle: () => void
   onClose: () => void
-  fmt: (s: number) => string
+  taskName: string
 }) {
-  const { isDark } = useTheme()
-  const t = isDark ? dark : light
-  const dragControls = useDragControls()
+  function fmt(s: number) {
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60
+    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`
+  }
+
+  const bg = isDark ? "#1e2532" : "#ffffff"
+  const text = isDark ? "#f1f5f9" : "#0f172a"
+  const sub = isDark ? "#94a3b8" : "#64748b"
+  const border = isDark ? "#2d3748" : "#e2e8f0"
 
   return (
-    <motion.div
-      drag dragControls={dragControls} dragConstraints={false}
-      dragElastic={0} dragMomentum={false}
-      initial={{ opacity: 0, y: 16, scale: 0.95 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: 16, scale: 0.95 }}
-      transition={{ type: "spring", stiffness: 420, damping: 32 }}
-      className="fixed bottom-6 right-6 z-9999 select-none"
-      style={{ cursor: "grab", touchAction: "none" }}
-      onPointerDown={e => dragControls.start(e)}
-    >
-      <div className={cn("flex items-center gap-5 rounded-2xl px-5 py-3.5", t.popupWrap)}>
-        <span className={cn("w-3 h-3 rounded-full shrink-0", isRunning ? "bg-green-500 animate-pulse" : "bg-slate-300")} />
-        <div className={cn("flex flex-col min-w-0 pr-5", t.popupSep)}>
-          <span className={cn("text-[9px] font-black uppercase tracking-widest leading-none mb-1", t.popupTaskLabel)}>Current Task</span>
-          <span className={cn("text-sm font-bold truncate max-w-[160px]", t.popupTaskName)}>VirtualTracker OS Dashboard</span>
+    <div style={{
+      background: bg, border: `1px solid ${border}`,
+      padding: "12px 20px", display: "flex", flexDirection: "row",
+      alignItems: "center", justifyContent: "space-between", gap: 16, width: "100%", height: "100%", boxSizing: "border-box",
+      fontFamily: "Inter, system-ui, sans-serif",
+      boxShadow: isDark ? "0 8px 32px rgba(0,0,0,0.5)" : "0 8px 32px rgba(0,0,0,0.12)",
+    }}>
+        {/* Status dot + label + task name */}
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 4, minWidth: 0, flex: 1 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <span style={{
+              width: 10, height: 10, borderRadius: "50%",
+              background: isTimerRunning ? "#22c55e" : "#94a3b8",
+              display: "inline-block",
+              boxShadow: isTimerRunning ? "0 0 0 0 #22c55e" : "none",
+              animation: isTimerRunning ? "pip-pulse 1.5s ease-in-out infinite" : "none",
+            }} />
+            <span style={{ fontSize: 9, fontWeight: 800, letterSpacing: "0.1em", textTransform: "uppercase", color: sub }}>
+              Current Task
+            </span>
+          </div>
+          <span style={{ fontSize: 12, fontWeight: 700, color: text, textAlign: "left", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+            {taskName}
+          </span>
         </div>
-        <motion.span
-          key={time}
-          className={cn("text-2xl font-black font-mono tabular-nums tracking-tight whitespace-nowrap", t.popupTime)}
-          style={{ fontVariantNumeric: "tabular-nums" }}
-        >
-          {fmt(time)}
-        </motion.span>
-        <motion.button
-          whileHover={{ scale: 1.06 }} whileTap={{ scale: 0.94 }}
-          onClick={e => { e.stopPropagation(); onToggle() }}
-          className={cn(
-            "w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition-colors",
-            isRunning ? "bg-red-500 hover:bg-red-600" : "bg-green-600 hover:bg-green-700"
-          )}
-        >
-          {isRunning
-            ? <Square className="w-4 h-4 fill-white text-white" />
-            : <Play   className="w-4 h-4 fill-white text-white ml-0.5" />}
-        </motion.button>
-      </div>
-      <button
-        onClick={e => { e.stopPropagation(); onClose() }}
-        className={cn("absolute -top-2 -right-2 w-5 h-5 rounded-full flex items-center justify-center transition-colors z-10", t.popupClose)}
-      >
-        <X className="w-3 h-3 text-white" />
-      </button>
-    </motion.div>
+
+        {/* Time display + button */}
+        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+          <span style={{
+            fontSize: 28, fontWeight: 900, fontFamily: "monospace",
+            letterSpacing: "-2px", color: text, fontVariantNumeric: "tabular-nums",
+            whiteSpace: "nowrap",
+          }}>
+            {fmt(activeSeconds)}
+          </span>
+
+          {/* Toggle button */}
+          <button
+            onClick={onToggle}
+            style={{
+              width: 32, height: 32, borderRadius: 8,
+              border: "none", cursor: "pointer",
+              color: "#fff", display: "flex", alignItems: "center", justifyContent: "center",
+              background: isTimerRunning ? "#ef4444" : "linear-gradient(135deg,#006e2f,#22c55e)",
+              boxShadow: isTimerRunning ? "0 4px 14px rgba(239,68,68,0.35)" : "0 4px 14px rgba(34,197,94,0.35)",
+              transition: "transform 0.1s, filter 0.1s",
+            }}
+            onMouseEnter={e => (e.currentTarget.style.filter = "brightness(1.1)")}
+            onMouseLeave={e => (e.currentTarget.style.filter = "brightness(1)")}
+            onMouseDown={e => (e.currentTarget.style.transform = "scale(0.97)")}
+            onMouseUp={e => (e.currentTarget.style.transform = "scale(1)")}
+          >
+            {isTimerRunning ? (
+              <span style={{ fontSize: 14, lineHeight: 1 }}>⏹</span>
+            ) : (
+              <span style={{ fontSize: 14, lineHeight: 1 }}>▶</span>
+            )}
+          </button>
+        </div>
+
+      <style>{`
+        @keyframes pip-pulse {
+          0%,100% { box-shadow: 0 0 0 0 rgba(34,197,94,0.7); }
+          50%      { box-shadow: 0 0 0 6px rgba(34,197,94,0); }
+        }
+      `}</style>
+    </div>
   )
 }
 
 const dropdownMotion = {
   initial: { opacity: 0, y: -8, scale: 0.96 },
   animate: { opacity: 1, y: 0, scale: 1 },
-  exit:    { opacity: 0, y: -8, scale: 0.96 },
+  exit: { opacity: 0, y: -8, scale: 0.96 },
   transition: { duration: 0.15, ease: [0.22, 1, 0.36, 1] as const },
 }
 
-export function Topbar({ activeItem, onNavigate, isCollapsed = false }: TopbarProps) {
+export function Topbar({ activeItem, onNavigate, isCollapsed = false, selectedTaskForTimer }: TopbarProps) {
   const { isDark } = useTheme()
   const t = isDark ? dark : light
   const { memberRole } = useAuth()
-  const { phase, activeSeconds, isTimerRunning, startTracking, setIdle, resumeTracking, toggleTimer } =
+  const { phase, activeSeconds, isTimerRunning, startTracking, resumeTracking, toggleTimer } =
     useActivityTracking()
 
   const [showPopup, setShowPopup] = useState(false)
+  const [pipWindow, setPipWindow] = useState<Window | null>(null)
+  const [pipContainer, setPipContainer] = useState<HTMLElement | null>(null)
+  const [pipNotice, setPipNotice] = useState<string | null>(null)
+  const timerPopupRef = useRef<Window | null>(null)
   const [showTimerTooltip, setShowTimerTooltip] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
   const [sectionOpen, setSectionOpen] = useState(false)
   const [showSubsectionDropdown, setShowSubsectionDropdown] = useState(false)
   const [hasNotif] = useState(true)
   const sectionRef = useRef<HTMLDivElement>(null)
-  const notifRef   = useRef<HTMLDivElement>(null)
+  const notifRef = useRef<HTMLDivElement>(null)
 
   const canAccessAllTabs = canAccessAllSidebarTabs(memberRole)
+
+  // Show warning for unsupported browsers
+  useEffect(() => {
+    if (isUnsupportedBrowser()) {
+      setPipNotice(
+        "Picture-in-Picture may not work in Opera GX or Comet. The timer will open in a regular popup window instead."
+      )
+    }
+  }, [])
 
   // Filter sections based on role - same logic as sidebar
   const allowedSectionIds = useMemo(() => {
@@ -133,17 +237,17 @@ export function Topbar({ activeItem, onNavigate, isCollapsed = false }: TopbarPr
 
   const currentSectionRaw = getSectionForPage(activeItem)
   const currentSection = filterSectionPages(currentSectionRaw)
-  const currentPage     = getPageLabel(activeItem)
-  const subsectionInfoRaw  = getSubsectionForPage(activeItem)
+  const currentPage = getPageLabel(activeItem)
+  const subsectionInfoRaw = getSubsectionForPage(activeItem)
   // Filter subsection if parent section is not allowed
   const subsectionInfo = subsectionInfoRaw && allowedSectionIds.has(subsectionInfoRaw.section.id) ? subsectionInfoRaw : undefined
-  const parentPageId    = PAGE_PARENTS[activeItem] ?? null
+  const parentPageId = PAGE_PARENTS[activeItem] ?? null
   const parentPageLabel = parentPageId ? getPageLabel(parentPageId) : null
 
   useEffect(() => {
     function onDown(e: MouseEvent) {
       if (sectionRef.current && !sectionRef.current.contains(e.target as Node)) setSectionOpen(false)
-      if (notifRef.current   && !notifRef.current.contains(e.target as Node))   setNotifOpen(false)
+      if (notifRef.current && !notifRef.current.contains(e.target as Node)) setNotifOpen(false)
     }
     document.addEventListener("mousedown", onDown)
     return () => document.removeEventListener("mousedown", onDown)
@@ -151,22 +255,130 @@ export function Topbar({ activeItem, onNavigate, isCollapsed = false }: TopbarPr
 
   function fmt(s: number) {
     const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60
-    return `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}`
+    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`
+  }
+
+  function closeTimerPopup() {
+    if (pipWindow && !pipWindow.closed) pipWindow.close()
+    const dpp = getDocumentPip()
+    if (dpp?.window && !dpp.window.closed) dpp.window.close()
+    if (timerPopupRef.current && !timerPopupRef.current.closed) timerPopupRef.current.close()
+    timerPopupRef.current = null
+    setPipWindow(null)
+    setPipContainer(null)
+    setShowPopup(false)
+  }
+
+  function isTimerPopupOpen() {
+    return Boolean(
+      (pipWindow && !pipWindow.closed) ||
+      (timerPopupRef.current && !timerPopupRef.current.closed),
+    )
+  }
+
+  function openTimerPopupWindow(): Window | null {
+    const existing = timerPopupRef.current
+    if (existing && !existing.closed) {
+      existing.focus()
+      return existing
+    }
+
+    const taskNameParam = selectedTaskForTimer ? `&taskName=${encodeURIComponent(selectedTaskForTimer.title)}` : ""
+    const popup = window.open(`/timer?popup=1${taskNameParam}`, TIMER_POPUP_NAME, TIMER_POPUP_FEATURES)
+    if (!popup) return null
+
+    timerPopupRef.current = popup
+    popup.addEventListener("beforeunload", () => {
+      timerPopupRef.current = null
+      setShowPopup(false)
+    })
+    return popup
+  }
+
+  async function tryOpenDocumentPip(): Promise<Window | null> {
+    const dpp = getDocumentPip()
+    if (!dpp?.requestWindow) return null
+
+    if (dpp.window && !dpp.window.closed) {
+      dpp.window.close()
+    }
+
+    try {
+      const pip = await dpp.requestWindow({
+        width: 400,
+        height: 100,
+        disallowReturnToOpener: true,
+      })
+
+      // Prevent window resizing
+      pip.document.body.style.overflow = "hidden"
+      pip.document.documentElement.style.overflow = "hidden"
+
+      const container = preparePipDocument(pip)
+
+      pip.addEventListener("pagehide", () => {
+        setPipWindow(null)
+        setPipContainer(null)
+        setShowPopup(false)
+      })
+
+      flushSync(() => {
+        setPipWindow(pip)
+        setPipContainer(container)
+        setShowPopup(true)
+      })
+
+      return pip
+    } catch (err) {
+      console.warn("Document PiP unavailable, using popup window:", err)
+      return null
+    }
   }
 
   async function handleTimerClick() {
+    if (isTimerPopupOpen()) {
+      closeTimerPopup()
+      return
+    }
+
+    if (!selectedTaskForTimer) {
+      setPipNotice("Please select a task from the sidebar before starting the timer.")
+      return
+    }
+
     if (phase === "online") {
       await startTracking()
-      setShowPopup(true)
+      await openTimerPopup()
       return
     }
     if (phase === "idle") {
       await resumeTracking()
-      setShowPopup(true)
+      await openTimerPopup()
       return
     }
-    setShowPopup((v) => !v)
+    await openTimerPopup()
   }
+
+  const openTimerPopup = useCallback(async () => {
+    if (isTimerPopupOpen()) return
+
+    try {
+      await tryOpenDocumentPip()
+      return
+    } catch (err) {
+      console.warn("Document PiP unavailable, using popup window:", err)
+    }
+
+    const popup = openTimerPopupWindow()
+    if (!popup) {
+      setPipNotice(
+        "Could not open the timer window. Allow pop-ups for localhost in Opera GX (Site settings → Pop-ups).",
+      )
+      return
+    }
+
+    setShowPopup(true)
+  }, [pipWindow])
 
   function navigateTo(id: string) { onNavigate(id); setSectionOpen(false); setShowSubsectionDropdown(false) }
 
@@ -417,9 +629,9 @@ export function Topbar({ activeItem, onNavigate, isCollapsed = false }: TopbarPr
                   </div>
                   <div className={cn("divide-y", t.notifDivide)}>
                     {[
-                      { title: "Budget alert",      body: "Enterprise Onboarding is at 100% budget.", time: "2m ago",  dot: "bg-red-500"   },
-                      { title: "New timesheet",     body: "Sarah submitted timesheets for approval.",  time: "18m ago", dot: "bg-blue-500"  },
-                      { title: "Project milestone", body: "Phoenix Redesign hit 80% completion.",      time: "1h ago",  dot: "bg-green-500" },
+                      { title: "Budget alert", body: "Enterprise Onboarding is at 100% budget.", time: "2m ago", dot: "bg-red-500" },
+                      { title: "New timesheet", body: "Sarah submitted timesheets for approval.", time: "18m ago", dot: "bg-blue-500" },
+                      { title: "Project milestone", body: "Phoenix Redesign hit 80% completion.", time: "1h ago", dot: "bg-green-500" },
                     ].map((n, i) => (
                       <button key={i} className={cn("w-full flex items-start gap-3 px-4 py-3 transition-colors text-left", t.notifItemHover)}>
                         <span className={cn("w-2 h-2 rounded-full mt-1.5 shrink-0", n.dot)} />
@@ -482,7 +694,7 @@ export function Topbar({ activeItem, onNavigate, isCollapsed = false }: TopbarPr
               {isTimerRunning && !isCollapsed && <span className="w-2 h-2 rounded-full bg-white/80 animate-pulse shrink-0" />}
               {isTimerRunning
                 ? <Timer className={cn("shrink-0", isCollapsed ? "w-5 h-5" : "w-4 h-4")} />
-                : <Play  className={cn("shrink-0 fill-white", isCollapsed ? "w-5 h-5 ml-0.5" : "w-4 h-4 ml-0.5")} />}
+                : <Play className={cn("shrink-0 fill-white", isCollapsed ? "w-5 h-5 ml-0.5" : "w-4 h-4 ml-0.5")} />}
               {!isCollapsed && (
                 <motion.span
                   key={isTimerRunning ? "running" : phase === "idle" ? "resume" : "start"}
@@ -502,20 +714,24 @@ export function Topbar({ activeItem, onNavigate, isCollapsed = false }: TopbarPr
         </div>
       </header>
 
-      <AnimatePresence>
-        {showPopup && (
-          <TimerPopup
-            time={activeSeconds}
-            isRunning={isTimerRunning}
-            onToggle={() => void toggleTimer()}
-            onClose={() => {
-              if (phase === "idle") void setIdle()
-              setShowPopup(false)
-            }}
-            fmt={fmt}
-          />
-        )}
-      </AnimatePresence>
+      {pipContainer && createPortal(
+        <PipTimerWidget
+          activeSeconds={activeSeconds}
+          isTimerRunning={isTimerRunning}
+          isDark={isDark}
+          onToggle={() => void toggleTimer()}
+          onClose={closeTimerPopup}
+          taskName={selectedTaskForTimer?.title || "VirtualTracker OS Dashboard"}
+        />,
+        pipContainer
+      )}
+
+      <NotifyToastHost
+        message={pipNotice}
+        onDismiss={() => setPipNotice(null)}
+        title="Timer window blocked"
+        tone="error"
+      />
     </>
   )
 }

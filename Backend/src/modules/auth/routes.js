@@ -90,24 +90,45 @@ export async function routeAuth(req, res, url, origin) {
     try {
       const decoded = await auth.verifyIdToken(idToken);
       const db = getDb();
-      if (!db) {
-        sendJson(res, origin, 503, { success: false, error: "Firestore is not configured." });
-        return true;
+      let profile = null;
+      let memberId = undefined;
+
+      if (db) {
+        try {
+          const userRecord = await auth.getUser(decoded.uid);
+          profile = await upsertProfileFromUserRecord(db, userRecord);
+          const memberBootstrap = await ensureMemberLinkedRecordsForUserRecord(db, userRecord);
+          memberId = memberBootstrap.memberId;
+          if (!memberId && memberBootstrap.skipped !== "pending_auth") {
+            console.warn("[auth/verify] member bootstrap incomplete:", memberBootstrap);
+          } else if (memberId) {
+            await alignMemberRoleTables(db, memberId, decoded.uid);
+          }
+        } catch (dbErr) {
+          console.warn(`[auth/verify] Firestore operations bypassed: ${dbErr.message}`);
+        }
       }
-      const userRecord = await auth.getUser(decoded.uid);
-      /** `User_profiles/{uid}` + `members` row (and related profile entities) on every successful verify. */
-      const profile = await upsertProfileFromUserRecord(db, userRecord);
-      const memberBootstrap = await ensureMemberLinkedRecordsForUserRecord(db, userRecord);
-      if (!memberBootstrap.memberId && memberBootstrap.skipped !== "pending_auth") {
-        console.warn("[auth/verify] member bootstrap incomplete:", memberBootstrap);
-      } else if (memberBootstrap.memberId) {
-        await alignMemberRoleTables(db, memberBootstrap.memberId, decoded.uid);
+
+      if (!profile) {
+        // Fallback profile if Firestore is ignored, disabled, or failed
+        profile = {
+          uid: decoded.uid,
+          primaryEmail: decoded.email || null,
+          emailVerified: Boolean(decoded.email_verified),
+          displayName: decoded.name || null,
+          photoURL: decoded.picture || null,
+          phoneNumber: decoded.phone_number || null,
+          disabled: false,
+          providers: decoded.firebase?.sign_in_provider ? [decoded.firebase.sign_in_provider] : [],
+          identities: [],
+        };
       }
+
       sendJson(res, origin, 200, {
         success: true,
         user: { uid: decoded.uid, email: decoded.email || null, emailVerified: Boolean(decoded.email_verified) },
         profile,
-        memberId: memberBootstrap.memberId,
+        memberId,
       });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Invalid or expired token";
@@ -119,8 +140,8 @@ export async function routeAuth(req, res, url, origin) {
   if (authPath === "/api/auth/presence" && req.method === "POST") {
     const auth = getAuthAdmin();
     const db = getDb();
-    if (!auth || !db) {
-      sendJson(res, origin, 503, { success: false, error: "Firebase Admin or Firestore is not configured." });
+    if (!auth) {
+      sendJson(res, origin, 503, { success: false, error: "Firebase Admin is not configured." });
       return true;
     }
     let body;
@@ -140,27 +161,35 @@ export async function routeAuth(req, res, url, origin) {
     const trackingStatus = allowed.has(raw) ? raw : "idle";
     try {
       const decoded = await auth.verifyIdToken(idToken);
-      const { dedupeMembersForFirebaseUid } = await import("../members/services/member-dedupe.js");
-      const { upsertMemberPresence, migrateLegacyPresenceOffMember } = await import(
-        "../members/services/member-presence.service.js",
-      );
-      const dedupe = await dedupeMembersForFirebaseUid(db, decoded.uid);
-      const memberId = dedupe.canonicalId;
-      if (!memberId) {
-        sendJson(res, origin, 404, { success: false, error: "No member record for this user." });
-        return true;
+      let memberId = "offline-fallback-member";
+
+      if (db) {
+        try {
+          const { dedupeMembersForFirebaseUid } = await import("../members/services/member-dedupe.js");
+          const { upsertMemberPresence, migrateLegacyPresenceOffMember } = await import(
+            "../members/services/member-presence.service.js"
+          );
+          const dedupe = await dedupeMembersForFirebaseUid(db, decoded.uid);
+          memberId = dedupe.canonicalId;
+          if (!memberId) {
+            console.warn("[auth/presence] No member record for this user.");
+          } else {
+            await upsertMemberPresence(
+              db,
+              memberId,
+              { tracking_status: trackingStatus, last_presence_at: new Date() },
+              "presence",
+            );
+            await migrateLegacyPresenceOffMember(db, memberId);
+            await db.collection("members").doc(memberId).update({
+              updated_at: new Date(),
+              updated_by: "presence",
+            });
+          }
+        } catch (dbErr) {
+          console.warn(`[auth/presence] Firestore operations bypassed: ${dbErr.message}`);
+        }
       }
-      await upsertMemberPresence(
-        db,
-        memberId,
-        { tracking_status: trackingStatus, last_presence_at: new Date() },
-        "presence",
-      );
-      await migrateLegacyPresenceOffMember(db, memberId);
-      await db.collection("members").doc(memberId).update({
-        updated_at: new Date(),
-        updated_by: "presence",
-      });
       sendJson(res, origin, 200, { success: true, data: { memberId, trackingStatus } });
     } catch (e) {
       const code = typeof e === "object" && e !== null && "code" in e ? String(/** @type {{ code?: unknown }} */ (e).code) : "";

@@ -117,9 +117,14 @@ export interface UpdateProjectInput {
   archivedAt?: string | null
 }
 
-export async function getProjects(options: RequestOptions = {}): Promise<Project[]> {
+export async function getProjects(options: RequestOptions & { fields?: string[] } = {}): Promise<Project[]> {
+  const params = new URLSearchParams()
+  const fields = options.fields ?? ["id", "name", "clientId", "client_id", "status", "billable", "disableActivity", "disable_activity", "allowProjectTracking", "allow_project_tracking", "disableIdleTime", "disable_idle_time", "managersNotes", "managers_notes", "usersNotes", "users_notes", "viewersNotes", "viewers_notes", "createdAt", "created_at", "createdBy", "created_by", "updatedBy", "updated_by", "updatedAt", "updated_at", "archivedBy", "archived_by", "archivedAt", "archived_at"]
+  if (fields.length) params.set("fields", fields.join(","))
+
+  const query = params.toString() ? `?${params.toString()}` : ""
   const { res, json } = await fetchJsonWithRetry<Envelope<Record<string, unknown>[]>>(
-    `${API_BASE}/api/projects`,
+    `${API_BASE}/api/projects${query}`,
     {},
     { ...options, retries: 1 },
   )

@@ -19,11 +19,7 @@ export const schemaRulesByKey = {
       { field: "status", validate: (v) => ["todo", "in_progress", "in_review", "blocked", "done"].includes(v), message: "status must be todo|in_progress|in_review|blocked|done" },
       { field: "priority", validate: (v) => !v || ["low", "medium", "high", "urgent"].includes(v), message: "priority must be low|medium|high|urgent" },
       { field: "order_index", validate: (v) => v === undefined || (Number.isInteger(v) && v >= 0), message: "order_index must be a non-negative integer" },
-      {
-        field: "duration_minutes",
-        validate: (v) => v === undefined || v === null || (Number.isInteger(v) && v >= 0),
-        message: "duration_minutes must be a non-negative integer",
-      },
+      { field: "review_state", validate: (v) => !v || ["approved", "rejected"].includes(v), message: "review_state must be approved|rejected" },
     ],
   },
   "task-subtasks": {

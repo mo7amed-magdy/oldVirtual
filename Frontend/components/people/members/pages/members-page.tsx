@@ -29,7 +29,7 @@ import { BatchActionsDropdown } from "../menus"
 import { MembersTab, InvitesTab } from "../tables"
 import { MemberFiltersPanel } from "../filters/member-filters-panel"
 import { MembersSkeleton, InvitesSkeleton } from "../skeletons"
-import { MEMBERS_BANNER_DISMISSED_KEY, PEOPLE_TABLE_ROWS_PER_PAGE } from "../../shared/constants"
+import { MEMBERS_BANNER_DISMISSED_KEY, MEMBERS_TABLE_ROWS_PER_PAGE } from "../../shared/constants"
 import { useCachedMultiList } from "../../shared/hooks"
 
 export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void } = {}) {
@@ -614,9 +614,9 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
               transition={{ duration: 0.2 }}
             >
               {activeTab === "members" ? (
-                <MembersSkeleton isDark={isDark} rowCount={PEOPLE_TABLE_ROWS_PER_PAGE} fillHeight />
+                <MembersSkeleton isDark={isDark} rowCount={MEMBERS_TABLE_ROWS_PER_PAGE} fillHeight />
               ) : (
-                <InvitesSkeleton isDark={isDark} rowCount={PEOPLE_TABLE_ROWS_PER_PAGE} fillHeight />
+                <InvitesSkeleton isDark={isDark} rowCount={MEMBERS_TABLE_ROWS_PER_PAGE} fillHeight />
               )}
             </motion.div>
           ) : (
@@ -653,7 +653,7 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
                   getRowAllowedEntries={rowAllowedEntriesFor}
                   isDark={isDark}
                   currentUserMemberId={currentMemberRecord?.id}
-                  rowsPerPage={PEOPLE_TABLE_ROWS_PER_PAGE}
+                  rowsPerPage={MEMBERS_TABLE_ROWS_PER_PAGE}
                 />
                 </motion.div>
               ) : (
@@ -683,7 +683,7 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
                   onDrop={handleInviteDrop}
                   onDragEnd={handleInviteDragEnd}
                     isDark={isDark}
-                    rowsPerPage={PEOPLE_TABLE_ROWS_PER_PAGE}
+                    rowsPerPage={MEMBERS_TABLE_ROWS_PER_PAGE}
                   />
                 </motion.div>
               )}

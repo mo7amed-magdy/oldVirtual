@@ -5,7 +5,7 @@ import { motion } from "framer-motion"
 import { ChevronUp, ChevronDown, Mail } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { Invite, InvitePatchBody } from "@/types/people/members"
-import { PEOPLE_TABLE_ROWS_PER_PAGE } from "../../shared/constants"
+import { MEMBERS_TABLE_ROWS_PER_PAGE } from "../../shared/constants"
 import { usePaginatedTable } from "../../shared/hooks"
 import {
   PaginatedTableShell,
@@ -35,7 +35,7 @@ export function InvitesTab({
   onDrop,
   onDragEnd,
   isDark = false,
-  rowsPerPage = PEOPLE_TABLE_ROWS_PER_PAGE,
+  rowsPerPage = MEMBERS_TABLE_ROWS_PER_PAGE,
 }: {
   invites: Invite[]
   search: string

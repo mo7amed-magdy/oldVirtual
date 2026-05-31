@@ -201,10 +201,17 @@ function TaskChip({
   const due = task.dueDate ? parseDueDate(task.dueDate) : null
   const isOverdue = due !== null && due < today && !task.completed
 
+  const priorityBorder = 
+    task.priority === "urgent" ? "border-red-500" :
+    task.priority === "high" ? "border-amber-500" :
+    task.priority === "medium" ? "border-blue-500" :
+    "border-slate-300"
+
   const chipClass = cn(
-    "flex w-full min-w-0 items-center gap-1.5 rounded-md border px-1.5 py-1 text-left",
+    "flex w-full min-w-0 items-center gap-1.5 rounded-md border-l-4 border-y border-r px-1.5 py-1 text-left",
+    priorityBorder,
     compact ? "text-[10px]" : "text-xs",
-    isDark ? meta.chipDark : meta.chipLight,
+    isDark ? "bg-[#191f31]/90" : "bg-white", // removed meta.chipDark which overrides border
     isOverdue && (isDark ? "ring-1 ring-red-400/40" : "ring-1 ring-red-300"),
     task.completed && "opacity-60",
   )
@@ -539,9 +546,7 @@ export function TasksTimelineCalendar({
                   transition={{ duration: 0.18 }}
                   className={cn(
                     "grid w-full flex-1 grid-cols-7 gap-px p-px",
-                    "min-h-120 grid-rows-[repeat(6,minmax(5rem,1fr))]",
-                    "sm:min-h-132 sm:grid-rows-[repeat(6,minmax(5.5rem,1fr))]",
-                    "lg:min-h-156 lg:grid-rows-[repeat(6,minmax(6.5rem,1fr))]",
+                    "h-full min-h-[500px] grid-rows-[repeat(6,minmax(0,1fr))]",
                     isDark ? "bg-[#3d4a3d]/50" : "bg-slate-200",
                   )}
                 >

@@ -336,8 +336,8 @@ export function ClientsPage() {
                   tab === statusTab ? t.tabActive : t.tabInactive,
                 )}
               >
-                <Users className="h-4 w-4" />
-                {statusTab.charAt(0).toUpperCase() + statusTab.slice(1)}
+                <Users className="h-4 w-4 shrink-0" />
+                <span className="hidden sm:inline">{statusTab.charAt(0).toUpperCase() + statusTab.slice(1)}</span>
                 <span className={cn("ml-1 rounded-full px-2 py-0.5 text-xs", t.tabBadge)}>{counts[statusTab]}</span>
               </button>
             ))}

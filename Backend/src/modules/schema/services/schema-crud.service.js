@@ -86,7 +86,7 @@ export function validateRequiredFields(entityKey, payload) {
   }
 }
 
-export function validateBusinessRules(entityKey, payload) {
+export async function validateBusinessRules(entityKey, payload, db) {
   const rules = schemaRulesByKey[entityKey];
   if (!rules?.validators?.length) return;
   for (const validator of rules.validators) {
@@ -94,5 +94,32 @@ export function validateBusinessRules(entityKey, payload) {
     const value = payload[validator.field];
     if (value === undefined || value === null) continue;
     if (!validator.validate(value, payload)) throw new Error(validator.message);
+  }
+
+  // Validate task status transition to "under_review" - all assigned users must have submitted hours
+  if (entityKey === "tasks" && payload.status === "under_review" && db) {
+    const taskId = payload.id;
+    if (!taskId) return;
+
+    // Get the task to find assigned users
+    const taskDoc = await db.collection("tasks").doc(taskId).get();
+    if (!taskDoc.exists) return;
+
+    const taskData = taskDoc.data();
+    const assignedTo = taskData.assigned_to || taskData.assignedTo;
+
+    if (assignedTo) {
+      // Check if the assigned user has submitted hours
+      const hoursSnap = await db
+        .collection("task_hours")
+        .where("task_id", "==", taskId)
+        .where("user_id", "==", assignedTo)
+        .where("status", "==", "submitted")
+        .get();
+
+      if (hoursSnap.empty) {
+        throw new Error("Cannot set status to under_review: assigned user must submit hours first");
+      }
+    }
   }
 }

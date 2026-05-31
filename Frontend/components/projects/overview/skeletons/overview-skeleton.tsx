@@ -88,8 +88,8 @@ export function OverviewSkeleton({ isDark = false }: OverviewSkeletonProps) {
         </section>
 
         <section className="mt-6 flex flex-col gap-6">
-          <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-3">
-            <div className={cn("lg:col-span-2 flex flex-col overflow-hidden rounded-2xl border shadow-sm", TASK_PANEL_HEIGHT_CLASS, panelBg, border)}>
+          <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-2">
+            <div className={cn("flex flex-col overflow-hidden rounded-2xl border shadow-sm", TASK_PANEL_HEIGHT_CLASS, panelBg, border)}>
               <div className={cn("flex items-center justify-between border-b px-6 py-4", border)}>
                 <div className="flex items-center gap-2">
                   <Skeleton className={cn("w-4 h-4 rounded", bone)} />

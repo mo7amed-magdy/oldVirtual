@@ -730,9 +730,15 @@ export function ProjectsPage() {
                         )}
                       >
                         {statusTab === "active" ? (
-                          <FolderOpen className="h-4 w-4 shrink-0" />
+                          <>
+                            <FolderOpen className="h-4 w-4 shrink-0" />
+                            <span className="hidden sm:inline">Active</span>
+                          </>
                         ) : (
-                          <FolderArchive className="h-4 w-4 shrink-0" />
+                          <>
+                            <FolderArchive className="h-4 w-4 shrink-0" />
+                            <span className="hidden sm:inline">Archived</span>
+                          </>
                         )}
                         <span
                           className={cn(

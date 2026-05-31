@@ -12,4 +12,4 @@ export function stableId(key) {
 }
 
 export const SEED_TAG = NAMESPACE;
-export const SEED_VERSION = 3;
+export const SEED_VERSION = 4;

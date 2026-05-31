@@ -9,7 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { JWT } from "google-auth-library";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const saPath = path.join(root, "firebase-admin.local.json");
 const envPath = path.join(root, ".env");
 

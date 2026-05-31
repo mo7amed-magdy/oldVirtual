@@ -34,6 +34,7 @@ export const foreignKeyCollectionByField = {
   client_id: "clients",
   task_id: "tasks",
   team_id: "teams",
+  assigned_to: "members",
 };
 export function generateUUID() {
   return crypto.randomUUID();

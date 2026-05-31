@@ -6,7 +6,7 @@ import * as ContextMenu from "@radix-ui/react-context-menu"
 import {
   Star, ChevronLeft, ExternalLink, Eye, EyeOff, Plus,
   MoreVertical, User, LogOut, RefreshCw, Sun, Moon, Monitor,
-  type LucideIcon,
+  Clock, Check, X, type LucideIcon,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/providers/theme-context"
@@ -16,12 +16,15 @@ import { NAV_SECTIONS, type NavSection, type NavSubItem } from "./nav-sections"
 import { THEME_OPTIONS, USER_MENU, dark, light, type ThemeColors, type UserMenuAction } from "@/constants/ui/sidebar"
 import { prefetchChunkForPage } from "@/components/app"
 import { canAccessAllSidebarTabs } from "@/lib/auth/member-role-access"
+import { getTasks } from "@/lib/api/tasks"
 
 interface SidebarProps {
   isCollapsed: boolean
   onToggleCollapse: () => void
   activeItem: string
   onNavigate: (id: string) => void
+  selectedTaskForTimer: any
+  setSelectedTaskForTimer: (task: any) => void
 }
 
 function Divider({ sep }: { sep: string }) {
@@ -32,7 +35,7 @@ function Divider({ sep }: { sep: string }) {
   )
 }
 
-export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate }: SidebarProps) {
+export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate, selectedTaskForTimer, setSelectedTaskForTimer }: SidebarProps) {
   const { theme, setTheme, isDark } = useTheme()
   const { user, profile, logout, memberRole } = useAuth()
   const t = isDark ? dark : light
@@ -46,6 +49,9 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
   const [favorites, setFavorites]           = useState<Set<string>>(new Set())
   const [userMenuOpen, setUserMenuOpen]     = useState(false)
   const userMenuRef                         = useRef<HTMLDivElement>(null)
+  const [taskSelectorOpen, setTaskSelectorOpen] = useState(false)
+  const [assignedTasks, setAssignedTasks] = useState<any[]>([])
+  const taskSelectorRef = useRef<HTMLDivElement>(null)
 
   const canAccessAllTabs = canAccessAllSidebarTabs(memberRole)
 
@@ -53,10 +59,31 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
     function onDown(e: MouseEvent) {
       if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node))
         setUserMenuOpen(false)
+      if (taskSelectorRef.current && !taskSelectorRef.current.contains(e.target as Node))
+        setTaskSelectorOpen(false)
     }
-    if (userMenuOpen) document.addEventListener("mousedown", onDown)
+    if (userMenuOpen || taskSelectorOpen) document.addEventListener("mousedown", onDown)
     return () => document.removeEventListener("mousedown", onDown)
-  }, [userMenuOpen])
+  }, [userMenuOpen, taskSelectorOpen])
+
+  useEffect(() => {
+    async function fetchAssignedTasks() {
+      if (!user?.uid) return
+      try {
+        const tasks = await getTasks({ assignedTo: user.uid })
+        const tasksWithTime = tasks.filter(
+          (task: any) =>
+            task.durationHoursPerDay !== null &&
+            task.durationDays !== null &&
+            task.overtimeHoursPerDay !== null
+        )
+        setAssignedTasks(tasksWithTime)
+      } catch (error) {
+        console.error("Failed to fetch assigned tasks:", error)
+      }
+    }
+    fetchAssignedTasks()
+  }, [user?.uid])
 
   const isSectionActive = (s: NavSection) =>
     s.id === activeItem || s.pages?.some(p => p.id === activeItem) || false
@@ -227,6 +254,76 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate 
         <Divider sep={t.sep} />
 
         <div className="mt-3 space-y-3">
+          <div ref={taskSelectorRef} className="relative">
+            <button
+              onClick={() => setTaskSelectorOpen(v => !v)}
+              className={cn("relative w-full flex items-center justify-center py-2.5 rounded-xl text-sm font-bold transition-all duration-200 hover:scale-[1.02] active:scale-95 overflow-hidden group", t.addTaskText)}
+              style={{ background: `linear-gradient(135deg, ${t.addTaskFrom}, ${t.addTaskTo})` }}
+            >
+              <span className="absolute inset-0 bg-white opacity-0 group-hover:opacity-[0.12] transition-opacity duration-200 rounded-xl pointer-events-none" />
+              <Clock className="w-4 h-4 shrink-0 relative z-10" />
+              {!isCollapsed && (
+                <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }} className="ml-2 whitespace-nowrap relative z-10">
+                  {selectedTaskForTimer ? selectedTaskForTimer.title : "Select Task"}
+                </motion.span>
+              )}
+            </button>
+
+            <AnimatePresence>
+              {taskSelectorOpen && !isCollapsed && (
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.95, y: 8 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.95, y: 8 }}
+                  transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
+                  className={cn("absolute bottom-full mb-2 left-0 right-0 rounded-xl overflow-hidden z-60 max-h-[300px] overflow-y-auto", t.userMenu)}
+                >
+                  <div className={cn("p-1.5 space-y-0.5")}>
+                    {assignedTasks.length === 0 ? (
+                      <div className={cn("px-3 py-4 text-sm text-center", t.textMuted)}>
+                        No tasks with time assigned
+                      </div>
+                    ) : (
+                      <>
+                        {selectedTaskForTimer && (
+                          <button
+                            onClick={() => {
+                              setSelectedTaskForTimer(null)
+                              setTaskSelectorOpen(false)
+                            }}
+                            className={cn(
+                              "w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors text-left",
+                              t.contextItem
+                            )}
+                          >
+                            <X className="w-4 h-4 shrink-0" />
+                            <span className="flex-1">Clear Selection</span>
+                          </button>
+                        )}
+                        {assignedTasks.map((task: any) => (
+                          <button
+                            key={task.id}
+                            onClick={() => {
+                              setSelectedTaskForTimer(task)
+                              setTaskSelectorOpen(false)
+                            }}
+                            className={cn(
+                              "w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors text-left",
+                              selectedTaskForTimer?.id === task.id ? t.themeActive : t.contextItem
+                            )}
+                          >
+                            {selectedTaskForTimer?.id === task.id && <Check className="w-4 h-4 shrink-0" />}
+                            <span className="flex-1 truncate">{task.title}</span>
+                          </button>
+                        ))}
+                      </>
+                    )}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
           <button
             className={cn("relative w-full flex items-center justify-center py-2.5 rounded-xl text-sm font-bold transition-all duration-200 hover:scale-[1.02] active:scale-95 overflow-hidden group", t.addTaskText)}
             style={{ background: `linear-gradient(135deg, ${t.addTaskFrom}, ${t.addTaskTo})` }}

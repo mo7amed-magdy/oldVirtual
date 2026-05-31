@@ -42,11 +42,24 @@ function normalizeTask(input: any): Task {
     ? input.subtasks.map((s: any) => normalizeSubtask(s))
     : []
 
-  const durationRaw = input.durationMinutes ?? input.duration_minutes
-  const durationMinutes =
-    durationRaw === null || durationRaw === undefined || durationRaw === ""
+  const durationHoursPerDayRaw = input.durationHoursPerDay ?? input.duration_hours_per_day
+  const durationHoursPerDay =
+    durationHoursPerDayRaw === null || durationHoursPerDayRaw === undefined || durationHoursPerDayRaw === ""
       ? null
-      : asNumber(durationRaw, NaN)
+      : asNumber(durationHoursPerDayRaw, NaN)
+
+  const durationDaysRaw = input.durationDays ?? input.duration_days
+  const durationDays =
+    durationDaysRaw === null || durationDaysRaw === undefined || durationDaysRaw === ""
+      ? null
+      : asNumber(durationDaysRaw, NaN)
+
+  const overtimeHoursPerDayRaw = input.overtimeHoursPerDay ?? input.overtime_hours_per_day
+  const overtimeHoursPerDay =
+    overtimeHoursPerDayRaw === null || overtimeHoursPerDayRaw === undefined || overtimeHoursPerDayRaw === ""
+      ? null
+      : asNumber(overtimeHoursPerDayRaw, NaN)
+
   return {
     id: asString(input.id),
     projectId: asString(input.projectId || input.project_id),
@@ -59,7 +72,9 @@ function normalizeTask(input: any): Task {
     status: (asString(input.status, "todo") as TaskStatus),
     priority: (asString(input.priority, "medium") as TaskPriority),
     orderIndex: asNumber(input.orderIndex || input.order_index),
-    durationMinutes: Number.isFinite(durationMinutes) ? durationMinutes : null,
+    durationHoursPerDay: Number.isFinite(durationHoursPerDay) ? durationHoursPerDay : null,
+    durationDays: Number.isFinite(durationDays) ? durationDays : null,
+    overtimeHoursPerDay: Number.isFinite(overtimeHoursPerDay) ? overtimeHoursPerDay : null,
     assignedTo: input.assigned_to || input.assignedTo ? asString(input.assigned_to || input.assignedTo) : null,
     startDate: input.start_date || input.startDate ? asString(input.start_date || input.startDate) : null,
     dueDate: input.due_date || input.dueDate ? asString(input.due_date || input.dueDate) : null,
@@ -70,6 +85,9 @@ function normalizeTask(input: any): Task {
     updatedBy: asString(input.updatedBy || input.updated_by),
     comments: input.comments,
     attachments: input.attachments,
+    reviewState: input.reviewState ?? input.review_state ? asString(input.reviewState ?? input.review_state) : null,
+    reviewedBy: input.reviewedBy ?? input.reviewed_by ? asString(input.reviewedBy ?? input.reviewed_by) : null,
+    reviewedAt: input.reviewedAt ?? input.reviewed_at ? asString(input.reviewedAt ?? input.reviewed_at) : null,
   }
 }
 
@@ -94,7 +112,9 @@ export interface Task {
   status: TaskStatus
   priority: TaskPriority
   orderIndex: number
-  durationMinutes: number | null
+  durationHoursPerDay: number | null
+  durationDays: number | null
+  overtimeHoursPerDay: number | null
   assignedTo: string | null
   startDate: string | null
   dueDate: string | null
@@ -105,6 +125,9 @@ export interface Task {
   updatedBy: string
   comments?: TaskComment[]
   attachments?: TaskAttachment[]
+  reviewState: string | null
+  reviewedBy: string | null
+  reviewedAt: string | null
 }
 
 export interface TaskComment {
@@ -133,7 +156,9 @@ export interface CreateTaskInput {
   status?: TaskStatus
   priority?: TaskPriority
   orderIndex?: number
-  durationMinutes?: number | null
+  durationHoursPerDay?: number | null
+  durationDays?: number | null
+  overtimeHoursPerDay?: number | null
   assignedTo?: string | null
   startDate?: string | null
   dueDate?: string | null
@@ -146,22 +171,52 @@ export interface UpdateTaskInput {
   priority?: TaskPriority
   orderIndex?: number
   teamId?: string | null
-  durationMinutes?: number | null
+  durationHoursPerDay?: number | null
+  durationDays?: number | null
+  overtimeHoursPerDay?: number | null
   assignedTo?: string | null
   startDate?: string | null
   dueDate?: string | null
+  reviewState?: string | null
+  reviewedBy?: string | null
+  reviewedAt?: string | null
+}
+
+export interface TaskHours {
+  id: string
+  taskId: string
+  userId: string
+  hoursSpent: number
+  status: "pending" | "submitted" | "approved" | "rejected"
+  submittedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CreateTaskHoursInput {
+  taskId: string
+  userId: string
+  hoursSpent: number
+}
+
+export interface UpdateTaskHoursInput {
+  hoursSpent?: number
+  status?: "pending" | "submitted" | "approved" | "rejected"
 }
 
 // API Functions
 export async function getTasks(
   filters?: { projectId?: string; teamId?: string; status?: string; assignedTo?: string },
-  options: RequestOptions = {},
+  options: RequestOptions & { fields?: string[] } = {},
 ): Promise<Task[]> {
   const params = new URLSearchParams()
   if (filters?.projectId) params.append("project_id", filters.projectId)
   if (filters?.teamId) params.append("team_id", filters.teamId)
   if (filters?.status) params.append("status", filters.status)
   if (filters?.assignedTo) params.append("assigned_to", filters.assignedTo)
+
+  const fields = options.fields ?? ["id", "projectId", "project_id", "teamId", "team_id", "title", "description", "status", "priority", "orderIndex", "order_index", "durationMinutes", "duration_minutes", "assignedTo", "assigned_to", "startDate", "start_date", "dueDate", "due_date", "completed", "createdAt", "created_at", "createdBy", "created_by", "updatedBy", "updated_by"]
+  if (fields.length) params.append("fields", fields.join(","))
 
   const query = params.toString() ? `?${params.toString()}` : ""
   const { res, json } = await fetchJsonWithRetry<Envelope<Task[]>>(`${API_BASE}/api/tasks${query}`, {}, { ...options, retries: 1 })
@@ -200,8 +255,14 @@ export async function createTask(input: CreateTaskInput, options?: RequestOption
     due_date: input.dueDate || null,
   }
   if (input.teamId) payload.team_id = input.teamId
-  if (input.durationMinutes != null && input.durationMinutes >= 0) {
-    payload.duration_minutes = Math.round(input.durationMinutes)
+  if (input.durationHoursPerDay != null && input.durationHoursPerDay >= 0) {
+    payload.duration_hours_per_day = input.durationHoursPerDay
+  }
+  if (input.durationDays != null && input.durationDays >= 0) {
+    payload.duration_days = input.durationDays
+  }
+  if (input.overtimeHoursPerDay != null && input.overtimeHoursPerDay >= 0) {
+    payload.overtime_hours_per_day = input.overtimeHoursPerDay
   }
 
   const { res, json } = await fetchJsonWithRetry<Envelope<Task>>(`${API_BASE}/api/tasks`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }, { ...options })
@@ -224,7 +285,9 @@ export async function updateTask(id: string, input: UpdateTaskInput, options?: R
   if (input.priority !== undefined) payload.priority = input.priority
   if (input.orderIndex !== undefined) payload.order_index = input.orderIndex
   if (input.teamId !== undefined) payload.team_id = input.teamId
-  if (input.durationMinutes !== undefined) payload.duration_minutes = input.durationMinutes
+  if (input.durationHoursPerDay !== undefined) payload.duration_hours_per_day = input.durationHoursPerDay
+  if (input.durationDays !== undefined) payload.duration_days = input.durationDays
+  if (input.overtimeHoursPerDay !== undefined) payload.overtime_hours_per_day = input.overtimeHoursPerDay
   if (input.assignedTo !== undefined) payload.assigned_to = input.assignedTo
   if (input.startDate !== undefined) payload.start_date = input.startDate
   if (input.dueDate !== undefined) payload.due_date = input.dueDate
@@ -380,4 +443,82 @@ export async function createTaskAttachment(taskId: string, fileUrl: string, file
 export async function deleteTaskAttachment(id: string): Promise<void> {
   const res = await apiFetch(`${API_BASE}/api/task-attachments/${id}`, { method: "DELETE" })
   if (!res.ok) throw new Error(`Failed to delete attachment: ${res.status}`)
+}
+
+// Task Hours Functions
+export async function getTaskHours(taskId: string, options?: RequestOptions): Promise<TaskHours[]> {
+  const { res, json } = await fetchJsonWithRetry<Envelope<TaskHours[]>>(`${API_BASE}/api/tasks/${taskId}/hours`, {}, { ...options })
+
+  if (!res.ok) throw extractApiError(res.status, "Failed to fetch task hours", json)
+  if (!json) throw new Error("Failed to parse task hours response")
+  if (!json.success && json.error) throw new Error(json.error)
+
+  const data = pickPayload(json) ?? []
+  return Array.isArray(data) ? data : []
+}
+
+export async function getTaskHoursForUser(taskId: string, userId: string, options?: RequestOptions): Promise<TaskHours | null> {
+  const { res, json } = await fetchJsonWithRetry<Envelope<TaskHours>>(`${API_BASE}/api/tasks/${taskId}/hours/${userId}`, {}, { ...options })
+
+  if (!res.ok) throw extractApiError(res.status, "Failed to fetch task hours for user", json)
+  if (!json) throw new Error("Failed to parse task hours response")
+  if (!json.success && json.error) throw new Error(json.error)
+
+  const data = pickPayload(json)
+  return data || null
+}
+
+export async function createTaskHours(input: CreateTaskHoursInput, options?: RequestOptions): Promise<TaskHours> {
+  const payload = {
+    task_id: input.taskId,
+    user_id: input.userId,
+    hours_spent: input.hoursSpent,
+  }
+
+  const { res, json } = await fetchJsonWithRetry<Envelope<TaskHours>>(`${API_BASE}/api/task-hours`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }, { ...options })
+
+  if (!res.ok) throw extractApiError(res.status, "Failed to create task hours", json)
+  if (!json) throw new Error("Failed to parse create response")
+  if (!json.success && json.error) throw new Error(json.error)
+
+  const data = pickPayload(json)
+  if (!data) throw new Error("No task hours data in response")
+
+  return data
+}
+
+export async function updateTaskHours(id: string, input: UpdateTaskHoursInput, options?: RequestOptions): Promise<TaskHours> {
+  const payload: Record<string, unknown> = {}
+  if (input.hoursSpent !== undefined) payload.hours_spent = input.hoursSpent
+  if (input.status !== undefined) payload.status = input.status
+
+  const { res, json } = await fetchJsonWithRetry<Envelope<TaskHours>>(`${API_BASE}/api/task-hours/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }, { ...options })
+
+  if (!res.ok) throw extractApiError(res.status, "Failed to update task hours", json)
+  if (!json) throw new Error("Failed to parse update response")
+  if (!json.success && json.error) throw new Error(json.error)
+
+  const data = pickPayload(json)
+  if (!data) throw new Error("No task hours data in response")
+
+  return data
+}
+
+export async function submitTaskReview(taskId: string, reviewState: string, reviewedBy: string, options?: RequestOptions): Promise<Task> {
+  const payload = {
+    review_state: reviewState,
+    reviewed_by: reviewedBy,
+    reviewed_at: new Date().toISOString(),
+  }
+
+  const { res, json } = await fetchJsonWithRetry<Envelope<Task>>(`${API_BASE}/api/tasks/${taskId}/review`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }, { ...options })
+
+  if (!res.ok) throw extractApiError(res.status, "Failed to submit task review", json)
+  if (!json) throw new Error("Failed to parse review response")
+  if (!json.success && json.error) throw new Error(json.error)
+
+  const data = pickPayload(json)
+  if (!data) throw new Error("No task data in response")
+
+  return normalizeTask(data)
 }

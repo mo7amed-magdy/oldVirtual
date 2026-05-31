@@ -35,8 +35,14 @@ import {
   updateTask as updateTaskApi,
   deleteTask as deleteTaskApi,
   reorderTasks,
+  getTaskHours,
+  getTaskHoursForUser,
+  createTaskHours,
+  updateTaskHours,
+  submitTaskReview,
   type TaskSubtask,
   type ProjectTeamOption,
+  type TaskHours,
 } from "@/lib/api"
 import { getMembers } from "@/lib/api/members"
 import { getTeams } from "@/lib/api/teams"
@@ -91,7 +97,9 @@ interface Task {
   assignedTo: string | null
   projectId: string
   teamId: string | null
-  durationMinutes: number | null
+  durationHoursPerDay: number | null
+  durationDays: number | null
+  overtimeHoursPerDay: number | null
   startDate: string | null
   dueDate: string | null
   completed: boolean
@@ -100,6 +108,9 @@ interface Task {
   createdAt: string
   createdBy: string
   updatedBy: string
+  reviewState: string | null
+  reviewedBy: string | null
+  reviewedAt: string | null
 }
 
 function formatDurationMinutes(minutes: number | null | undefined): string {
@@ -234,6 +245,8 @@ function TaskRowMenu({
   onDuplicate,
   onRename,
   onEdit,
+  onSubmitHours,
+  onReview,
   isDark,
 }: {
   task: Task
@@ -242,6 +255,8 @@ function TaskRowMenu({
   onDuplicate: () => void
   onRename: () => void
   onEdit: () => void
+  onSubmitHours: () => void
+  onReview: () => void
   isDark: boolean
 }) {
   const t = isDark ? dark : light
@@ -301,6 +316,28 @@ function TaskRowMenu({
             className={cn(TABLE_ROW_MENU_ITEM_BASE, tableRowMenuItemClass(false, isDark))}
           >
             <Copy className="w-3.5 h-3.5" /> Duplicate
+          </DropdownMenuItem>
+
+          <DropdownMenuItem
+            onClick={(e) => {
+              e.stopPropagation()
+              onSubmitHours()
+              close()
+            }}
+            className={cn(TABLE_ROW_MENU_ITEM_BASE, tableRowMenuItemClass(false, isDark))}
+          >
+            <Clock className="w-3.5 h-3.5" /> Submit Hours
+          </DropdownMenuItem>
+
+          <DropdownMenuItem
+            onClick={(e) => {
+              e.stopPropagation()
+              onReview()
+              close()
+            }}
+            className={cn(TABLE_ROW_MENU_ITEM_BASE, tableRowMenuItemClass(false, isDark))}
+          >
+            <CheckCircle2 className="w-3.5 h-3.5" /> Review Task
           </DropdownMenuItem>
 
           <DropdownMenuSub>
@@ -363,6 +400,8 @@ function DraggableListRow({
   onDelete,
   onUpdate,
   onEdit,
+  onSubmitHours,
+  onReview,
 }: any) {
   const t = isDark ? dark : light
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
@@ -378,10 +417,14 @@ function DraggableListRow({
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={rowTransition(index)}
-      onClick={() => onSelectTask?.(task.id)}
+      onClick={() => isSelected ? onSelectTask?.(null) : onSelectTask?.(task.id)}
       onDoubleClick={(e) => onTaskPreview?.(task, e)}
       className={cn(
-        "group cursor-pointer transition-colors",
+        "group cursor-pointer transition-colors border-l-4",
+        task.priority === "urgent" ? "border-l-red-500" :
+        task.priority === "high" ? "border-l-amber-500" :
+        task.priority === "medium" ? "border-l-blue-500" :
+        "border-l-slate-300",
         t.tableRowHover,
         isSelected &&
           (isDark ? "bg-[#4be277]/10 ring-1 ring-inset ring-[#4be277]/35" : "bg-blue-50/90 ring-1 ring-inset ring-blue-200"),
@@ -401,9 +444,9 @@ function DraggableListRow({
       <td className="px-5 py-3" onClick={(e) => e.stopPropagation()}>
         <button
           type="button"
-          onClick={() => onSelectTask?.(task.id)}
+          onClick={() => isSelected ? onSelectTask?.(null) : onSelectTask?.(task.id)}
           className="flex items-center justify-center"
-          aria-label={isSelected ? "Selected task" : "Select task"}
+          aria-label={isSelected ? "Unselect task" : "Select task"}
           aria-pressed={isSelected}
         >
           {task.completed ? (
@@ -434,9 +477,17 @@ function DraggableListRow({
               {task.title}
             </span>
           )}
-          {(teamName || task.durationMinutes) ? (
+          {task.reviewState && (
+            <span className={cn(
+              "inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-medium",
+              task.reviewState === "approved" ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"
+            )}>
+              {task.reviewState === "approved" ? "Approved" : "Rejected"}
+            </span>
+          )}
+          {teamName ? (
             <p className="text-[10px] text-slate-400">
-              {[teamName, formatDurationMinutes(task.durationMinutes)].filter(Boolean).join(" · ")}
+              {teamName}
             </p>
           ) : null}
           {task.subtasks && (
@@ -497,6 +548,8 @@ function DraggableListRow({
             setEditingId(task.id)
             setEditTitle(task.title)
           }}
+          onSubmitHours={() => onSubmitHours?.(task.id)}
+          onReview={() => onReview?.(task.id)}
           isDark={isDark}
         />
       </td>
@@ -525,6 +578,8 @@ function DroppableListGroup({
   setEditTitle,
   commitRename,
   onAddTask,
+  onSubmitHours,
+  onReview,
 }: any) {
   const { setNodeRef, isOver } = useDroppable({ id: status })
   const t = isDark ? dark : light
@@ -594,6 +649,8 @@ function DroppableListGroup({
                       onDelete={onDelete}
                       onUpdate={onUpdate}
                       onEdit={onEdit}
+                      onSubmitHours={onSubmitHours}
+                      onReview={onReview}
                     />
                   )
                 })}
@@ -620,6 +677,8 @@ function ListView({
   search,
   isDark,
   onAddTask,
+  onSubmitHours,
+  onReview,
 }: {
   tasks: Task[]
   members: Member[]
@@ -634,6 +693,8 @@ function ListView({
   search: string
   isDark: boolean
   onAddTask: (status: TaskStatus) => void
+  onSubmitHours?: (taskId: string) => void
+  onReview?: (taskId: string) => void
 }) {
   const t = isDark ? dark : light
   const [collapsed, setCollapsed] = useState<Set<TaskStatus>>(new Set())
@@ -661,7 +722,7 @@ function ListView({
   return (
     <div className="scrollbar-hide min-h-0 flex-1 space-y-4 overflow-y-auto pr-1 pb-4">
       {(Object.entries(groups) as [TaskStatus, Task[]][]).map(([status, items]) => {
-        if (items.length === 0) return null
+        if (!showCompleted && status === "done") return null
         const cfg = STATUS_CONFIG[status]
         const isCollapsed = collapsed.has(status)
         return (
@@ -687,6 +748,8 @@ function ListView({
             setEditTitle={setEditTitle}
             commitRename={commitRename}
             onAddTask={onAddTask}
+            onSubmitHours={onSubmitHours}
+            onReview={onReview}
           />
         )
       })}
@@ -706,6 +769,8 @@ function DraggableTaskCard({
   onDelete,
   onUpdate,
   onEdit,
+  onSubmitHours,
+  onReview,
 }: any) {
   const t = isDark ? dark : light
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
@@ -722,17 +787,26 @@ function DraggableTaskCard({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.95 }}
-      onClick={() => onSelectTask?.(task.id)}
+      onClick={() => isSelected ? onSelectTask?.(null) : onSelectTask?.(task.id)}
       onDoubleClick={(e) => onTaskPreview?.(task, e)}
       className={cn(
-        "group relative space-y-2.5 rounded-xl border p-3 shadow-sm transition-colors cursor-pointer",
-        t.tableBorder,
+        "group relative space-y-2.5 rounded-xl border-2 p-3 shadow-sm transition-colors cursor-pointer",
+        task.priority === "urgent" ? "border-red-500" :
+        task.priority === "high" ? "border-amber-500" :
+        task.priority === "medium" ? "border-blue-500" :
+        "border-slate-300",
         t.tableBg,
-        isDark ? "hover:border-[#4be277]/30" : "hover:border-slate-200",
+        isDark ? "hover:border-[#4be277]/50" : "hover:border-slate-400",
         isSelected &&
-          (isDark ? "ring-1 ring-[#4be277]/40 border-[#4be277]/40" : "ring-1 ring-blue-200 border-blue-200"),
+          (isDark ? "ring-2 ring-[#4be277]/40 border-[#4be277]" : "ring-2 ring-blue-300 border-blue-400"),
       )}
     >
+      {task.priority === "urgent" && (
+        <div className="absolute inset-0 rounded-xl border-2 border-red-500 animate-pulse pointer-events-none" />
+      )}
+      {task.priority === "high" && (
+        <div className="absolute inset-0 rounded-xl border-2 border-amber-500 animate-pulse pointer-events-none" />
+      )}
       <button
         type="button"
         className="absolute left-1.5 top-1.5 flex cursor-grab items-center rounded p-0.5 active:cursor-grabbing"
@@ -744,14 +818,24 @@ function DraggableTaskCard({
         <GripVertical className={cn("h-3.5 w-3.5", t.tableCellMuted)} />
       </button>
       <div className="flex items-start justify-between gap-2 pl-4">
-        <span
-          className={cn(
-            "text-sm font-medium leading-snug",
-            task.completed ? "line-through text-slate-400" : t.tableCell,
+        <div className="flex flex-col gap-1">
+          <span
+            className={cn(
+              "text-sm font-medium leading-snug",
+              task.completed ? "line-through text-slate-400" : t.tableCell,
+            )}
+          >
+            {task.title}
+          </span>
+          {task.reviewState && (
+            <span className={cn(
+              "inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-medium w-fit",
+              task.reviewState === "approved" ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"
+            )}>
+              {task.reviewState === "approved" ? "Approved" : "Rejected"}
+            </span>
           )}
-        >
-          {task.title}
-        </span>
+        </div>
         <div onPointerDown={(e) => e.stopPropagation()}>
           <TaskRowMenu
             task={task}
@@ -766,6 +850,8 @@ function DraggableTaskCard({
             }
             onEdit={() => onEdit(task)}
             onRename={() => {}}
+            onSubmitHours={() => onSubmitHours?.(task.id)}
+            onReview={() => onReview?.(task.id)}
             isDark={isDark}
           />
         </div>
@@ -819,6 +905,8 @@ function DroppableColumn({
   onUpdate,
   onEdit,
   onAddTask,
+  onSubmitHours,
+  onReview,
 }: any) {
   const { setNodeRef, isOver } = useDroppable({ id: status })
   return (
@@ -851,6 +939,8 @@ function DroppableColumn({
                 onDelete={onDelete}
                 onUpdate={onUpdate}
                 onEdit={onEdit}
+                onSubmitHours={onSubmitHours}
+                onReview={onReview}
               />
             )
           })}
@@ -874,6 +964,8 @@ function BoardView({
   search,
   isDark,
   onAddTask,
+  onSubmitHours,
+  onReview,
 }: {
   tasks: Task[]
   members: Member[]
@@ -888,6 +980,8 @@ function BoardView({
   search: string
   isDark: boolean
   onAddTask: (status: TaskStatus) => void
+  onSubmitHours?: (taskId: string) => void
+  onReview?: (taskId: string) => void
 }) {
   const memberMap = useMemo(() => Object.fromEntries(members.map((m) => [m.id, m])), [members])
 
@@ -905,6 +999,7 @@ function BoardView({
   return (
     <div className="scrollbar-hide grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-auto pb-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
       {BOARD_COLUMNS.map((status) => {
+        if (!showCompleted && status === "done") return null
         const cfg = STATUS_CONFIG[status]
         const items = columns[status]
         return (
@@ -923,6 +1018,8 @@ function BoardView({
             onUpdate={onUpdate}
             onEdit={onEdit}
             onAddTask={onAddTask}
+            onSubmitHours={onSubmitHours}
+            onReview={onReview}
           />
         )
       })}
@@ -934,11 +1031,24 @@ const TASK_PROJECT_COLORS = ["#6366f1", "#22c55e", "#f59e0b", "#ec4899", "#14b8a
 const MEMBER_COLORS = ["#ef4444", "#f97316", "#eab308", "#22c55e", "#06b6d4", "#3b82f6", "#8b5cf6", "#ec4899"]
 
 function mapApiTask(row: Record<string, unknown>): Task {
-  const durationRaw = row.durationMinutes ?? row.duration_minutes
-  const durationMinutes =
-    durationRaw === null || durationRaw === undefined || durationRaw === ""
+  const durationHoursPerDayRaw = row.durationHoursPerDay ?? row.duration_hours_per_day
+  const durationHoursPerDay =
+    durationHoursPerDayRaw === null || durationHoursPerDayRaw === undefined || durationHoursPerDayRaw === ""
       ? null
-      : Number(durationRaw)
+      : Number(durationHoursPerDayRaw)
+  
+  const durationDaysRaw = row.durationDays ?? row.duration_days
+  const durationDays =
+    durationDaysRaw === null || durationDaysRaw === undefined || durationDaysRaw === ""
+      ? null
+      : Number(durationDaysRaw)
+  
+  const overtimeHoursPerDayRaw = row.overtimeHoursPerDay ?? row.overtime_hours_per_day
+  const overtimeHoursPerDay =
+    overtimeHoursPerDayRaw === null || overtimeHoursPerDayRaw === undefined || overtimeHoursPerDayRaw === ""
+      ? null
+      : Number(overtimeHoursPerDayRaw)
+  
   return {
     id: String(row.id ?? ""),
     title: String(row.title ?? "Untitled task"),
@@ -949,13 +1059,18 @@ function mapApiTask(row: Record<string, unknown>): Task {
     assignedTo: (row.assignedTo as string) || (row.assigned_to as string) || null,
     projectId: String(row.projectId ?? row.project_id ?? "p1"),
     teamId: (row.teamId as string) || (row.team_id as string) || null,
-    durationMinutes: Number.isFinite(durationMinutes) ? durationMinutes : null,
+    durationHoursPerDay: Number.isFinite(durationHoursPerDay) ? durationHoursPerDay : null,
+    durationDays: Number.isFinite(durationDays) ? durationDays : null,
+    overtimeHoursPerDay: Number.isFinite(overtimeHoursPerDay) ? overtimeHoursPerDay : null,
     startDate: (row.startDate as string) || (row.start_date as string) || null,
     dueDate: (row.dueDate as string) || (row.due_date as string) || null,
     completed: (row.status ?? "todo") === "done",
     createdAt: String(row.createdAt ?? row.created_at ?? ""),
     createdBy: String(row.createdBy ?? row.created_by ?? ""),
     updatedBy: String(row.updatedBy ?? row.updated_by ?? ""),
+    reviewState: (row.reviewState as string | null) ?? null,
+    reviewedBy: (row.reviewedBy as string | null) ?? null,
+    reviewedAt: (row.reviewedAt as string | null) ?? null,
   }
 }
 
@@ -980,40 +1095,53 @@ async function fetchTasksList(): Promise<Task[]> {
 }
 
 async function fetchProjectsList(): Promise<Project[]> {
-  const [rows, links, allMembers] = await Promise.all([
+  const [rows, links, allMembers, allTasks] = await Promise.all([
     getProjects(),
     getProjectMembers(),
     getMembers(),
+    getTasks(),
   ])
   const memberById = new Map(allMembers.map((m) => [m.id, m]))
-  return (rows ?? []).map((row, i) => {
-    const projectId = String(row.id ?? "")
-    const members = links
-      .filter((link) => link.projectId === projectId)
-      .map((link, j) => {
-        const m = memberById.get(link.memberId)
-        const name = m?.name ?? "Unknown"
-        const initials =
-          name
-            .split(/\s+/)
-            .map((p) => p[0])
-            .join("")
-            .slice(0, 2)
-            .toUpperCase() || "??"
-        return {
-          id: link.memberId,
-          name,
-          avatar: m?.avatar ?? initials,
-          color: m?.avatarColor ?? MEMBER_COLORS[j % MEMBER_COLORS.length]!,
-        }
-      })
-    return {
-      id: projectId,
-      name: String(row.name ?? `Project ${i + 1}`),
-      color: TASK_PROJECT_COLORS[i % TASK_PROJECT_COLORS.length]!,
-      members,
+  
+  const taskCounts: Record<string, number> = {}
+  allTasks.forEach((t: any) => {
+    if (t.projectId) {
+      taskCounts[t.projectId] = (taskCounts[t.projectId] || 0) + 1
     }
   })
+
+  return (rows ?? [])
+    .filter((row) => row.status !== "archived")
+    .map((row, i) => {
+      const projectId = String(row.id ?? "")
+      const members = links
+        .filter((link) => link.projectId === projectId)
+        .map((link, j) => {
+          const m = memberById.get(link.memberId)
+          const name = m?.name ?? "Unknown"
+          const initials =
+            name
+              .split(/\s+/)
+              .map((p) => p[0])
+              .join("")
+              .slice(0, 2)
+              .toUpperCase() || "??"
+          return {
+            id: link.memberId,
+            name,
+            avatar: m?.avatar ?? initials,
+            color: m?.avatarColor ?? MEMBER_COLORS[j % MEMBER_COLORS.length]!,
+          }
+        })
+      return {
+        id: projectId,
+        name: String(row.name ?? `Project ${i + 1}`),
+        color: TASK_PROJECT_COLORS[i % TASK_PROJECT_COLORS.length]!,
+        members,
+        taskCount: taskCounts[projectId] || 0,
+      }
+    })
+    .sort((a, b) => b.taskCount - a.taskCount)
 }
 
 export function TasksPage() {
@@ -1036,7 +1164,8 @@ export function TasksPage() {
   const [newTaskStartDate, setNewTaskStartDate] = useState("")
   const [newTaskDueDate, setNewTaskDueDate] = useState("")
   const [newTaskTeamId, setNewTaskTeamId] = useState<string | null>(null)
-  const [newTaskDurationHours, setNewTaskDurationHours] = useState("")
+  const [newTaskDurationHoursPerDay, setNewTaskDurationHoursPerDay] = useState("")
+  const [newTaskOvertimeHoursPerDay, setNewTaskOvertimeHoursPerDay] = useState("")
   const [projectTeams, setProjectTeams] = useState<ProjectTeamOption[]>([])
   const [teamsLoading, setTeamsLoading] = useState(false)
   const [teamsLoadError, setTeamsLoadError] = useState<string | null>(null)
@@ -1046,6 +1175,15 @@ export function TasksPage() {
   const [formAssigneesLoading, setFormAssigneesLoading] = useState(false)
   const [createTaskError, setCreateTaskError] = useState<string | null>(null)
   const [taskPreview, setTaskPreview] = useState<{ taskId: string; anchor: TaskPreviewAnchor } | null>(null)
+  const [hoursSubmissionOpen, setHoursSubmissionOpen] = useState(false)
+  const [hoursSubmissionTaskId, setHoursSubmissionTaskId] = useState<string | null>(null)
+  const [hoursSpent, setHoursSpent] = useState("")
+  const [taskHoursList, setTaskHoursList] = useState<TaskHours[]>([])
+  const [hoursError, setHoursError] = useState<string | null>(null)
+  const [reviewDialogOpen, setReviewDialogOpen] = useState(false)
+  const [reviewTaskId, setReviewTaskId] = useState<string | null>(null)
+  const [reviewDecision, setReviewDecision] = useState<"approved" | "rejected">("approved")
+  const [reviewError, setReviewError] = useState<string | null>(null)
 
   const isEditingTask = editingTaskId !== null
 
@@ -1058,7 +1196,8 @@ export function TasksPage() {
     setNewTaskStartDate("")
     setNewTaskDueDate("")
     setNewTaskTeamId(null)
-    setNewTaskDurationHours("")
+    setNewTaskDurationHoursPerDay("")
+    setNewTaskOvertimeHoursPerDay("")
     setCreateTaskError(null)
   }
 
@@ -1072,7 +1211,7 @@ export function TasksPage() {
     if (!over) return
     const taskId = active.id
     const currentStatus = active.data.current?.status
-    const targetStatus = over.id as TaskStatus
+    const targetStatus = (over.data?.current?.status || over.id) as TaskStatus
 
     if (currentStatus !== targetStatus && Object.keys(STATUS_CONFIG).includes(targetStatus)) {
       updateTask(taskId as string, { status: targetStatus, completed: targetStatus === "done" })
@@ -1086,9 +1225,21 @@ export function TasksPage() {
       return
     }
 
-    const durationMinutes = parseDurationInputToMinutes(newTaskDurationHours)
+    const durationHoursPerDay = newTaskDurationHoursPerDay.trim() ? Number(newTaskDurationHoursPerDay) : null
+    const overtimeHoursPerDay = newTaskOvertimeHoursPerDay.trim() ? Number(newTaskOvertimeHoursPerDay) : null
+
     const startDate = newTaskStartDate.trim() || null
     const dueDate = newTaskDueDate.trim() || null
+
+    let durationDays: number | null = null
+    if (startDate && dueDate) {
+      const start = new Date(startDate)
+      const end = new Date(dueDate)
+      const diffTime = end.getTime() - start.getTime()
+      durationDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+      if (durationDays < 0) durationDays = 0
+    }
+
     const completed = newTaskStatus === "done"
 
     if (editingTaskId) {
@@ -1104,7 +1255,9 @@ export function TasksPage() {
             assignedTo: newTaskAssigneeId,
             startDate,
             dueDate,
-            durationMinutes,
+            durationHoursPerDay,
+            durationDays,
+            overtimeHoursPerDay,
           })
           const mapped = mapApiTask(updated as unknown as Record<string, unknown>)
           setTasks((prev) =>
@@ -1134,7 +1287,9 @@ export function TasksPage() {
         status: newTaskStatus,
         priority: newTaskPriority,
         assignedTo: newTaskAssigneeId,
-        durationMinutes,
+        durationHoursPerDay,
+        durationDays,
+        overtimeHoursPerDay,
         startDate,
         dueDate,
       }
@@ -1176,7 +1331,8 @@ export function TasksPage() {
     setNewTaskStartDate(toDateInputValue(task.startDate))
     setNewTaskDueDate(toDateInputValue(task.dueDate))
     setNewTaskTeamId(task.teamId)
-    setNewTaskDurationHours(minutesToHoursInput(task.durationMinutes))
+    setNewTaskDurationHoursPerDay(task.durationHoursPerDay !== null ? String(task.durationHoursPerDay) : "")
+    setNewTaskOvertimeHoursPerDay(task.overtimeHoursPerDay !== null ? String(task.overtimeHoursPerDay) : "")
     setCreateTaskError(null)
     setIsTaskModalOpen(true)
   }
@@ -1184,6 +1340,89 @@ export function TasksPage() {
   function handleTaskModalOpenChange(open: boolean) {
     setIsTaskModalOpen(open)
     if (!open) resetTaskForm()
+  }
+
+  function openHoursSubmission(taskId: string) {
+    setHoursSubmissionTaskId(taskId)
+    setHoursSpent("")
+    setHoursError(null)
+    setHoursSubmissionOpen(true)
+    loadTaskHours(taskId)
+  }
+
+  async function loadTaskHours(taskId: string) {
+    try {
+      const hours = await getTaskHours(taskId)
+      setTaskHoursList(hours)
+    } catch (error) {
+      console.error("Failed to load task hours:", error)
+    }
+  }
+
+  async function handleSubmitHours() {
+    if (!hoursSubmissionTaskId || !hoursSpent.trim()) {
+      setHoursError("Please enter hours spent")
+      return
+    }
+
+    const hours = Number(hoursSpent)
+    if (isNaN(hours) || hours < 0) {
+      setHoursError("Please enter a valid number")
+      return
+    }
+
+    try {
+      // Get current user ID (this would come from auth context)
+      const currentUserId = "current-user-id" // TODO: Get from auth context
+      
+      // Check if hours already exist for this user
+      const existingHours = taskHoursList.find(h => h.userId === currentUserId)
+      
+      if (existingHours) {
+        await updateTaskHours(existingHours.id, { hoursSpent: hours, status: "submitted" })
+      } else {
+        await createTaskHours({ taskId: hoursSubmissionTaskId, userId: currentUserId, hoursSpent: hours })
+      }
+      
+      setHoursSubmissionOpen(false)
+      setHoursSpent("")
+      setHoursError(null)
+      loadTaskHours(hoursSubmissionTaskId)
+    } catch (error) {
+      console.error("Failed to submit hours:", error)
+      setHoursError("Failed to submit hours. Please try again.")
+    }
+  }
+
+  function openReviewDialog(taskId: string) {
+    setReviewTaskId(taskId)
+    setReviewDecision("approved")
+    setReviewError(null)
+    setReviewDialogOpen(true)
+  }
+
+  async function handleSubmitReview() {
+    if (!reviewTaskId) {
+      setReviewError("No task selected for review")
+      return
+    }
+
+    try {
+      // Get current user ID (this would come from auth context)
+      const currentUserId = "current-user-id" // TODO: Get from auth context
+      
+      await submitTaskReview(reviewTaskId, reviewDecision, currentUserId)
+      
+      setReviewDialogOpen(false)
+      setReviewError(null)
+      
+      // Refresh tasks to get updated review state
+      const fetchedTasks = await getTasks({ projectId: selectedProjectId })
+      setTasks(fetchedTasks.map((task) => mapApiTask(task as unknown as Record<string, unknown>)))
+    } catch (error) {
+      console.error("Failed to submit review:", error)
+      setReviewError("Failed to submit review. Please try again.")
+    }
   }
 
   useEffect(() => {
@@ -1419,7 +1658,9 @@ export function TasksPage() {
     if (patch.teamId !== undefined) apiPayload.teamId = patch.teamId
     if (patch.startDate !== undefined) apiPayload.startDate = patch.startDate
     if (patch.dueDate !== undefined) apiPayload.dueDate = patch.dueDate
-    if (patch.durationMinutes !== undefined) apiPayload.durationMinutes = patch.durationMinutes
+    if (patch.durationHoursPerDay !== undefined) apiPayload.durationHoursPerDay = patch.durationHoursPerDay
+    if (patch.durationDays !== undefined) apiPayload.durationDays = patch.durationDays
+    if (patch.overtimeHoursPerDay !== undefined) apiPayload.overtimeHoursPerDay = patch.overtimeHoursPerDay
 
     updateTaskApi(id, apiPayload).catch(() => {
       // Re-fetch on error
@@ -1446,7 +1687,9 @@ export function TasksPage() {
           status: selectedTask.status,
           priority: selectedTask.priority,
           assignedTo: selectedTask.assignedTo,
-          durationMinutes: selectedTask.durationMinutes,
+          durationHoursPerDay: selectedTask.durationHoursPerDay,
+          durationDays: selectedTask.durationDays,
+          overtimeHoursPerDay: selectedTask.overtimeHoursPerDay,
           startDate: selectedTask.startDate,
           dueDate: selectedTask.dueDate,
         })
@@ -1530,19 +1773,19 @@ export function TasksPage() {
                   className={cn("inline-flex shrink-0 gap-1 rounded-xl p-1", isDark ? "bg-[#191f31]" : "bg-slate-100")}
                 >
                   {VIEW_TABS.map(({ mode, icon, label }) => (
-                    <IconTooltip key={mode} text={label} isDark={isDark}>
-                      <button
-                        type="button"
-                        onClick={() => setView(mode)}
-                        aria-label={label}
-                        className={cn(
-                          "flex items-center justify-center rounded-lg p-2 text-sm font-medium transition-all",
-                          view === mode ? t.tabActive : t.tabInactive,
-                        )}
-                      >
-                        {icon}
-                      </button>
-                    </IconTooltip>
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => setView(mode)}
+                      aria-label={label}
+                      className={cn(
+                        "flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium transition-all",
+                        view === mode ? t.tabActive : t.tabInactive,
+                      )}
+                    >
+                      {icon}
+                      <span className="hidden sm:inline">{label}</span>
+                    </button>
                   ))}
                 </motion.div>
                 <CompletedToggleButton
@@ -1602,7 +1845,7 @@ export function TasksPage() {
                 </button>
                 <div
                   className={cn(
-                    "inline-flex shrink-0 rounded-xl p-1",
+                    "inline-flex shrink-0 rounded-xl p-1 pointer-events-none opacity-50",
                     isDark ? "bg-[#191f31]" : "bg-slate-100",
                   )}
                 >
@@ -1662,6 +1905,8 @@ export function TasksPage() {
                       search={search}
                       isDark={isDark}
                       onAddTask={openTaskModal}
+                      onSubmitHours={openHoursSubmission}
+                      onReview={openReviewDialog}
                     />
                   )}
                   {view === "board" && (
@@ -1679,6 +1924,8 @@ export function TasksPage() {
                       search={search}
                       isDark={isDark}
                       onAddTask={openTaskModal}
+                      onSubmitHours={openHoursSubmission}
+                      onReview={openReviewDialog}
                     />
                   )}
                   {view === "timeline" && (
@@ -1765,15 +2012,32 @@ export function TasksPage() {
             </div>
             <div className="space-y-1.5">
               <label className={cn("text-xs font-semibold text-slate-500", isDark && "text-slate-400")}>
-                DURATION (HOURS)
+                DURATION HOURLY / DAY
               </label>
               <input
                 type="number"
                 min={0}
                 step={0.25}
-                value={newTaskDurationHours}
-                onChange={(e) => setNewTaskDurationHours(e.target.value)}
-                placeholder="e.g. 2.5"
+                value={newTaskDurationHoursPerDay}
+                onChange={(e) => setNewTaskDurationHoursPerDay(e.target.value)}
+                placeholder="e.g. 8"
+                className={cn(
+                  "w-full rounded-lg border px-3 py-2 text-sm focus:border-blue-500 focus:outline-none",
+                  isDark ? "border-[#2e3447] bg-[#191f31]" : "border-slate-200 bg-white",
+                )}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className={cn("text-xs font-semibold text-slate-500", isDark && "text-slate-400")}>
+                OVERTIME HOURLY PER DAY
+              </label>
+              <input
+                type="number"
+                min={0}
+                step={0.25}
+                value={newTaskOvertimeHoursPerDay}
+                onChange={(e) => setNewTaskOvertimeHoursPerDay(e.target.value)}
+                placeholder="e.g. 2"
                 className={cn(
                   "w-full rounded-lg border px-3 py-2 text-sm focus:border-blue-500 focus:outline-none",
                   isDark ? "border-[#2e3447] bg-[#191f31]" : "border-slate-200 bg-white",
@@ -1879,6 +2143,144 @@ export function TasksPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Hours Submission Dialog */}
+      <Dialog open={hoursSubmissionOpen} onOpenChange={setHoursSubmissionOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Submit Hours</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-1.5">
+              <label className={cn("text-xs font-semibold text-slate-500", isDark && "text-slate-400")}>
+                HOURS SPENT
+              </label>
+              <input
+                type="number"
+                min={0}
+                step={0.25}
+                value={hoursSpent}
+                onChange={(e) => setHoursSpent(e.target.value)}
+                placeholder="e.g. 4.5"
+                className={cn(
+                  "w-full rounded-lg border px-3 py-2 text-sm focus:border-blue-500 focus:outline-none",
+                  isDark ? "border-[#2e3447] bg-[#191f31]" : "border-slate-200 bg-white",
+                )}
+              />
+            </div>
+            {taskHoursList.length > 0 && (
+              <div className="space-y-2">
+                <label className={cn("text-xs font-semibold text-slate-500", isDark && "text-slate-400")}>
+                  SUBMITTED HOURS
+                </label>
+                <div className="space-y-1">
+                  {taskHoursList.map((hours) => (
+                    <div key={hours.id} className="flex justify-between text-sm">
+                      <span className={isDark ? "text-slate-300" : "text-slate-600"}>{hours.userId}</span>
+                      <span className={cn("font-medium", hours.status === "submitted" ? "text-green-600" : "text-slate-500")}>
+                        {hours.hoursSpent}h ({hours.status})
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {hoursError && (
+              <div className="text-sm text-red-500">{hoursError}</div>
+            )}
+          </div>
+          <DialogFooter>
+            <button
+              onClick={() => setHoursSubmissionOpen(false)}
+              className={cn(
+                "px-4 py-2 rounded-lg text-sm font-medium",
+                isDark ? "bg-[#2e3447] text-white hover:bg-[#3a4157]" : "bg-slate-100 text-slate-700 hover:bg-slate-200",
+              )}
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleSubmitHours}
+              className={cn(
+                "px-4 py-2 rounded-lg text-sm font-medium text-white",
+                "bg-blue-600 hover:bg-blue-700",
+              )}
+            >
+              Submit Hours
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Task Review Dialog */}
+      <Dialog open={reviewDialogOpen} onOpenChange={setReviewDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Review Task</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-1.5">
+              <label className={cn("text-xs font-semibold text-slate-500", isDark && "text-slate-400")}>
+                REVIEW DECISION
+              </label>
+              <div className="flex gap-4">
+                <button
+                  type="button"
+                  onClick={() => setReviewDecision("approved")}
+                  className={cn(
+                    "flex-1 px-4 py-2 rounded-lg text-sm font-medium border transition-colors",
+                    reviewDecision === "approved"
+                      ? "bg-green-600 border-green-600 text-white"
+                      : isDark
+                      ? "border-[#2e3447] text-[#dce1fb] hover:bg-[#2e3447]"
+                      : "border-slate-200 text-slate-700 hover:bg-slate-50",
+                  )}
+                >
+                  Approve
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReviewDecision("rejected")}
+                  className={cn(
+                    "flex-1 px-4 py-2 rounded-lg text-sm font-medium border transition-colors",
+                    reviewDecision === "rejected"
+                      ? "bg-red-600 border-red-600 text-white"
+                      : isDark
+                      ? "border-[#2e3447] text-[#dce1fb] hover:bg-[#2e3447]"
+                      : "border-slate-200 text-slate-700 hover:bg-slate-50",
+                  )}
+                >
+                  Reject
+                </button>
+              </div>
+            </div>
+            {reviewError && (
+              <div className="text-sm text-red-500">{reviewError}</div>
+            )}
+          </div>
+          <DialogFooter>
+            <button
+              onClick={() => setReviewDialogOpen(false)}
+              className={cn(
+                "px-4 py-2 rounded-lg text-sm font-medium",
+                isDark ? "bg-[#2e3447] text-white hover:bg-[#3a4157]" : "bg-slate-100 text-slate-700 hover:bg-slate-200",
+              )}
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleSubmitReview}
+              className={cn(
+                "px-4 py-2 rounded-lg text-sm font-medium text-white",
+                reviewDecision === "approved" ? "bg-green-600 hover:bg-green-700" : "bg-red-600 hover:bg-red-700",
+              )}
+            >
+              {reviewDecision === "approved" ? "Approve Task" : "Reject Task"}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <TaskDetailPopover
         open={!!taskPreview && !!previewTask}
         anchor={taskPreview?.anchor ?? null}

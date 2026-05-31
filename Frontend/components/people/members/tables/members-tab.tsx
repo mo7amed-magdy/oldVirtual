@@ -6,7 +6,7 @@ import { ChevronUp, ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { ALL_MEMBER_COLS } from "@/constants/people/members"
 import type { Member, MemberPatchBody, MemberEntryAction } from "@/types/people/members"
-import { PEOPLE_TABLE_ROWS_PER_PAGE } from "../../shared/constants"
+import { MEMBERS_TABLE_ROWS_PER_PAGE } from "../../shared/constants"
 import { usePaginatedTable, useAutoHiddenTableColumns, MEMBER_COL_AUTO_HIDE_PRIORITY, MEMBER_COL_MIN_WIDTH } from "../../shared/hooks"
 import {
   PaginatedTableShell,
@@ -41,7 +41,7 @@ export function MembersTab({
   getRowAllowedEntries,
   isDark = false,
   currentUserMemberId,
-  rowsPerPage = PEOPLE_TABLE_ROWS_PER_PAGE,
+  rowsPerPage = MEMBERS_TABLE_ROWS_PER_PAGE,
 }: {
   members: Member[]
   onRemoveMember: (id: string) => void | Promise<void>

@@ -142,7 +142,12 @@ function ProjectHealthGrid({
   onNavigate?: (id: string) => void
   className?: string
 }) {
-  const activeProjects = projects
+  const activeProjects = projects.slice(0, 7)
+
+  function getRowClass(health: string) {
+    const hCfg = HEALTH_CONFIG[health as keyof typeof HEALTH_CONFIG]
+    return hCfg ? `border-l-4 ${health === 'on_track' ? 'border-l-emerald-400' : health === 'at_risk' ? 'border-l-amber-400' : 'border-l-slate-300'}` : ''
+  }
 
   return (
     <div
@@ -166,7 +171,14 @@ function ProjectHealthGrid({
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-auto scrollbar-hide">
-      <table className="w-full">
+      <table className="w-full h-full">
+        <colgroup>
+          <col className="w-[34%]" />
+          <col className="w-[16%]" />
+          <col className="w-[18%]" />
+          <col className="w-[18%]" />
+          <col className="w-[14%]" />
+        </colgroup>
         <thead className="sticky top-0 z-10">
           <tr className={cn("border-b bg-slate-50/50", isDark ? "border-[#3d4a3d]/40 bg-[#191f31]/80" : "border-slate-50")}>
             <th className="text-left text-[10px] font-semibold text-slate-400 uppercase tracking-wider px-6 py-2.5">Project</th>
@@ -180,6 +192,7 @@ function ProjectHealthGrid({
           {activeProjects.map((p, i) => {
             const hCfg = HEALTH_CONFIG[p.health as keyof typeof HEALTH_CONFIG]
             const todoPct = p.todos.total > 0 ? Math.round((p.todos.done / p.todos.total) * 100) : 0
+            const borderColor = p.health === 'on_track' ? '#10b981' : p.health === 'at_risk' ? '#f59e0b' : '#94a3b8'
             return (
               <motion.tr
                 key={p.id}
@@ -188,6 +201,7 @@ function ProjectHealthGrid({
                 transition={{ delay: 0.05 + i * 0.05 }}
                 onClick={() => onNavigate?.("pm-projects")}
                 className="hover:bg-slate-50/60 transition-colors group cursor-pointer"
+                style={{ borderLeft: `3px solid ${borderColor}` }}
               >
                 <td className="px-6 py-3.5">
                   <div className="flex items-center gap-2.5">
@@ -368,7 +382,7 @@ function TasksBreakdown({
 // ─── Section: Client Budgets ──────────────────────────────────────────────────
 
 function ClientBudgets({ clients, isDark = false, onNavigate }: { clients: OverviewClientRow[]; isDark?: boolean; onNavigate?: (id: string) => void }) {
-  const activeClients = clients.filter(c => c.status === "active")
+  const activeClients = clients.filter(c => c.status === "active").slice(0, 6)
 
   return (
     <div className={cn("rounded-2xl border shadow-sm overflow-hidden min-h-[300px] flex flex-col", isDark ? "bg-[#0c1324] border-[#3d4a3d]/40" : "bg-white border-slate-100")}>
@@ -584,18 +598,16 @@ function BelowFoldPanels({
       <motion.div
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-3"
+        className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-2"
       >
-        <div className="lg:col-span-2">
-          <TasksBreakdown
-            tasks={tasks}
-            projectNames={projectNames}
-            assigneeNames={assigneeNames}
-            isDark={isDark}
-            onNavigate={onNavigate}
-            className="h-full"
-          />
-        </div>
+        <TasksBreakdown
+          tasks={tasks}
+          projectNames={projectNames}
+          assigneeNames={assigneeNames}
+          isDark={isDark}
+          onNavigate={onNavigate}
+          className="h-full"
+        />
         <ActivitySummary activity={activity} isDark={isDark} className="h-full" />
       </motion.div>
 

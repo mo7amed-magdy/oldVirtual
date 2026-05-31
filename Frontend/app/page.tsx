@@ -20,6 +20,7 @@ import { ShapeLoader } from "@/components/ui/loading-carousel"
 
 function HomeClient() {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
+  const [selectedTaskForTimer, setSelectedTaskForTimer] = useState<any>(null)
   const { isDark } = useTheme()
   const { isLoggedIn, sessionReady, profile, memberRole } = useAuth()
   const { activeItem, setActiveItem: setActiveItemRaw, shellReady, showBootstrapLoader } =
@@ -85,9 +86,11 @@ function HomeClient() {
           onToggleCollapse={() => setIsSidebarCollapsed((p) => !p)}
           activeItem={activeItem}
           onNavigate={setActiveItem}
+          selectedTaskForTimer={selectedTaskForTimer}
+          setSelectedTaskForTimer={setSelectedTaskForTimer}
         />
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          <Topbar activeItem={activeItem} onNavigate={setActiveItem} isCollapsed={!isSidebarCollapsed} />
+          <Topbar activeItem={activeItem} onNavigate={setActiveItem} isCollapsed={!isSidebarCollapsed} selectedTaskForTimer={selectedTaskForTimer} />
           <main className="w-full flex-1 overflow-hidden p-8">
             <div
               className={cn(

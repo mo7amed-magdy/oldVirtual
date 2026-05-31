@@ -9,7 +9,7 @@ import { useAuth } from "@/components/providers/auth-context"
 import { usePageSearch } from "@/components/layout/page-search-context"
 import { dark, light } from "@/constants/ui/people"
 import { TEAM_BANNER_DISMISSED_KEY } from "../constants"
-import { PEOPLE_TABLE_ROWS_PER_PAGE } from "../../shared/constants"
+import { TEAMS_TABLE_ROWS_PER_PAGE } from "../../shared/constants"
 import { useCachedList, usePaginatedTable } from "../../shared/hooks"
 import { PeopleTableScroll, TablePagination } from "../../shared/ui"
 import { TeamsTable } from "../tables"
@@ -94,7 +94,7 @@ export function TeamsPage() {
 
   const tableBodyRef = useRef<HTMLDivElement>(null)
   const { currentPage, setCurrentPage, totalPages, visibleRows: paginatedTeams, fillsRemaining, rowsPerPage } =
-    usePaginatedTable(filtered, undefined, tableBodyRef)
+    usePaginatedTable(filtered, TEAMS_TABLE_ROWS_PER_PAGE, tableBodyRef)
 
   function openCreateTeamModal() {
     setEditingTeam(null)
@@ -343,7 +343,7 @@ export function TeamsPage() {
 
         <motion.div className="flex min-h-0 flex-1 flex-col">
           {isLoading ? (
-            <TeamsSkeleton isDark={isDark} rowCount={PEOPLE_TABLE_ROWS_PER_PAGE} fillHeight />
+            <TeamsSkeleton isDark={isDark} rowCount={TEAMS_TABLE_ROWS_PER_PAGE} fillHeight />
           ) : (
             <motion.div
               className={cn(

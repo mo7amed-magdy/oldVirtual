@@ -89,8 +89,12 @@ export interface CreateTeamProjectPayload {
 }
 
 // Teams API
-export async function getTeams(): Promise<Team[]> {
-  const res = await apiFetch(`${API_BASE}/api/teams`)
+export async function getTeams(options: { fields?: string[] } = {}): Promise<Team[]> {
+  const params = new URLSearchParams()
+  const fields = options.fields ?? ["id", "name", "schedule_weekly_report", "created_at", "created_by", "updated_by"]
+  if (fields.length) params.set("fields", fields.join(","))
+  const query = params.toString() ? `?${params.toString()}` : ""
+  const res = await apiFetch(`${API_BASE}/api/teams${query}`)
   if (!res.ok) throw new Error(`Failed to fetch teams: ${res.status}`)
   const data = await res.json()
   return data.data || []

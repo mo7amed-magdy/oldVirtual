@@ -110,6 +110,20 @@ export async function routeSchemaCrud(req, res, url, db, origin) {
           hasFilters = true;
         }
       }
+
+      const fieldsParam = url.searchParams.get("fields");
+      if (fieldsParam) {
+        const fieldsToSelect = fieldsParam.split(",").map((f) => f.trim()).filter(Boolean);
+        if (fieldsToSelect.length > 0) {
+          // In Firestore, if you use select() and also orderBy(), you must include the orderBy field in the select fields
+          const orderByField = entity.defaultOrderBy ?? (entity.fields.created_at ? "created_at" : "id");
+          if (!fieldsToSelect.includes(orderByField)) {
+            fieldsToSelect.push(orderByField);
+          }
+          query = query.select(...fieldsToSelect);
+        }
+      }
+
       const orderBy = entity.defaultOrderBy ?? (entity.fields.created_at ? "created_at" : "id");
       const fetchLimit = hasFilters ? 500 : 200;
       let snapshot;
@@ -195,7 +209,7 @@ export async function routeSchemaCrud(req, res, url, db, origin) {
     if (req.method === "POST" && !parsed.id) {
       const payload = buildCreatePayload(entity, await readJsonBody(req));
       validateRequiredFields(parsed.key, payload);
-      validateBusinessRules(parsed.key, payload);
+      await validateBusinessRules(parsed.key, payload, db);
       await validateForeignKeys(db, payload, { entityKey: parsed.key });
       await db.collection(entity.collection).doc(payload.id).set(payload);
       if (parsed.key === "member-roles" && typeof payload.member_id === "string") {
@@ -219,7 +233,7 @@ export async function routeSchemaCrud(req, res, url, db, origin) {
       }
       const payload = buildUpdatePayload(entity, body);
       if (Object.keys(payload).length === 0) return sendJson(res, origin, 400, { success: false, error: "No valid fields to update" }), true;
-      validateBusinessRules(parsed.key, payload);
+      await validateBusinessRules(parsed.key, { ...payload, id: parsed.id }, db);
       const ref = db.collection(entity.collection).doc(parsed.id);
       const exists = await ref.get();
       if (!exists.exists) return sendJson(res, origin, 404, { success: false, error: "Not found" }), true;

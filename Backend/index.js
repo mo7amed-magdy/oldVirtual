@@ -111,20 +111,6 @@ export function startServer(port = resolvePort(process.env.PORT)) {
     });
 
     console.log(`API server listening on http://localhost:${port}`);
-
-    // Org-wide entity diagram bootstrap (roles, lookups, org options, relationships)
-    if (db) {
-      setTimeout(() => {
-        ensureOrganizationEntities(db, "startup")
-          .then((result) => {
-            const n = result.created?.length ?? 0;
-            console.log(`[startup] Entity diagram bootstrap: ${n} item(s) ensured`);
-          })
-          .catch((err) => {
-            console.error("[startup] Entity diagram bootstrap failed:", err);
-          });
-      }, 2000);
-    }
   });
   return server;
 }

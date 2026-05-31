@@ -1,5 +1,6 @@
 // Simple request/response logger
 import { sanitizePathForLog } from "../http/sanitize-log.js";
+import { recordRequest } from "./metrics.js";
 
 const startTimes = new WeakMap();
 
@@ -21,6 +22,17 @@ export function logResponse(req, res, url) {
   const color = status >= 500 ? "\x1b[31m" : status >= 400 ? "\x1b[33m" : status >= 300 ? "\x1b[36m" : "\x1b[32m";
   const reset = "\x1b[0m";
   console.log(`[${timestamp}] ← ${color}${status}${reset} ${req.method} ${path} (${duration}ms)`);
+  // Skip recording monitor API paths to avoid polluting metrics
+  if (!path.startsWith("/monitor")) {
+    recordRequest({
+      method: req.method || "GET",
+      path,
+      status,
+      ms: duration,
+      ip: (req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "-").split(",")[0].trim(),
+      ua: req.headers["user-agent"] || "-",
+    });
+  }
 }
 
 export function logStartup({ version, port, nodeEnv, routes }) {

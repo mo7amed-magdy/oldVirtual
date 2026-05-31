@@ -9,6 +9,8 @@ import { routeCompatibility } from "../modules/compat/routes.js";
 import { routeActivity } from "../modules/activity/routes.js";
 import { routeProjects } from "../modules/projects/routes.js";
 import { routeClients } from "../modules/clients/routes.js";
+import { routeMonitor } from "../modules/monitor/routes.js";
+import { routeTasks } from "../modules/tasks/routes.js";
 
 export async function handleRequest(req, res) {
   const origin = req.headers.origin;
@@ -35,6 +37,11 @@ export async function handleRequest(req, res) {
     return;
   }
 
+  // ── Monitoring dashboard (no CORS / auth middleware) ──────────────────────
+  if (url.pathname.startsWith("/monitor")) {
+    if (await routeMonitor(req, res, url)) return;
+  }
+
   if (url.pathname.startsWith("/api/auth/")) {
     if (await routeAuth(req, res, url, origin)) return;
     applyCors(res, origin);
@@ -58,6 +65,7 @@ export async function handleRequest(req, res) {
     if (await routeActivity(req, res, url, origin)) return;
     if (await routeProjects(req, res, url, db, origin)) return;
     if (await routeClients(req, res, url, db, origin)) return;
+    if (await routeTasks(req, res, url, db, origin)) return;
     if (await routeCompatibility(req, res, url, db, origin)) return;
     if (await routeSchemaCrud(req, res, url, db, origin)) return;
   }
