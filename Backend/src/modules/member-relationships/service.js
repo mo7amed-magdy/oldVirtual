@@ -17,6 +17,22 @@ import { FieldValue } from "firebase-admin/firestore";
  * @property {string} relationship_type
  */
 
+let allRelationshipsCache = null;
+let lastLoadTime = 0;
+const CACHE_TTL_MS = 2000;
+
+async function getAllRelationships(db) {
+  const now = Date.now();
+  if (allRelationshipsCache && (now - lastLoadTime < CACHE_TTL_MS)) {
+    return allRelationshipsCache;
+  }
+  const snap = await db.collection("member_relationships").limit(2000).get();
+  const rels = snap.docs.map(doc => doc.data());
+  allRelationshipsCache = rels;
+  lastLoadTime = now;
+  return rels;
+}
+
 /**
  * Record a new member relationship (who added whom)
  * @param {import("firebase-admin/firestore").Firestore} db
@@ -51,6 +67,7 @@ export async function recordMemberRelationship(db, {
         await db.collection("member_relationships").doc(doc.id).update({
           projects: mergedProjects,
         });
+        allRelationshipsCache = null; // Clear cache on update
         return { id: doc.id, ...existingData, projects: mergedProjects };
       }
     }
@@ -69,6 +86,7 @@ export async function recordMemberRelationship(db, {
   };
 
   await db.collection("member_relationships").doc(id).set(relationship);
+  allRelationshipsCache = null; // Clear cache on insert
 
   // Invalidate cache for both members
   await invalidateTreeCache(db, parentMemberId);
@@ -89,6 +107,15 @@ export async function getMemberAncestors(db, memberId) {
     return cache.ancestors;
   }
 
+  const rels = await getAllRelationships(db);
+  const childToParent = new Map();
+  for (const rel of rels) {
+    childToParent.set(rel.child_member_id, {
+      parent_id: rel.parent_member_id,
+      relationship_type: rel.relationship_type,
+    });
+  }
+
   const ancestors = [];
   let currentId = memberId;
   let level = 0;
@@ -96,23 +123,15 @@ export async function getMemberAncestors(db, memberId) {
 
   while (currentId && !visited.has(currentId)) {
     visited.add(currentId);
-
-    // Find who added this member
-    const parentRel = await db.collection("member_relationships")
-      .where("child_member_id", "==", currentId)
-      .limit(1)
-      .get();
-
-    if (parentRel.empty) break;
-
-    const rel = parentRel.docs[0].data();
-    currentId = rel.parent_member_id;
+    const parent = childToParent.get(currentId);
+    if (!parent) break;
+    currentId = parent.parent_id;
     level++;
 
     ancestors.push({
       member_id: currentId,
       level,
-      relationship_type: rel.relationship_type,
+      relationship_type: parent.relationship_type,
     });
   }
 
@@ -132,6 +151,15 @@ export async function getMemberDescendants(db, memberId, maxDepth = 10) {
     return cache.descendants;
   }
 
+  const rels = await getAllRelationships(db);
+  const parentToChildren = new Map();
+  for (const rel of rels) {
+    if (!parentToChildren.has(rel.parent_member_id)) {
+      parentToChildren.set(rel.parent_member_id, []);
+    }
+    parentToChildren.get(rel.parent_member_id).push(rel);
+  }
+
   const descendants = [];
   const queue = [{ id: memberId, level: 0 }];
   const visited = new Set();
@@ -142,13 +170,8 @@ export async function getMemberDescendants(db, memberId, maxDepth = 10) {
     if (level >= maxDepth || visited.has(id)) continue;
     visited.add(id);
 
-    // Find all members this person added
-    const children = await db.collection("member_relationships")
-      .where("parent_member_id", "==", id)
-      .get();
-
-    for (const doc of children.docs) {
-      const rel = doc.data();
+    const children = parentToChildren.get(id) || [];
+    for (const rel of children) {
       if (!visited.has(rel.child_member_id)) {
         descendants.push({
           member_id: rel.child_member_id,
@@ -277,6 +300,42 @@ export async function getVisibleMembersForClient(db, memberId) {
 }
 
 /**
+ * Get visible member IDs based on role hierarchy rules
+ * @param {import("firebase-admin/firestore").Firestore} db
+ * @param {string} memberId
+ * @param {string} roleName
+ * @returns {Promise<string[] | null>} - Array of visible member IDs, or null if can see all
+ */
+export async function getVisibleMemberIds(db, memberId, roleName) {
+  if (!roleName) return [memberId];
+  const role = roleName.trim().toLowerCase().replace(/\s+/g, "");
+  
+  if (["superadmin", "owner", "admin"].includes(role)) {
+    return null; // Can see everyone (Admin matches frontend behavior)
+  }
+  
+  if (role === "supermanager") {
+    // Super Managers have broad operational access across their hierarchy
+    const descendants = await getMemberDescendants(db, memberId, 100);
+    return [memberId, ...descendants.map(d => d.member_id)];
+  }
+  
+  if (role === "manager") {
+    // Managers see their connected tree (ancestors + descendants)
+    const connected = await getConnectedMembers(db, memberId);
+    return connected.members;
+  }
+  
+  if (role === "client") {
+    const visibility = await getVisibleMembersForClient(db, memberId);
+    return visibility.all_visible;
+  }
+  
+  // Employee L2/L1/L0 (including legacy bare "employee"), Viewer: can only see themselves
+  return [memberId];
+}
+
+/**
  * Build a tree structure for display
  * @param {import("firebase-admin/firestore").Firestore} db
  * @param {string} rootMemberId
@@ -295,16 +354,11 @@ export async function buildMemberTree(db, rootMemberId) {
     }
   }
 
-  // Populate parent-child relationships
-  const allIds = [rootMemberId, ...descendants.map(d => d.member_id)];
-  for (const id of allIds) {
-    const directChildren = await db.collection("member_relationships")
-      .where("parent_member_id", "==", id)
-      .get();
-
-    for (const doc of directChildren.docs) {
-      const rel = doc.data();
-      children.get(id).push({
+  // Populate parent-child relationships in memory
+  const rels = await getAllRelationships(db);
+  for (const rel of rels) {
+    if (children.has(rel.parent_member_id)) {
+      children.get(rel.parent_member_id).push({
         member_id: rel.child_member_id,
         relationship_type: rel.relationship_type,
       });

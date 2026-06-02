@@ -17,6 +17,7 @@ export type ProjectFormField = {
   placeholder?: string
   optionsSource?: "clients" | "members" | "teams"
   projectRole?: string
+  roleFilter?: "manager_and_above" | "employee" | "client"
   helper?: string
   withInfo?: boolean
   budgetSubTab?: string
@@ -26,6 +27,7 @@ export type ProjectFormOption = {
   id: string
   label: string
   initials?: string
+  role?: string
 }
 
 export type ProjectFormConfig = {

@@ -586,6 +586,7 @@ export interface EnrichedProjectListContext {
   memberCountByProject: Map<string, number>
   memberLimitByProject: Map<string, number>
   teamNamesByProject: Map<string, string[]>
+  memberIdsByProject: Map<string, string[]>
 }
 
 export async function loadProjectListContext(): Promise<EnrichedProjectListContext> {
@@ -602,8 +603,12 @@ export async function loadProjectListContext(): Promise<EnrichedProjectListConte
   }
 
   const memberCountByProject = new Map<string, number>()
+  const memberIdsByProject = new Map<string, string[]>()
   for (const m of members) {
     memberCountByProject.set(m.projectId, (memberCountByProject.get(m.projectId) ?? 0) + 1)
+    const ids = memberIdsByProject.get(m.projectId) ?? []
+    ids.push(m.memberId)
+    memberIdsByProject.set(m.projectId, ids)
   }
 
   const teamNamesByProject = new Map<string, string[]>()
@@ -619,7 +624,7 @@ export async function loadProjectListContext(): Promise<EnrichedProjectListConte
     if (limit.cost > 0) memberLimitByProject.set(limit.projectId, limit.cost)
   }
 
-  return { budgetsByProject, memberCountByProject, memberLimitByProject, teamNamesByProject }
+  return { budgetsByProject, memberCountByProject, memberLimitByProject, teamNamesByProject, memberIdsByProject }
 }
 
 export async function fetchEnrichedProjects(): Promise<{

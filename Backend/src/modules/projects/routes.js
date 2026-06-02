@@ -328,7 +328,13 @@ export async function routeProjects(req, res, url, db, origin) {
           const { name, initials } = memberLabel(d);
           const status = typeof d.status === "string" ? d.status.toLowerCase() : "active";
           if (status === "archived" || status === "inactive") return null;
-          return { id: doc.id, label: name, initials };
+          // Include the member's primary role so the frontend can filter per dropdown
+          const role = (
+            typeof d.role_name === "string" ? d.role_name :
+            typeof d.roleName === "string" ? d.roleName :
+            typeof d.role === "string" ? d.role : "User"
+          ).trim() || "User";
+          return { id: doc.id, label: name, initials, role };
         })
         .filter(Boolean)
         .sort((a, b) => a.label.localeCompare(b.label));

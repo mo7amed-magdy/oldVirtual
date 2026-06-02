@@ -95,16 +95,33 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate,
 
   // Filter sections based on role
   // Non-privileged users (not owner, admin, super admin, manager, super manager)
-  // can only see Dashboard, People, Activity
+  // can only see Dashboard, People, Activity, Settings by default.
+  // Employees can also see Tasks.
   const visibleSections = useMemo(() => {
     let sections = NAV_SECTIONS.filter(s => s.id !== "favorites" && !hiddenSections.has(s.id))
 
     if (!canAccessAllTabs) {
       // Show only Dashboard, People, Activity, Settings sections
       const allowedSectionIds = new Set(["dashboard", "people", "activity", "settings"])
+
+      // Check if user is at least an employee to see Tasks
+      // Roles are lowercase without spaces in logic, let's just do a simple rank check
+      const ROLE_RANK: Record<string, number> = {
+        superadmin: 100, admin: 90, owner: 85, supermanager: 80, manager: 70, client: 60,
+        employeel2: 50, employeel1: 40, employeel0: 30, employee: 30, viewer: 20, user: 10,
+      }
+      const roleKey = (memberRole || "").trim().toLowerCase().replace(/\s+/g, "")
+      const rank = ROLE_RANK[roleKey] ?? -1
+      const canSeeTasks = rank >= 30 // Employee L0 and above
+
+      if (canSeeTasks) {
+        allowedSectionIds.add("project-management")
+      }
+
       sections = sections.filter(s => allowedSectionIds.has(s.id))
 
       // For Dashboard, only show General page (no Command Center)
+      // For Project Management, only show Tasks page if they can't access all tabs
       sections = sections.map(s => {
         if (s.id === "dashboard") {
           return {
@@ -112,12 +129,18 @@ export function Sidebar({ isCollapsed, onToggleCollapse, activeItem, onNavigate,
             pages: s.pages?.filter((p: NavSubItem) => p.id === "general")
           }
         }
+        if (s.id === "project-management") {
+          return {
+            ...s,
+            pages: s.pages?.filter((p: NavSubItem) => p.id === "pm-tasks")
+          }
+        }
         return s
       })
     }
 
     return sections
-  }, [hiddenSections, canAccessAllTabs])
+  }, [hiddenSections, canAccessAllTabs, memberRole])
 
   const handleUserMenuAction = (action: UserMenuAction) => {
     switch (action) {

@@ -44,7 +44,7 @@ export function InviteManageModal({
   const isPendingAccount = invite.listKind === "pending_account"
 
   const [editEmail, setEditEmail] = useState("")
-  const [role, setRole] = useState<MemberRole>("Employee")
+  const [role, setRole] = useState<MemberRole>("Employee L0")
   const [payRate, setPayRate] = useState("")
   const [weeklyLimit, setWeeklyLimit] = useState("")
   const [paySegment, setPaySegment] = useState<"pay" | "bill">("pay")

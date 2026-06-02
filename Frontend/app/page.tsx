@@ -9,6 +9,7 @@ import { CompleteRegistrationGate } from "@/components/auth/complete-registratio
 import { useBodyScrollLock } from "@/components/auth/use-body-scroll-lock"
 import { InviteAcceptForm } from "@/components/people"
 import { AuthPage } from "@/components/auth"
+import { InitializationScreen } from "@/components/auth/initialization-screen"
 import { cn } from "@/lib/utils"
 import { Sidebar, Topbar, PageSearchProvider } from "@/components/layout"
 import {
@@ -22,7 +23,7 @@ function HomeClient() {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
   const [selectedTaskForTimer, setSelectedTaskForTimer] = useState<any>(null)
   const { isDark } = useTheme()
-  const { isLoggedIn, sessionReady, profile, memberRole } = useAuth()
+  const { isLoggedIn, sessionReady, profile, memberRole, appInitialized } = useAuth()
   const { activeItem, setActiveItem: setActiveItemRaw, shellReady, showBootstrapLoader } =
     useAppShellReady({ sessionReady, isLoggedIn, memberRole })
 
@@ -71,6 +72,10 @@ function HomeClient() {
       )
     }
     return <AuthPage />
+  }
+
+  if (!appInitialized) {
+    return <InitializationScreen />
   }
 
   return (

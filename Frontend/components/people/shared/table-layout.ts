@@ -21,6 +21,6 @@ export function rowsThatFit(tbodyArea: number): number {
 
 export function distributeRowHeight(tbodyArea: number, visibleRowCount: number): number | undefined {
   if (visibleRowCount < 1 || tbodyArea < 1) return undefined
-  const height = Math.floor(tbodyArea / visibleRowCount)
+  const height = tbodyArea / visibleRowCount
   return height >= 32 ? height : undefined
 }

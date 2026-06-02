@@ -62,6 +62,10 @@ export interface AuthContextType {
   loading: boolean
   /** False until the first auth bootstrap pass finished (safe to render role-aware shell). */
   sessionReady: boolean
+  appInitialized: boolean
+  appInitProgress: string
+  appInitError: string | null
+  retryInit: () => Promise<void>
   /** Firestore `members` row for the signed-in user (loaded during bootstrap). */
   currentMember: Member | null
   /** Primary role name from `members` / `member_roles` (default `User`). */
@@ -132,9 +136,33 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [currentMember, setCurrentMember] = useState<Member | null>(null)
   const [loading, setLoading] = useState(true)
   const [sessionReady, setSessionReady] = useState(false)
+  const [appInitialized, setAppInitialized] = useState(false)
+  const [appInitProgress, setAppInitProgress] = useState("Loading...")
+  const [appInitError, setAppInitError] = useState<string | null>(null)
+  
   const [initError, setInitError] = useState<string | null>(null)
   const [authError, setAuthError] = useState<string | null>(null)
   const clearAuthError = useCallback(() => setAuthError(null), [])
+  
+  const doInitialization = useCallback(async (member: Member | null) => {
+    setAppInitialized(false)
+    setAppInitError(null)
+    setAppInitProgress("Initializing...")
+    try {
+      await warmCoreDataForBootstrap({
+        onProgress: setAppInitProgress,
+        currentMember: member,
+      })
+      setAppInitialized(true)
+    } catch (err) {
+      console.error("[AuthProvider] initialization error:", err)
+      setAppInitError(err instanceof Error ? err.message : "Failed to initialize application data.")
+    }
+  }, [])
+
+  const retryInit = useCallback(async () => {
+    await doInitialization(currentMember)
+  }, [doInitialization, currentMember])
   /** Avoid overlapping OAuth popups (double-clicks, etc.). */
   const oauthPopupLockRef = useRef(false)
 
@@ -179,7 +207,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
           setAuthError(null)
           const member = await fetchCurrentMemberWithFallback(memberId)
           setCurrentMember(member)
-          await warmCoreDataForBootstrap().catch(() => {})
+          doInitialization(member)
         } catch (e) {
           if (e instanceof AuthSessionInvalidatedError) {
             setUser(null)
@@ -403,6 +431,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const logout = () =>
     withError(async () => {
+      setAppInitialized(false)
       // Set presence to offline before signing out
       const { postMemberPresence } = await import("@/lib/auth/presence")
       const { postActivitySession } = await import("@/lib/api/activity")
@@ -437,6 +466,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
     memberId,
     initError,
     authError,
+    appInitialized,
+    appInitProgress,
+    appInitError,
+    retryInit,
     clearAuthError,
     signInWithGoogle,
     signInWithApple,

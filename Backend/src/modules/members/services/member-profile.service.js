@@ -261,7 +261,7 @@ export async function getMemberProfileForm(db, memberId) {
     editPersonalEmail: typeof member.personal_email === "string" ? member.personal_email : "",
     employeeId: typeof member.employee_id === "string" ? member.employee_id : "",
     clientIp: typeof member.ip_address === "string" ? member.ip_address : "",
-    role: typeof member.role === "string" ? member.role : "User",
+    role: typeof member.role === "string" ? member.role : "Viewer",
     payRate: String(parsePayRate(payRateValue) || ""),
     paySegment: "pay",
     payPeriod: typeof payRateRow.pay_period === "string" ? payRateRow.pay_period : "None",
@@ -365,7 +365,7 @@ export async function updateMemberProfile(db, memberId, body, updatedBy = "") {
     roleName ||
     (typeof memberRow.role_name === "string" && memberRow.role_name.trim() ? memberRow.role_name.trim() : "") ||
     (typeof memberRow.role === "string" && memberRow.role.trim() ? memberRow.role.trim() : "") ||
-    "User";
+    "Viewer";
   const shouldSyncPrimaryRoleRow =
     Boolean(roleName) ||
     memberUpdates.first_name !== undefined ||

@@ -2,16 +2,17 @@ import { NAV_SECTIONS } from "@/components/layout/nav-sections"
 
 /** Mirrors Backend `ROLE_PRIVILEGE_RANK` in relation-sync.js */
 const ROLE_PRIVILEGE_RANK: Record<string, number> = {
-  superadmin: 100,
-  admin: 90,
-  owner: 85,
-  supermanager: 80,
-  supermanger: 80,
-  manager: 70,
-  client: 60,
-  employee: 50,
-  viewer: 40,
-  user: 10,
+  owner: 100,
+  superadmin: 90,
+  admin: 80,
+  supermanager: 70,
+  manager: 60,
+  employeel2: 50,
+  employeel1: 40,
+  employeel0: 30,
+  employee: 30, // Legacy fallback: bare "Employee" treated as Employee L0
+  client: 20,
+  viewer: 10,
 }
 
 /** Normalize role string for comparisons (lowercase, no spaces). */
@@ -33,7 +34,11 @@ export function pickHighestPrivilegeRoleName(candidates: string[]): string {
       bestName = trimmed
     }
   }
-  return bestName || "User"
+  // Normalize legacy bare "Employee" to "Employee L0"
+  if (bestName && normalizeMemberRole(bestName) === "employee") {
+    bestName = "Employee L0"
+  }
+  return bestName || "Viewer"
 }
 
 /** Resolve primary role from API member payload (`role`, `role_name`, `member_roles`, etc.). */
@@ -63,7 +68,7 @@ export function extractRoleFromRecord(input: Record<string, unknown>): string {
 
 export function getMemberRoleLabel(
   member: { role?: string; role_name?: string } | null | undefined,
-  fallback = "User",
+  fallback = "Viewer",
 ): string {
   if (!member) return fallback
   const fromFields = pickHighestPrivilegeRoleName([
@@ -108,18 +113,23 @@ function collectPageIdsForSections(sectionIds: Set<string>, restrictDashboardToG
 
 let restrictedPageIdsCache: Set<string> | null = null
 
-function getRestrictedPageIds(): Set<string> {
+function getRestrictedPageIds(role: string): Set<string> {
   if (!restrictedPageIdsCache) {
     restrictedPageIdsCache = collectPageIdsForSections(RESTRICTED_SECTION_IDS, true)
     restrictedPageIdsCache.add("profile")
   }
-  return restrictedPageIdsCache
+  const ids = new Set(restrictedPageIdsCache)
+  const rank = ROLE_PRIVILEGE_RANK[normalizeMemberRole(role)] ?? -1
+  if (rank >= ROLE_PRIVILEGE_RANK.employeel0) {
+    ids.add("pm-tasks")
+  }
+  return ids
 }
 
 /** Whether the signed-in role may open this nav page id (matches sidebar visibility). */
 export function isPageAllowedForRole(pageId: string, role: string): boolean {
   if (canAccessAllSidebarTabs(role)) return true
-  return getRestrictedPageIds().has(pageId)
+  return getRestrictedPageIds(role).has(pageId)
 }
 
 /** Redirect disallowed deep links to the role default landing page. */

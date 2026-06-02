@@ -147,13 +147,8 @@ export async function fetchCurrentMember(): Promise<Member | null> {
   }
 }
 
-export async function getMembers(options: RequestOptions & { fields?: string[] } = {}): Promise<Member[]> {
-  const params = new URLSearchParams()
-  const fields = options.fields ?? ["id", "first_name", "last_name", "name", "work_email", "email", "status", "role", "role_name", "projects", "teams", "payment", "pay_rate", "limits", "weekly_limit", "date_added", "phone", "phone_number", "avatar", "avatar_url", "avatarUrl", "avatarColor", "lastIp", "trackingStatus", "tracking_status", "personalEmail", "personal_email", "memberUid", "member_uid", "firebaseUid", "firebase_uid", "createdBy", "created_by"]
-  if (fields.length) params.set("fields", fields.join(","))
-  
-  const query = params.toString() ? `?${params.toString()}` : ""
-  const { res, json } = await fetchJsonWithRetry<ApiEnvelope<Member[]>>(`${API_BASE}/api/members${query}`, {}, { ...options, retries: 1 })
+export async function getMembers(options: RequestOptions = {}): Promise<Member[]> {
+  const { res, json } = await fetchJsonWithRetry<ApiEnvelope<Member[]>>(`${API_BASE}/api/members`, {}, { ...options, retries: 1 })
   if (!res.ok) throw extractApiError(res.status, "Failed to fetch members", json)
   if (!json) throw new Error("Failed to parse members response")
   if (!json.success) throw new Error(json.error || "Failed to fetch members")

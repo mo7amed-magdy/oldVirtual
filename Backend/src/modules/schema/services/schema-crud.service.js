@@ -96,6 +96,13 @@ export async function validateBusinessRules(entityKey, payload, db) {
     if (!validator.validate(value, payload)) throw new Error(validator.message);
   }
 
+  if (["members", "invites", "member-roles"].includes(entityKey)) {
+    const roleVal = payload.role_name || payload.roleName || payload.role;
+    if (typeof roleVal === "string" && roleVal.trim().toLowerCase() === "owner") {
+      throw new Error("Cannot assign the Owner role through the application interface. It must be modified in the database directly.");
+    }
+  }
+
   // Validate task status transition to "under_review" - all assigned users must have submitted hours
   if (entityKey === "tasks" && payload.status === "under_review" && db) {
     const taskId = payload.id;

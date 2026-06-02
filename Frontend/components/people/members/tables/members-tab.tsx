@@ -41,7 +41,7 @@ export function MembersTab({
   getRowAllowedEntries,
   isDark = false,
   currentUserMemberId,
-  rowsPerPage = MEMBERS_TABLE_ROWS_PER_PAGE,
+  rowsPerPage: defaultRowsPerPage = MEMBERS_TABLE_ROWS_PER_PAGE,
 }: {
   members: Member[]
   onRemoveMember: (id: string) => void | Promise<void>
@@ -145,9 +145,9 @@ export function MembersTab({
   const colConfig = ALL_MEMBER_COLS
 
   const tableBodyRef = useRef<HTMLDivElement>(null)
-  const { currentPage, setCurrentPage, totalPages, visibleRows, fillsRemaining } = usePaginatedTable(
+  const { currentPage, setCurrentPage, totalPages, visibleRows, fillsRemaining, rowsPerPage } = usePaginatedTable(
     filtered,
-    rowsPerPage,
+    defaultRowsPerPage,
     tableBodyRef,
   )
 
@@ -197,7 +197,7 @@ export function MembersTab({
         {filtered.length > 0 ? (
           <PeopleTableScroll visibleRowCount={visibleRows.length} scrollRef={tableBodyRef}>
             {(rowH) => (
-          <table className="w-full">
+          <table className="w-full h-full">
             <thead>
               <tr className={cn("border-b", isDark ? "border-[#3d4a3d]/40" : "border-slate-100")}>
                 {canManage && (

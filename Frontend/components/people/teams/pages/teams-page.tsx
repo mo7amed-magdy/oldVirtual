@@ -8,7 +8,6 @@ import { useTheme } from "@/components/providers/theme-context"
 import { useAuth } from "@/components/providers/auth-context"
 import { usePageSearch } from "@/components/layout/page-search-context"
 import { dark, light } from "@/constants/ui/people"
-import { TEAM_BANNER_DISMISSED_KEY } from "../constants"
 import { TEAMS_TABLE_ROWS_PER_PAGE } from "../../shared/constants"
 import { useCachedList, usePaginatedTable } from "../../shared/hooks"
 import { PeopleTableScroll, TablePagination } from "../../shared/ui"
@@ -49,8 +48,6 @@ export function TeamsPage() {
     backgroundRefetch: { showLoading: true },
   })
   const { query: search, setQuery: setSearch } = usePageSearch()
-  const [showBanner, setShowBanner] = useState(true)
-  const [dontShow, setDontShow] = useState(false)
   const [showModal, setShowModal] = useState(false)
   const [editingTeam, setEditingTeam] = useState<EnrichedTeam | null>(null)
   const [currentMemberRole, setCurrentMemberRole] = useState<string>("")
@@ -75,17 +72,6 @@ export function TeamsPage() {
   const isManager = normalizedRole === "manager"
   const isSuperManager = normalizedRole === "supermanager" || normalizedRole === "supermanger"
   const canManageTeams = isAdminOrOwner || isManager || isSuperManager
-
-  // Check localStorage for banner dismissed state
-  useEffect(() => {
-    if (typeof window === "undefined") return
-    try {
-      const dismissed = window.localStorage.getItem(TEAM_BANNER_DISMISSED_KEY)
-      if (dismissed === "1") setShowBanner(false)
-    } catch {
-      // ignore storage failures
-    }
-  }, [])
 
   const filtered = useMemo(
     () => teams.filter((t) => t.name.toLowerCase().includes(search.toLowerCase())),
@@ -222,93 +208,8 @@ export function TeamsPage() {
     }
   }
 
-  function handleDismissBanner() {
-    setShowBanner(false)
-    if (dontShow) {
-      try {
-        window.localStorage.setItem(TEAM_BANNER_DISMISSED_KEY, "1")
-      } catch {
-        // ignore
-      }
-    }
-  }
-
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
-      {/* Benefits banner - only for privileged roles */}
-      <AnimatePresence>
-        {showBanner && canManageTeams && (
-          <motion.div
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, height: 0, marginBottom: 0 }}
-            transition={{ duration: 0.2 }}
-            className={cn("relative mx-4 mb-2 mt-1 shrink-0 overflow-hidden rounded-2xl px-6 py-5", t.bannerBg, t.bannerBorder)}
-          >
-            <button
-              onClick={handleDismissBanner}
-              className={cn("absolute top-4 right-4 p-1.5 rounded-lg transition-colors", isDark ? "hover:bg-white/10" : "hover:bg-purple-100")}
-            >
-              <X className={cn("w-4 h-4", t.bannerClose)} />
-            </button>
-
-            <div className="flex items-start gap-4">
-              <div className={cn("w-12 h-12 rounded-xl flex items-center justify-center shrink-0", t.purpleIconBg)}>
-                <Users className={cn("w-6 h-6", t.purpleIcon)} />
-              </div>
-              <div className="flex-1">
-                <h3 className={cn("text-base font-bold mb-1", t.modalHeader)}>Benefits of teams</h3>
-                <p className={cn("text-sm leading-relaxed mb-3", t.modalText)}>
-                  Having teams makes it quick and easy to add new people to several projects automatically. It also
-                  allows you to assign a team lead with extra permissions for the people on their team.
-                </p>
-
-                {/* Feature bullets */}
-                <div className="flex flex-wrap gap-x-6 gap-y-1.5 mb-4">
-                  {[
-                    "Assign members to projects automatically",
-                    "Manage team lead permissions",
-                    "Measure team productivity",
-                  ].map((f) => (
-                    <div key={f} className="flex items-center gap-2">
-                      <div className={cn("w-1.5 h-1.5 rounded-full shrink-0", isDark ? "bg-[#4be277]" : "bg-purple-500")} />
-                      <span className={cn("text-sm", t.tableCell)}>{f}</span>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Actions */}
-                <div className="flex items-center gap-3">
-                  <button
-                    onClick={openCreateTeamModal}
-                    className={cn("px-4 py-2 text-sm font-semibold rounded-lg transition-colors", t.btnPrimary)}
-                  >
-                    Create team
-                  </button>
-                  <button className={cn("px-4 py-2 text-sm font-semibold rounded-lg border transition-colors", isDark ? "text-[#4be277] border-[#4be277]/50 hover:bg-[#4be277]/10" : "text-purple-600 border-purple-400 hover:bg-purple-50")}>
-                    Learn more
-                  </button>
-                  <label className="flex items-center gap-2 cursor-pointer select-none ml-2">
-                    <div
-                      onClick={() => setDontShow((v) => !v)}
-                      className={cn(
-                        "w-4 h-4 rounded border-2 flex items-center justify-center transition-colors cursor-pointer",
-                        dontShow
-                          ? isDark ? "bg-[#4be277] border-[#4be277]" : "bg-purple-500 border-purple-500"
-                          : isDark ? "border-[#3d4a3d]" : "border-slate-300"
-                      )}
-                    >
-                      {dontShow && <Check className={cn("w-2.5 h-2.5", isDark ? "text-[#0c1324]" : "text-white")} />}
-                    </div>
-                    <span className={cn("text-sm", t.modalText)}>Don&apos;t show this again</span>
-                  </label>
-                </div>
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
       <div className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-2">
         <div className="mb-3 flex shrink-0 items-center justify-between gap-4">
           <div className="flex flex-1 items-center gap-3">
@@ -371,7 +272,7 @@ export function TeamsPage() {
               <>
                 <PeopleTableScroll visibleRowCount={paginatedTeams.length} scrollRef={tableBodyRef}>
                   {(rowH) => (
-                    <table className="w-full">
+                    <table className="w-full h-full">
                       <thead className={cn("border-b", t.tableBorder, t.tableBg)}>
                         <tr className={t.tableHeader}>
                           <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider">Name</th>

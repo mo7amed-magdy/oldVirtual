@@ -1,28 +1,51 @@
 import { getMembers } from "./members"
+import { getConnectedMembers, getVisibleMembersForClient } from "./member-relationships"
 import { getProjects } from "./projects"
 import { getTasks } from "./tasks"
 import { getTeams } from "./teams"
+import type { Member } from "@/types/people/members"
+import { writeCache } from "@/components/people/shared/hooks/list-cache-registry"
 
 type WarmCoreDataOptions = {
-  timeoutMs?: number
+  onProgress?: (message: string) => void
+  currentMember?: Member | null
 }
 
 /**
  * Warms core authenticated data during the bootstrap loader.
- * This does not bypass security: every call still goes through normal auth checks.
+ * Throws if any critical data fails to load, allowing retry.
  */
 export async function warmCoreDataForBootstrap(options: WarmCoreDataOptions = {}): Promise<void> {
-  const timeoutMs = options.timeoutMs ?? 1800
-  const warmAll = Promise.allSettled([
-    getMembers({ retries: 0 }),
-    getProjects({ retries: 0 }),
-    getTasks(undefined, { retries: 0 }),
-    getTeams(),
-  ]).then(() => undefined)
+  const { onProgress, currentMember } = options
 
-  const timeout = new Promise<void>((resolve) => {
-    setTimeout(resolve, timeoutMs)
-  })
+  onProgress?.("Loading permissions and members...")
+  await getMembers({ retries: 1 })
 
-  await Promise.race([warmAll, timeout])
+  if (currentMember) {
+    onProgress?.("Loading hierarchy data...")
+    const normalizedRole = (currentMember.role || "").toLowerCase().replace(/\s+/g, "")
+    const isViewer = normalizedRole === "viewer" || normalizedRole === "client" || normalizedRole === "user"
+    const isAdminOrOwner = normalizedRole === "superadmin" || normalizedRole === "admin" || normalizedRole === "owner"
+    
+    if (!isAdminOrOwner) {
+      if (isViewer) {
+        const vis = await getVisibleMembersForClient(currentMember.id)
+        writeCache(`hierarchy-client-${currentMember.id}`, vis)
+      } else {
+        const conn = await getConnectedMembers(currentMember.id)
+        writeCache(`hierarchy-manager-${currentMember.id}`, conn)
+      }
+    }
+  }
+
+  onProgress?.("Loading projects...")
+  await getProjects({ retries: 1 })
+
+  onProgress?.("Loading tasks...")
+  await getTasks(undefined, { retries: 1 })
+
+  onProgress?.("Loading teams...")
+  await getTeams()
+  
+  onProgress?.("Finishing up...")
 }

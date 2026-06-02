@@ -10,7 +10,7 @@ const FILTER_SECTIONS = [
   {
     label: "ORGANIZATION",
     fields: [
-      { label: "Role",       options: ["All", "Admin", "Manager", "Employee", "Viewer"] },
+      { label: "Role",       options: ["All", "Admin", "Manager", "Employee L2", "Employee L1", "Employee L0", "Viewer"] },
       { label: "Projects",   options: ["All", ...PROJECTS_LIST] },
       { label: "Department", options: ["All", "Engineering", "Design", "Backend", "Mobile", "DevOps"] },
     ],

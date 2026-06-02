@@ -24,6 +24,7 @@ import { setTimerTask } from "@/lib/activity/timer-task-storage"
 import { getCapturePreference } from "@/lib/activity/capture-preferences"
 import { isScreenCaptureActive } from "@/lib/activity/screen-capture"
 import { ScreenCaptureConsentDialog } from "@/components/activity/screen-capture-consent-dialog"
+import { NotificationsBell } from "@/components/layout/notifications-bell"
 
 const TIMER_POPUP_NAME = "VirtualTrackerTimer"
 const TIMER_POPUP_FEATURES =
@@ -658,50 +659,7 @@ export function Topbar({ activeItem, onNavigate, isCollapsed = false, selectedTa
 
         {/* Right: Actions */}
         <div className="flex items-center gap-1 justify-end">
-          <div ref={notifRef} className="relative">
-            <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
-              onClick={() => setNotifOpen(v => !v)}
-              className={cn("w-10 h-10 flex items-center justify-center rounded-xl transition-colors relative", t.iconBtn)}
-            >
-              <Bell className="w-5 h-5" />
-              {hasNotif && (
-                <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }}
-                  className="absolute top-2 right-2 w-2 h-2 bg-red-500 rounded-full" />
-              )}
-            </motion.button>
-
-            <AnimatePresence>
-              {notifOpen && (
-                <motion.div {...dropdownMotion}
-                  className={cn("absolute right-0 top-full mt-2 w-80 rounded-xl z-50 overflow-hidden", t.dropdown)}
-                >
-                  <div className={cn("px-4 py-3 flex items-center justify-between", t.notifHead)}>
-                    <p className={cn("text-sm font-bold", t.notifTitle)}>Notifications</p>
-                    <button className="text-xs text-green-500 font-semibold hover:underline">Mark all read</button>
-                  </div>
-                  <div className={cn("divide-y", t.notifDivide)}>
-                    {[
-                      { title: "Budget alert", body: "Enterprise Onboarding is at 100% budget.", time: "2m ago", dot: "bg-red-500" },
-                      { title: "New timesheet", body: "Sarah submitted timesheets for approval.", time: "18m ago", dot: "bg-blue-500" },
-                      { title: "Project milestone", body: "Phoenix Redesign hit 80% completion.", time: "1h ago", dot: "bg-green-500" },
-                    ].map((n, i) => (
-                      <button key={i} className={cn("w-full flex items-start gap-3 px-4 py-3 transition-colors text-left", t.notifItemHover)}>
-                        <span className={cn("w-2 h-2 rounded-full mt-1.5 shrink-0", n.dot)} />
-                        <div className="flex-1 min-w-0">
-                          <p className={cn("text-xs font-bold", t.notifItemTitle)}>{n.title}</p>
-                          <p className={cn("text-xs mt-0.5 truncate", t.notifItemBody)}>{n.body}</p>
-                        </div>
-                        <span className={cn("text-[10px] shrink-0 mt-0.5", t.notifItemTime)}>{n.time}</span>
-                      </button>
-                    ))}
-                  </div>
-                  <div className={cn("px-4 py-2.5", t.notifFoot)}>
-                    <button className="w-full text-xs text-green-500 font-semibold hover:underline text-center">View all notifications</button>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
+          <NotificationsBell />
 
           <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
             className={cn("w-10 h-10 flex items-center justify-center rounded-xl transition-colors", t.iconBtn)}

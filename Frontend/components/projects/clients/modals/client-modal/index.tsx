@@ -72,8 +72,7 @@ export function ClientModal({
   const [saveError, setSaveError] = useState<string | null>(null)
 
   const eligibleMembers = useMemo(() => {
-    const isClientRole = (role: string) => role.toLowerCase().replace(/\s+/g, "") === "client"
-    return members.filter((member) => isClientRole(member.role))
+    return members // Allow any member to be selected as a client
   }, [members])
 
   useEffect(() => {

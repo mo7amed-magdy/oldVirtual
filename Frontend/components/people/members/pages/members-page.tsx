@@ -21,7 +21,10 @@ import {
   getConnectedMembers,
   getVisibleMembersForClient,
   type MemberProfilePayload,
+  type ConnectedMembers,
+  type VisibleMembersForClient,
 } from "@/lib/api"
+import { readCache } from "@/components/people/shared/hooks/list-cache-registry"
 import { ALL_MEMBER_COLS, DEFAULT_ENABLED_MEMBER_COLS, DEFAULT_MEMBER_COL_ORDER } from "@/constants/people/members"
 import type { AddMembersSubmission, Invite, InvitePatchBody, Member, MemberEntryAction, MemberPatchBody } from "@/types/people/members"
 import { AddMembersModal, OnboardingModal } from "../modals"
@@ -29,7 +32,7 @@ import { BatchActionsDropdown } from "../menus"
 import { MembersTab, InvitesTab } from "../tables"
 import { MemberFiltersPanel } from "../filters/member-filters-panel"
 import { MembersSkeleton, InvitesSkeleton } from "../skeletons"
-import { MEMBERS_BANNER_DISMISSED_KEY, MEMBERS_TABLE_ROWS_PER_PAGE } from "../../shared/constants"
+import { MEMBERS_TABLE_ROWS_PER_PAGE } from "../../shared/constants"
 import { useCachedMultiList } from "../../shared/hooks"
 
 export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void } = {}) {
@@ -37,7 +40,6 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
   const t = isDark ? dark : light
   const { user } = useAuth()
   const [activeTab, setActiveTab] = useState<"members" | "invites">("members")
-  const [showBanner, setShowBanner] = useState(true)
   const [showAdd, setShowAdd] = useState(false)
   const [showFilters, setShowFilters] = useState(false)
   const [showOnboarding, setShowOnboarding] = useState(false)
@@ -173,7 +175,7 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
   const isManager = normalizedRole === "manager"
   const isSuperManager = normalizedRole === "supermanager" || normalizedRole === "supermanger"
   const isManagerScopedRole = isManager || isSuperManager
-  const isViewer = normalizedRole === "viewer" || normalizedRole === "client" || normalizedRole === "user"
+  const isViewer = normalizedRole === "viewer" || normalizedRole === "client" || normalizedRole === "user" || normalizedRole.startsWith("employee")
 
   // Management permissions:
   // - Super Admin, Admin, Owner: can manage ALL members
@@ -231,16 +233,6 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
     if (!canManageMembers) setActiveTab("members")
   }, [canManageMembers])
 
-  useEffect(() => {
-    if (typeof window === "undefined") return
-    try {
-      const dismissed = window.localStorage.getItem(MEMBERS_BANNER_DISMISSED_KEY)
-      if (dismissed === "1") setShowBanner(false)
-    } catch {
-      // ignore storage failures
-    }
-  }, [])
-
   // Fetch connected members (tree) for non-admin users
   // For clients/viewers: use project-based visibility to see members who share projects
   useEffect(() => {
@@ -254,6 +246,12 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
 
     // Clients/Viewers use project-based visibility (tree + shared projects)
     if (isViewer) {
+      const cached = readCache<VisibleMembersForClient>(`hierarchy-client-${currentMemberRecord.id}`)
+      if (cached) {
+        setTreeMemberIds(new Set(cached.all_visible))
+        return
+      }
+
       getVisibleMembersForClient(currentMemberRecord.id)
         .then((result) => {
           if (cancelled) return
@@ -267,6 +265,12 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
         })
     } else {
       // Managers use tree-based visibility only
+      const cached = readCache<ConnectedMembers>(`hierarchy-manager-${currentMemberRecord.id}`)
+      if (cached) {
+        setTreeMemberIds(new Set(cached.members))
+        return
+      }
+
       getConnectedMembers(currentMemberRecord.id)
         .then((result) => {
           if (cancelled) return
@@ -408,42 +412,6 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
 
   return (
     <motion.div className="flex h-full min-h-0 flex-col overflow-hidden">
-      {showBanner && canManageMembers && (
-        <motion.div className={cn("mx-4 mb-2 mt-1 shrink-0 rounded-xl border bg-linear-to-r", t.bannerBg, t.bannerBorder)}>
-          <div className="px-4 py-3">
-            <div className="flex items-center justify-between gap-4">
-              <p className={cn("text-sm", t.bannerText)}>
-                Create teams to auto assign members to projects and delegate tasks to team leads
-              </p>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => {
-                    setShowBanner(false)
-                    try {
-                      window.localStorage.setItem(MEMBERS_BANNER_DISMISSED_KEY, "1")
-                    } catch {
-                      // ignore storage failures
-                    }
-                  }}
-                  className={cn("text-sm font-medium", t.bannerLink)}
-                >
-                  Don't show again
-                </button>
-                <button
-                  onClick={() => {}}
-                  className={cn("px-3 py-1.5 text-sm font-semibold rounded-md transition-colors", t.btnPrimary)}
-                >
-                  Try out it now
-                </button>
-                <button onClick={() => setShowBanner(false)} className={cn("p-1.5", t.bannerClose)}>
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-          </div>
-        </motion.div>
-      )}
-
       <motion.div className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-2">
         {canManageMembers && (
           <div className="mb-4 flex shrink-0 items-center justify-between gap-4">

@@ -140,6 +140,10 @@ export async function routeSchemaCrud(req, res, url, db, origin) {
       }
       let rows = snapshot.docs.map((doc) => normalizeDoc({ id: doc.id, ...doc.data() }));
       rows = sortRowsByField(rows, orderBy, "desc").slice(0, 200);
+
+      // Apply visibility filtering
+      const { applyVisibilityFilter } = await import("./visibility.js");
+      rows = await applyVisibilityFilter(req, url, db, parsed.key, rows);
       let data =
         parsed.key === "invites"
           ? rows.map((row) => {
@@ -157,7 +161,7 @@ export async function routeSchemaCrud(req, res, url, db, origin) {
           const p = doc.data() || {};
           const uid = doc.id;
           const email = typeof p.email === "string" ? p.email : "";
-          const roleName = typeof p.role_name === "string" && p.role_name ? p.role_name : "User";
+          const roleName = typeof p.role_name === "string" && p.role_name ? p.role_name : "Viewer";
           const payRate = typeof p.pay_rate === "number" && !Number.isNaN(p.pay_rate) ? p.pay_rate : 0;
           const createdAt = p.created_at;
           data.push({
@@ -218,6 +222,19 @@ export async function routeSchemaCrud(req, res, url, db, origin) {
       if (parsed.key === "members") {
         await alignMemberRoleTables(db, payload.id, "schema-create");
       }
+
+      // Trigger notification if task is created with an assignee
+      if (parsed.key === "tasks" && payload.assignee_id) {
+        const { createNotification } = await import("../notifications/service.js");
+        await createNotification(db, {
+          recipient_id: payload.assignee_id,
+          type: "task_assigned",
+          title: "New Task Assigned",
+          message: `You have been assigned to task: ${payload.title || "Unknown"}`,
+          link: `/tasks/${payload.id}`
+        });
+      }
+
       sendJson(res, origin, 201, { success: true, data: normalizeDoc(payload) });
       return true;
     }
@@ -253,6 +270,19 @@ export async function routeSchemaCrud(req, res, url, db, origin) {
       if (parsed.key === "members") {
         await alignMemberRoleTables(db, parsed.id, "schema-update");
       }
+      
+      // Trigger notification if task is assigned to a new person
+      if (parsed.key === "tasks" && payload.assignee_id && payload.assignee_id !== existingData.assignee_id) {
+        const { createNotification } = await import("../notifications/service.js");
+        await createNotification(db, {
+          recipient_id: payload.assignee_id,
+          type: "task_assigned",
+          title: "New Task Assigned",
+          message: `You have been assigned to task: ${payload.title || existingData.title || "Unknown"}`,
+          link: `/tasks/${parsed.id}`
+        });
+      }
+
       const next = await ref.get();
       sendJson(res, origin, 200, { success: true, data: normalizeDoc({ id: next.id, ...next.data() }) });
       return true;

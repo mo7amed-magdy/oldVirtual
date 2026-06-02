@@ -21,7 +21,7 @@ export const PROJECTS_LIST = [
   "Backend Services",
   "Data Pipeline",
 ]
-export const ROLES: MemberRole[] = ["Admin", "Manager", "Employee", "Viewer", "Client"]
+export const ROLES: MemberRole[] = ["Super Admin", "Admin", "Super Manager", "Manager", "Employee L2", "Employee L1", "Employee L0", "Client", "Viewer"]
 export const MAX_INVITES_PER_SUBMIT = 3
 /** Member/invite modals use z-70; portaled menus must stack above them */
 export const PORTAL_DROPDOWN_BACKDROP_Z = "z-71"
@@ -73,7 +73,7 @@ export const MANAGE_MODAL_TABS: { id: MemberManageTab; label: string }[] = [
 ]
 
 export const PAY_PERIODS = ["None", "Weekly", "Twice per month", "Bi-weekly", "Monthly"]
-export const ALL_MEMBER_ROLES: MemberRole[] = ["Admin", "Manager", "Employee", "Viewer", "Client", "User"]
+export const ALL_MEMBER_ROLES: MemberRole[] = ["Super Admin", "Admin", "Super Manager", "Manager", "Employee L2", "Employee L1", "Employee L0", "Client", "Viewer"]
 
 export const STATIC_EMPLOYMENT_TYPES = [
   "Contractor - hourly",

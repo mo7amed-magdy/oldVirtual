@@ -85,7 +85,7 @@ async function promotePendingMemberCore(db, auth, uid) {
     updated_at: new Date(),
     firebase_uid: uid,
   };
-  const roleName = typeof p.role_name === "string" && p.role_name ? p.role_name : "User";
+  const roleName = typeof p.role_name === "string" && p.role_name ? p.role_name : "Viewer";
   const resolvedRoleId = await resolveRoleIdByName(db, roleName);
   memberPayload.role_id = resolvedRoleId;
   const rSnap = await db.collection("roles").doc(resolvedRoleId).get();
@@ -244,7 +244,7 @@ export async function routeMemberInvites(req, res, url, origin) {
         inviteKind,
         emailLocked: inviteKind === "email",
         email: inviteKind === "email" ? email : "",
-        roleName: typeof row.role_name === "string" ? row.role_name : "User",
+        roleName: typeof row.role_name === "string" ? row.role_name : "Viewer",
       },
     });
     return true;
@@ -304,7 +304,7 @@ export async function routeMemberInvites(req, res, url, origin) {
       });
       const uid = userRecord.uid;
       const memberId = crypto.randomUUID();
-      const roleName = typeof row.role_name === "string" ? row.role_name : "User";
+      const roleName = typeof row.role_name === "string" ? row.role_name : "Viewer";
       const payRate = typeof row.pay_rate === "number" && !Number.isNaN(row.pay_rate) ? row.pay_rate : 0;
       const inviteProjects = await getInviteProjectIds(db, inv.id);
       const roleResolvedId = await resolveRoleIdByName(db, roleName);
@@ -397,7 +397,11 @@ export async function routeMemberInvites(req, res, url, origin) {
       sendJson(res, origin, 400, { success: false, error: e instanceof Error ? e.message : "Invalid body" });
       return true;
     }
-    const roleName = typeof body.role === "string" ? body.role.trim() : "User";
+    const roleName = typeof body.role === "string" ? body.role.trim() : "Viewer";
+    if (roleName.toLowerCase() === "owner") {
+      sendJson(res, origin, 400, { success: false, error: "Cannot assign the Owner role through the application interface." });
+      return true;
+    }
     const projects = Array.isArray(body.projects) ? body.projects.filter((x) => typeof x === "string") : [];
     const payRate = typeof body.payRate === "number" && !Number.isNaN(body.payRate) ? body.payRate : 0;
     const token = randomInviteToken();
@@ -456,7 +460,11 @@ export async function routeMemberInvites(req, res, url, origin) {
       sendJson(res, origin, 400, { success: false, error: "name and a valid email are required." });
       return true;
     }
-    const roleName = typeof body.role === "string" ? body.role.trim() : "User";
+    const roleName = typeof body.role === "string" ? body.role.trim() : "Viewer";
+    if (roleName.toLowerCase() === "owner") {
+      sendJson(res, origin, 400, { success: false, error: "Cannot assign the Owner role through the application interface." });
+      return true;
+    }
     const createdByUid = typeof body.createdByUid === "string" ? body.createdByUid : "";
     const projects = Array.isArray(body.projects) ? body.projects.filter((x) => typeof x === "string") : [];
     const payRate = typeof body.payRate === "number" && !Number.isNaN(body.payRate) ? body.payRate : 0;

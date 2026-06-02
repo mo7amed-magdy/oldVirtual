@@ -1,5 +1,6 @@
 "use client"
 
+import { Suspense } from "react"
 import { useActivityTracking } from "@/components/activity/activity-tracking-context"
 import { useTheme } from "@/components/providers/theme-context"
 import { cn } from "@/lib/utils"
@@ -23,7 +24,7 @@ const dark = {
   popupSep: "border-r border-[#2d3748]",
 }
 
-export default function TimerPage() {
+function TimerContent() {
   const { isDark } = useTheme()
   const t = isDark ? dark : light
   const { phase, activeSeconds, isTimerRunning, toggleTimer, setIdle } = useActivityTracking()
@@ -74,5 +75,13 @@ export default function TimerPage() {
         </button>
       </div>
     </div>
+  )
+}
+
+export default function TimerPage() {
+  return (
+    <Suspense fallback={<div className="flex h-full w-full items-center justify-center p-4">Loading timer...</div>}>
+      <TimerContent />
+    </Suspense>
   )
 }

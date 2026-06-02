@@ -64,7 +64,7 @@ export const initialFormState: MemberFormState = {
   editEmail: "",
   editPersonalEmail: "",
   employeeId: "",
-  role: "Employee",
+  role: "Viewer",
   payRate: "",
   weeklyLimit: "",
   paySegment: "pay",

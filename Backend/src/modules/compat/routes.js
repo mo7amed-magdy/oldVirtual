@@ -12,6 +12,7 @@ import {
   alignMemberRoleTables,
   syncMemberPrimaryRole,
   syncProjectMembersForMember,
+  pickHighestPrivilegeRoleName,
 } from "../members/services/relation-sync.js";
 import {
   deleteMemberProfileData,
@@ -81,6 +82,83 @@ async function enrichMembersWithRelations(db, members) {
     db.collection("teams").limit(500).get(),
     db.collection("project_members").limit(2000).get(),
   ]);
+  const teamNameById = new Map(
+    teamsSnap.docs.map((doc) => [doc.id, typeof doc.data()?.name === "string" ? doc.data().name : ""]),
+  );
+  const teamNamesByMember = new Map();
+  const teamCountByMember = new Map();
+  for (const doc of teamMembersSnap.docs) {
+    const row = doc.data() || {};
+    const memberId = typeof row.member_id === "string" ? row.member_id : "";
+    const teamId = typeof row.team_id === "string" ? row.team_id : "";
+    if (!memberIdSet.has(memberId) || !teamId) continue;
+    teamCountByMember.set(memberId, (teamCountByMember.get(memberId) || 0) + 1);
+    const teamName = teamNameById.get(teamId) || teamId;
+    const list = teamNamesByMember.get(memberId) || [];
+    if (!list.includes(teamName)) list.push(teamName);
+    teamNamesByMember.set(memberId, list);
+  }
+  const projectCountByMember = new Map();
+  for (const doc of projectMembersSnap.docs) {
+    const memberId = typeof doc.data()?.member_id === "string" ? doc.data().member_id : "";
+    if (!memberIdSet.has(memberId)) continue;
+    projectCountByMember.set(memberId, (projectCountByMember.get(memberId) || 0) + 1);
+  }
+  return members.map((member) => ({
+    ...member,
+    teams: teamCountByMember.get(member.id) ?? 0,
+    team_names: teamNamesByMember.get(member.id) || [],
+    projects: projectCountByMember.get(member.id) ?? 0,
+  }));
+}
+
+function enrichMembersWithRoleNamesFromSnaps(members, memberRolesSnap, rolesSnap) {
+  if (!members.length) return members;
+  const memberIdSet = new Set(members.map((m) => m.id));
+  const roleNameById = new Map(
+    rolesSnap.docs.map((doc) => {
+      const row = doc.data() || {};
+      return [doc.id, typeof row.name === "string" ? row.name.trim() : ""];
+    }),
+  );
+  const roleNamesByMember = new Map();
+  const roleIdByMember = new Map();
+  for (const doc of memberRolesSnap.docs) {
+    const row = doc.data() || {};
+    const memberId = typeof row.member_id === "string" ? row.member_id : "";
+    const roleId = typeof row.role_id === "string" ? row.role_id : "";
+    if (!memberIdSet.has(memberId) || !roleId) continue;
+    roleIdByMember.set(memberId, roleId);
+    const storedName = typeof row.role_name === "string" && row.role_name.trim() ? row.role_name.trim() : "";
+    const roleNameResolved = storedName || roleNameById.get(roleId);
+    if (!roleNameResolved) continue;
+    const list = roleNamesByMember.get(memberId) || [];
+    list.push(roleNameResolved);
+    roleNamesByMember.set(memberId, list);
+  }
+  return members.map((member) => {
+    const fromMemberDoc =
+      (typeof member.role_name === "string" && member.role_name.trim())
+        ? member.role_name.trim()
+        : typeof member.role === "string" && member.role.trim()
+          ? member.role.trim()
+          : "";
+    const fromMemberRoles = roleNamesByMember.get(member.id) || [];
+    const resolvedRole = pickHighestPrivilegeRoleName([fromMemberDoc, ...fromMemberRoles]);
+    const roleId =
+      (typeof member.role_id === "string" && member.role_id) || roleIdByMember.get(member.id) || "";
+    return {
+      ...member,
+      role: resolvedRole,
+      role_name: resolvedRole,
+      role_id: roleId,
+    };
+  });
+}
+
+function enrichMembersWithRelationsFromSnaps(members, teamMembersSnap, teamsSnap, projectMembersSnap) {
+  if (!members.length) return members;
+  const memberIdSet = new Set(members.map((m) => m.id));
   const teamNameById = new Map(
     teamsSnap.docs.map((doc) => [doc.id, typeof doc.data()?.name === "string" ? doc.data().name : ""]),
   );
@@ -184,6 +262,8 @@ async function mapMembersWithProfilePhotos(db, docs) {
   });
 }
 
+let hasNormalizedLegacyDocIds = false;
+
 export async function routeCompatibility(req, res, url, db, origin) {
   if ((url.pathname === "/api/members/events" || url.pathname === "/api/v1/members/events") && req.method === "GET") {
     res.writeHead(200, { "Access-Control-Allow-Origin": origin || "*", "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive" });
@@ -192,7 +272,8 @@ export async function routeCompatibility(req, res, url, db, origin) {
     return true;
   }
   if ((url.pathname === "/api/members/batch-delete" || url.pathname === "/api/v1/members/batch-delete") && req.method === "POST") {
-    const ids = (Array.isArray((await readJsonBody(req)).ids) ? (await readJsonBody(req)).ids : []).filter((id) => typeof id === "string" && id.length > 0);
+    const body = await readJsonBody(req);
+    const ids = (Array.isArray(body?.ids) ? body.ids : []).filter((id) => typeof id === "string" && id.length > 0);
     if (!ids.length) return sendJson(res, origin, 400, { success: false, error: "body.ids must be a non-empty array" }), true;
     const batch = db.batch();
     for (const id of ids.slice(0, 100)) {
@@ -247,15 +328,33 @@ export async function routeCompatibility(req, res, url, db, origin) {
   }
   if (membersRoot && req.method === "GET") {
     const { normalizeLegacyMemberDocumentIds } = await import("../members/services/normalize-member-doc-ids.js");
-    try {
-      await normalizeLegacyMemberDocumentIds(db);
-    } catch (e) {
-      console.warn("[members] legacy id normalize:", e instanceof Error ? e.message : e);
+    if (!hasNormalizedLegacyDocIds) {
+      try {
+        await normalizeLegacyMemberDocumentIds(db);
+        hasNormalizedLegacyDocIds = true;
+      } catch (e) {
+        console.warn("[members] legacy id normalize:", e instanceof Error ? e.message : e);
+      }
     }
-    const snapshot = await db.collection("members").limit(500).get();
+    const [
+      snapshot,
+      memberRolesSnap,
+      rolesSnap,
+      teamMembersSnap,
+      teamsSnap,
+      projectMembersSnap
+    ] = await Promise.all([
+      db.collection("members").limit(500).get(),
+      db.collection("member_roles").limit(2000).get(),
+      db.collection("roles").limit(100).get(),
+      db.collection("team_members").limit(2000).get(),
+      db.collection("teams").limit(500).get(),
+      db.collection("project_members").limit(2000).get(),
+    ]);
+
     let members = await mapMembersWithProfilePhotos(db, snapshot.docs);
-    members = await enrichMembersWithRoleNames(db, members);
-    members = await enrichMembersWithRelations(db, members);
+    members = enrichMembersWithRoleNamesFromSnaps(members, memberRolesSnap, rolesSnap);
+    members = enrichMembersWithRelationsFromSnaps(members, teamMembersSnap, teamsSnap, projectMembersSnap);
     members.sort((a, b) => {
       const toMs = (v) => {
         if (!v) return 0;

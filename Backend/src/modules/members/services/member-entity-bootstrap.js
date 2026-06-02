@@ -31,7 +31,7 @@ function isOwnerRole(value) {
 
 function memberRoleName(memberData) {
   const role = typeof memberData?.role === "string" ? memberData.role.trim() : "";
-  return role || "User";
+  return role || "Viewer";
 }
 
 /**

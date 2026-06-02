@@ -35,7 +35,7 @@ export function InvitesTab({
   onDrop,
   onDragEnd,
   isDark = false,
-  rowsPerPage = MEMBERS_TABLE_ROWS_PER_PAGE,
+  rowsPerPage: defaultRowsPerPage = MEMBERS_TABLE_ROWS_PER_PAGE,
 }: {
   invites: Invite[]
   search: string
@@ -115,9 +115,9 @@ export function InvitesTab({
   ]
 
   const tableBodyRef = useRef<HTMLDivElement>(null)
-  const { currentPage, setCurrentPage, totalPages, visibleRows, fillsRemaining } = usePaginatedTable(
+  const { currentPage, setCurrentPage, totalPages, visibleRows, fillsRemaining, rowsPerPage } = usePaginatedTable(
     filtered,
-    rowsPerPage,
+    defaultRowsPerPage,
     tableBodyRef,
   )
 
@@ -159,7 +159,7 @@ export function InvitesTab({
         {filtered.length > 0 ? (
           <PeopleTableScroll visibleRowCount={visibleRows.length} scrollRef={tableBodyRef}>
             {(rowH) => (
-          <table className="w-full">
+          <table className="w-full h-full">
             <thead>
               <tr className={cn("border-b", isDark ? "border-[#3d4a3d]/40" : "border-slate-100")}>
                 <th className="px-5 py-3 w-10">

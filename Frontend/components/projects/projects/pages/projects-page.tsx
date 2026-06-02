@@ -34,6 +34,7 @@ import {
 } from "@/lib/api"
 import type { Team } from "@/lib/api/teams"
 import { useAuth } from "@/components/providers/auth-context"
+import { normalizeMemberRole } from "@/lib/auth/member-role-access"
 import { usePageSearch } from "@/components/layout/page-search-context"
 import { useTheme } from "@/components/providers/theme-context"
 import { dark, light } from "@/constants/ui/people"
@@ -219,6 +220,7 @@ function mapApiProject(
           currency: "$",
         }
       : null,
+    memberIds: ctx.memberIdsByProject.get(id) ?? [],
   }
 }
 
@@ -270,7 +272,8 @@ export function ProjectsPage() {
   const { isDark } = useTheme()
   const t = isDark ? dark : light
   const formTheme = useClientFormTheme()
-  const { user } = useAuth()
+  const { user, memberId: currentMemberId, memberRole } = useAuth()
+  const normalizedRole = normalizeMemberRole(memberRole)
   const [tab, setTab] = useState<"active" | "archived">("active")
   const { query: search, setQuery: setSearch } = usePageSearch()
   const { toolbarRef, compact: compactSearch, expanded: searchExpanded, setExpanded: setSearchExpanded } =
@@ -511,7 +514,14 @@ export function ProjectsPage() {
     }
   }, [isAddOpen, user?.uid, user?.email])
 
-  const tabProjects = useMemo(() => data.filter((p) => p.status === tab), [data, tab])
+  const projectList = useMemo(() => {
+    const privilegedRoles = new Set(["owner", "superadmin", "admin"])
+    if (privilegedRoles.has(normalizedRole)) return data
+    if (!currentMemberId) return data
+    return data.filter((p: Project) => p.memberIds.includes(currentMemberId))
+  }, [data, normalizedRole, currentMemberId])
+
+  const tabProjects = useMemo(() => projectList.filter((p) => p.status === tab), [projectList, tab])
 
   const searchFiltered = useMemo(() => {
     const q = search.toLowerCase()
@@ -523,9 +533,9 @@ export function ProjectsPage() {
   }, [tabProjects, search])
 
   const counts = useMemo(() => ({
-    active: data.filter((p) => p.status === "active").length,
-    archived: data.filter((p) => p.status === "archived").length,
-  }), [data])
+    active: projectList.filter((p) => p.status === "active").length,
+    archived: projectList.filter((p) => p.status === "archived").length,
+  }), [projectList])
 
   async function archiveProject(id: string) {
     const project = data.find((p) => p.id === id)
@@ -867,17 +877,7 @@ export function ProjectsPage() {
                     ) : null}
                   </AnimatePresence>
                 </div>
-                <span
-                  className={cn(
-                    "hidden min-w-30 text-xs tabular-nums lg:inline",
-                    t.tableCellMuted,
-                  )}
-                >
-                  <span className={cn("font-semibold", selectedInView > 0 ? t.tableCell : t.tableCellMuted)}>
-                    {selectedInView}
-                  </span>
-                  /{searchFiltered.length} selected
-                </span>
+
                 <button
                   type="button"
                   onClick={() => void handleExportProjects()}

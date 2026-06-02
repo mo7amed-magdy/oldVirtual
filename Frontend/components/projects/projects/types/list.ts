@@ -8,4 +8,5 @@ export type ProjectListItem = {
   memberLimit: number | null
   todos: { done: number; total: number }
   budget: { spent: number; total: number | null; currency: string } | null
+  memberIds: string[]
 }

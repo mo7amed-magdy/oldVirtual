@@ -103,8 +103,8 @@ export async function ensureMemberRowForUserRecord(db, userRecord) {
     updated_by: "",
     updated_at: new Date(),
     firebase_uid: uid,
-    role_name: "User",
-    role: "User",
+    role_name: "Viewer",
+    role: "Viewer",
   };
 
   try {
@@ -127,7 +127,7 @@ export async function ensureMemberRowForUserRecord(db, userRecord) {
     throw e;
   }
 
-  await syncMemberPrimaryRole(db, memberId, "User", uid);
+  await syncMemberPrimaryRole(db, memberId, "Viewer", uid);
 
   return { created: true, memberId, linked: false };
 }

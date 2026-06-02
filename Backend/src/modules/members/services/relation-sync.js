@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 
-const DEFAULT_ROLES = ["Admin", "Manager", "Employee", "Viewer", "Client", "User"];
+const DEFAULT_ROLES = ["Owner", "Super Admin", "Admin", "Super Manager", "Manager", "Employee L2", "Employee L1", "Employee L0", "Client", "Viewer"];
 
 /**
  * @param {import("firebase-admin/firestore").Firestore} db
@@ -149,16 +149,17 @@ function roleNameFromId(roleId, roleNameById) {
 
 /** Higher rank wins when `members.role` and `member_roles` disagree (e.g. auto-provision wrote `User`). */
 const ROLE_PRIVILEGE_RANK = {
-  superadmin: 100,
-  admin: 90,
-  owner: 85,
-  supermanager: 80,
-  supermanger: 80,
-  manager: 70,
-  client: 60,
-  employee: 50,
-  viewer: 40,
-  user: 10,
+  owner: 100,
+  superadmin: 90,
+  admin: 80,
+  supermanager: 70,
+  manager: 60,
+  employeel2: 50,
+  employeel1: 40,
+  employeel0: 30,
+  employee: 30, // Legacy fallback: bare "Employee" treated as Employee L0
+  client: 20,
+  viewer: 10,
 };
 
 /**
@@ -193,7 +194,11 @@ export function pickHighestPrivilegeRoleName(candidates) {
       bestName = trimmed;
     }
   }
-  return bestName || "User";
+  // Normalize legacy bare "Employee" to "Employee L0"
+  if (bestName && normalizeRoleKey(bestName) === "employee") {
+    bestName = "Employee L0";
+  }
+  return bestName || "Viewer";
 }
 
 /**
@@ -519,9 +524,9 @@ export async function enrichInvitesWithProjectCounts(db, invites) {
         ...row,
         project_count: csv
           ? csv
-              .split(",")
-              .map((s) => s.trim())
-              .filter(Boolean).length
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean).length
           : 0,
       };
     }
@@ -532,9 +537,9 @@ export async function enrichInvitesWithProjectCounts(db, invites) {
       ...row,
       project_count: csv
         ? csv
-            .split(",")
-            .map((s) => s.trim())
-            .filter(Boolean).length
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean).length
         : 0,
     };
   });

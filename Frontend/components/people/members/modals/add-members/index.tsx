@@ -23,7 +23,7 @@ export function AddMembersModal({ onClose, onAdd }: AddMembersModalProps) {
 
   // Send invites state
   const [inviteRows, setInviteRows] = useState<InviteFormRow[]>([{ email: "", payRate: "" }])
-  const [inviteRole, setInviteRole] = useState<MemberRole>("Employee")
+  const [inviteRole, setInviteRole] = useState<MemberRole>("Employee L0")
   const [inviteProjects, setInviteProjects] = useState<string[]>([])
 
   // Create accounts state
@@ -33,7 +33,7 @@ export function AddMembersModal({ onClose, onAdd }: AddMembersModalProps) {
     email: "",
     payRate: "",
   })
-  const [accountRole, setAccountRole] = useState<MemberRole>("Employee")
+  const [accountRole, setAccountRole] = useState<MemberRole>("Employee L0")
   const [accountProjects, setAccountProjects] = useState<string[]>([])
   const [sendWelcomeEmail, setSendWelcomeEmail] = useState(true)
   const [copiedLink, setCopiedLink] = useState(false)
