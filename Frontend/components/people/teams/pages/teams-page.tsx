@@ -45,7 +45,6 @@ export function TeamsPage() {
     onError: (err) => console.error("Failed to fetch teams:", err),
     refetchIntervalMs: 50_000,
     refetchOnVisibility: true,
-    backgroundRefetch: { showLoading: true },
   })
   const { query: search, setQuery: setSearch } = usePageSearch()
   const [showModal, setShowModal] = useState(false)

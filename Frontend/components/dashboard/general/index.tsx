@@ -17,7 +17,7 @@ import {
   rectSortingStrategy,
 } from "@dnd-kit/sortable"
 import { WidgetDropdown, type WidgetConfig } from "../widgets/widget-dropdown"
-import { DraggableWrapper } from "../dnd/draggable-wrapper"
+import { DraggableWrapper } from "../shared/dnd/draggable-wrapper"
 import { useAuth } from "@/components/providers/auth-context"
 import { canAccessAllSidebarTabs } from "@/lib/auth/member-role-access"
 import {
@@ -37,6 +37,7 @@ import {
   WeeklyActivityWidget,
   RecentProjectsWidget,
   ScreenshotsWidget,
+  WhosOnlineWidget,
 } from "../widgets"
 
 interface WidgetState extends WidgetConfig {
@@ -132,7 +133,7 @@ export function DashboardContainer({
       case "todos":
         return <TodosWidget view={activeView} />
       case "online":
-        return null
+        return <WhosOnlineWidget view={activeView} />
       case "weekly_activity":
         return <WeeklyActivityWidget />
       case "recent_projects":
@@ -243,4 +244,3 @@ export function DashboardContainer({
     </div>
   )
 }
-

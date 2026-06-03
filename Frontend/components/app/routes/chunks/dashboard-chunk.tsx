@@ -1,6 +1,6 @@
 "use client"
 
-import { DashboardContainer } from "@/components/dashboard/dashboard-container/index"
+import { DashboardContainer } from "@/components/dashboard/general/index"
 import { CommandCenter } from "@/components/dashboard/command-center/index"
 import type { PageChunkProps } from "../types"
 

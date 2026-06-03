@@ -168,7 +168,7 @@ export function useCachedMultiList<T extends Record<string, unknown>>({
       }
 
       const isStale = now - getLastFetchTime(meta) > staleMs
-      if ((isStale || !hasCachedData(cacheKey(namespace, loadingKey))) && isMountedRef.current) {
+      if (((showLoading && isStale) || !hasCachedData(cacheKey(namespace, loadingKey))) && isMountedRef.current) {
         setIsLoading(true)
       }
 

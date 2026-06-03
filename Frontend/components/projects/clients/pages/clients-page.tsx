@@ -2,12 +2,11 @@
 
 import { useMemo, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
-import { Search, Upload, Plus, Building2, Table2, Check, Users } from "lucide-react"
+import { Building2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/providers/theme-context"
 import { usePageSearch } from "@/components/layout"
 import { dark, light } from "@/constants/ui/people"
-import { ALL_CLIENT_COLS } from "@/constants/projects/clients-table"
 import {
   fetchClientForEdit,
   getClients,
@@ -29,9 +28,11 @@ import { bannerEnterExit } from "../lib/motion"
 import { ClientsSkeleton } from "../skeletons/clients-skeleton"
 import { ClientsTab } from "../tables/clients-tab"
 
-// Custom hooks
+// Custom hooks, components & dialogs
 import { useClientColumns } from "../hooks/use-client-columns"
 import { useClientMutations } from "../hooks/use-client-mutations"
+import { ClientsToolbar } from "../components/clients-toolbar"
+import { DeleteConfirmDialog } from "../components/delete-confirm-dialog"
 
 async function fetchClientsForCache(): Promise<Client[]> {
   return (await getClients()) as unknown as Client[]
@@ -280,104 +281,21 @@ export function ClientsPage() {
             {pageError}
           </div>
         ) : null}
-        <div className="mb-3 flex shrink-0 items-center justify-between gap-4">
-          <div className="flex flex-1 items-center gap-3">
-            {(["active", "archived"] as const).map((statusTab) => (
-              <button
-                key={statusTab}
-                type="button"
-                onClick={() => {
-                  setTab(statusTab)
-                  setSearch("")
-                }}
-                className={cn(
-                  "flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors",
-                  tab === statusTab ? t.tabActive : t.tabInactive,
-                )}
-              >
-                <Users className="h-4 w-4 shrink-0" />
-                <span className="hidden sm:inline">{statusTab.charAt(0).toUpperCase() + statusTab.slice(1)}</span>
-                <span className={cn("ml-1 rounded-full px-2 py-0.5 text-xs", t.tabBadge)}>{counts[statusTab]}</span>
-              </button>
-            ))}
-            <div className={cn("relative max-w-md flex-1 rounded-lg border", t.searchWrap)}>
-              <Search className={cn("absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2", t.searchIcon)} />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search clients..."
-                className={cn("w-full bg-transparent py-2 pl-10 pr-4 text-sm focus:outline-none", t.searchInput)}
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setShowColPicker((v) => !v)}
-                className={cn(
-                  "flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium shadow-sm transition-colors",
-                  isDark
-                    ? "border-[#3d4a3d]/40 bg-[#191f31] text-[#bccbb9] hover:bg-[#2e3447]"
-                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
-                )}
-              >
-                <Table2 className="h-4 w-4" />
-                Columns
-              </button>
-              {showColPicker && (
-                <>
-                  <div className="fixed inset-0" onClick={() => setShowColPicker(false)} />
-                  <div className={cn("absolute right-0 top-full z-20 mt-1 w-48 rounded-xl border py-2 shadow-xl", t.dropdown)}>
-                    <div className={cn("px-3 py-1.5 text-xs font-semibold uppercase tracking-wider", t.dropdownHeader)}>
-                      Show columns
-                    </div>
-                    {ALL_CLIENT_COLS.map((col) => (
-                      <button
-                        key={col.key}
-                        type="button"
-                        onClick={() => toggleCol(col.key)}
-                        className={cn(
-                          "flex w-full items-center justify-between px-3 py-2 text-sm transition-colors",
-                          enabledCols.has(col.key)
-                            ? isDark
-                              ? "text-[#dce1fb] hover:bg-[#2e3447]"
-                              : "text-slate-800 hover:bg-slate-50"
-                            : isDark
-                              ? "text-[#bccbb9] hover:bg-[#2e3447]"
-                              : "text-slate-400 hover:bg-slate-50",
-                        )}
-                      >
-                        {col.label}
-                        {enabledCols.has(col.key) && (
-                          <Check className={cn("h-3.5 w-3.5", isDark ? "text-[#4be277]" : "text-blue-500")} />
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => void handleExportClients()}
-              className={cn("flex items-center gap-2 px-3 py-2 text-sm font-medium transition-colors", t.btnSecondary)}
-            >
-              <Upload className="h-4 w-4" />
-              Export clients
-            </button>
-            <button
-              type="button"
-              onClick={() => openAddClientModal()}
-              className={cn("flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors", t.btnPrimary)}
-            >
-              <Plus className="h-4 w-4" />
-              Add client
-            </button>
-          </div>
-        </div>
+        <ClientsToolbar
+          tab={tab}
+          setTab={setTab}
+          setSearch={setSearch}
+          search={search}
+          counts={counts}
+          showColPicker={showColPicker}
+          setShowColPicker={setShowColPicker}
+          toggleCol={toggleCol}
+          enabledCols={enabledCols}
+          isDark={isDark}
+          t={t}
+          handleExportClients={handleExportClients}
+          openAddClientModal={openAddClientModal}
+        />
 
         <div className="flex min-h-0 flex-1 flex-col">
           {isLoading ? (
@@ -433,51 +351,14 @@ export function ClientsPage() {
       </AnimatePresence>
 
       <AnimatePresence>
-        {deleteConfirmId && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-            onClick={() => !actionBusy && setDeleteConfirmId(null)}
-          >
-            <motion.div
-              initial={{ scale: 0.96, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.96, opacity: 0 }}
-              className={cn(
-                "w-full max-w-md rounded-2xl border p-5 shadow-xl",
-                isDark ? "border-[#3d4a3d]/40 bg-[#151b2d]" : "border-slate-200 bg-white",
-              )}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <h3 className={cn("text-base font-semibold", isDark ? "text-[#dce1fb]" : "text-slate-900")}>
-                Delete client?
-              </h3>
-              <p className={cn("mt-2 text-sm", isDark ? "text-[#bccbb9]" : "text-slate-600")}>
-                This removes the client and related budget, invoicing, and project links.
-              </p>
-              <div className="mt-4 flex justify-end gap-2">
-                <button
-                  type="button"
-                  disabled={actionBusy}
-                  onClick={() => setDeleteConfirmId(null)}
-                  className={cn("rounded-lg px-4 py-2 text-sm font-medium", t.btnSecondary)}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={actionBusy}
-                  onClick={() => void deleteClientRow(deleteConfirmId)}
-                  className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
-                >
-                  {actionBusy ? "Deleting…" : "Delete"}
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
+        <DeleteConfirmDialog
+          deleteConfirmId={deleteConfirmId}
+          onClose={() => setDeleteConfirmId(null)}
+          onConfirm={(id) => void deleteClientRow(id)}
+          actionBusy={actionBusy}
+          isDark={isDark}
+          t={t}
+        />
       </AnimatePresence>
 
     </div>
