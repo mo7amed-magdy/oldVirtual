@@ -1,0 +1,1 @@
+we create the desktop app using Turai after finishing the Frontend and Backend fully with all the integrations
