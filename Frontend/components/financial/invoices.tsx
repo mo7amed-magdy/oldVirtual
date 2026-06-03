@@ -8,7 +8,7 @@ import {
   GripVertical, Plus,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { usePageSearch } from "@/components/layout/page-search-context"
+import { usePageSearch } from "@/components/layout"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

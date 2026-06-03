@@ -25,7 +25,7 @@ import {
   Target,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { usePageSearch } from "@/components/layout/page-search-context"
+import { usePageSearch } from "@/components/layout"
 
 export interface Screenshot {
   id: string

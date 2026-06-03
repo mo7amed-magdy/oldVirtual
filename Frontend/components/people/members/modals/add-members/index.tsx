@@ -9,7 +9,7 @@ import type { AddMembersSubmission, MemberRole, AccountFormFields, InviteFormRow
 import { InviteForm } from "./invite-form"
 import { AccountForm } from "./account-form"
 import { createOpenInviteLink, validateEmailsForAddMembers } from "@/lib/api/members"
-import { NotifyToastHost } from "@/components/layout/notify-toast-host"
+import { NotifyToastHost } from "@/components/layout"
 import type { NotifyAlertTone } from "@/components/ui/alert-notify"
 
 export interface AddMembersModalProps {

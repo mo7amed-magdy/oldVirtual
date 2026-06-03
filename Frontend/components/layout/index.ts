@@ -2,8 +2,8 @@
  * App shell layout — sidebar, topbar, nav config, search, toasts.
  */
 
-export { Sidebar } from "./sidebar"
-export { Topbar } from "./topbar"
+export { Sidebar } from "./components/sidebar/sidebar"
+export { Topbar } from "./components/topbar/topbar"
 export {
   NAV_SECTIONS,
   getSectionForPage,
@@ -13,8 +13,9 @@ export {
   sortedItems,
   type NavSection,
   type NavSubItem,
-} from "./nav-sections"
-export { PageSearchProvider, usePageSearch } from "./page-search-context"
-export { GlobalSearchBar } from "./global-search-bar"
-export { AuthErrorToastHost } from "./auth-error-toast-host"
-export { NotifyToastHost } from "./notify-toast-host"
+  type NavSubSection,
+} from "./config/nav-sections"
+export { PageSearchProvider, usePageSearch } from "./context/page-search-context"
+export { GlobalSearchBar } from "./components/topbar/global-search-bar"
+export { AuthErrorToastHost, type AuthErrorToastHostProps } from "./toasts/auth-error-toast-host"
+export { NotifyToastHost, type NotifyToastHostProps } from "./toasts/notify-toast-host"

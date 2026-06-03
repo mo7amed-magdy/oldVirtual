@@ -7,7 +7,7 @@ import { motion } from "framer-motion"
 import { Search, TrendingUp, TrendingDown, Clock, Minus } from "lucide-react"
 import { useStandardReportLayout } from "@/components/reports/standard-report-layout"
 import { cn } from "@/lib/utils"
-import { usePageSearch } from "@/components/layout/page-search-context"
+import { usePageSearch } from "@/components/layout"
 
 interface AppUsage {
   id: string

@@ -86,7 +86,7 @@ export async function routeProjects(req, res, url, db, origin) {
 
   if (pn === "/api/projects/team-links" && req.method === "GET") {
     try {
-      const linksSnap = await db.collection("team_projects").get();
+      const linksSnap = await db.collection("team_projects").select("team_id", "teamId", "project_id", "projectId").get();
       const teamIds = [
         ...new Set(
           linksSnap.docs

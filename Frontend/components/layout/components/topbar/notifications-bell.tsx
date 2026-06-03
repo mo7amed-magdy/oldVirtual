@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState, useRef } from "react"
-import { Bell, Check, Trash2, ExternalLink } from "lucide-react"
+import { Bell } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { getApiBaseUrl } from "@/lib/api/url"
 import { fetchJsonWithRetry } from "@/lib/api/http"
@@ -35,7 +35,6 @@ export function NotificationsBell() {
 
   useEffect(() => {
     fetchNotifications()
-    // Simple polling every 30 seconds for demo/test purposes
     const interval = setInterval(fetchNotifications, 30000)
     return () => clearInterval(interval)
   }, [])

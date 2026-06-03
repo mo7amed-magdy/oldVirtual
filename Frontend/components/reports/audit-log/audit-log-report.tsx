@@ -24,7 +24,7 @@ import {
 import { formatRangeLabel, startOfDay, endOfDay } from "@/lib/reports/time-and-activity"
 import type { AuditLogColumnKey, AuditLogRow } from "@/types/reports/audit-log"
 import { cn } from "@/lib/utils"
-import { usePageSearch } from "@/components/layout/page-search-context"
+import { usePageSearch } from "@/components/layout"
 
 const COLUMN_DEFS: { key: AuditLogColumnKey; label: string }[] = [
   { key: "dateLogs", label: "Date & Logs" },

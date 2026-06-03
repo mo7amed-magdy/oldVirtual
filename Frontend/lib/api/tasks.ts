@@ -220,13 +220,14 @@ function normalizeTaskHours(input: Record<string, unknown>): TaskHours {
 // API Functions
 export async function getTasks(
   filters?: { projectId?: string; teamId?: string; status?: string; assignedTo?: string },
-  options: RequestOptions = {},
+  options: RequestOptions & { fields?: string[] } = {},
 ): Promise<Task[]> {
   const params = new URLSearchParams()
   if (filters?.projectId) params.append("project_id", filters.projectId)
   if (filters?.teamId) params.append("team_id", filters.teamId)
   if (filters?.status) params.append("status", filters.status)
   if (filters?.assignedTo) params.append("assigned_to", filters.assignedTo)
+  if (options.fields?.length) params.append("fields", options.fields.join(","))
 
   const query = params.toString() ? `?${params.toString()}` : ""
   const { res, json } = await fetchJsonWithRetry<Envelope<Task[]>>(`${API_BASE}/api/tasks${query}`, {}, { ...options, retries: 1 })

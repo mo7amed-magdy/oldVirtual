@@ -6,7 +6,7 @@ import { Search, Plus, X, Users, Check } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/providers/theme-context"
 import { useAuth } from "@/components/providers/auth-context"
-import { usePageSearch } from "@/components/layout/page-search-context"
+import { usePageSearch } from "@/components/layout"
 import { dark, light } from "@/constants/ui/people"
 import { TEAMS_TABLE_ROWS_PER_PAGE } from "../../shared/constants"
 import { useCachedList, usePaginatedTable } from "../../shared/hooks"
@@ -28,7 +28,7 @@ import {
   updateTeamMember,
 } from "@/lib/api/teams"
 import type { TeamWizardSavePayload } from "../modals/add-team-modal"
-import { getMembers } from "@/lib/api/members"
+import { fetchCurrentMember } from "@/lib/api/members"
 
 export function TeamsPage() {
   const { isDark } = useTheme()
@@ -55,15 +55,14 @@ export function TeamsPage() {
   // Fetch current user's role from members
   useEffect(() => {
     if (!user?.uid) return
-    getMembers()
-      .then((members) => {
-        const currentMember = members.find((m: any) => m.firebaseUid === user.uid || m.email === user.email)
+    fetchCurrentMember()
+      .then((currentMember) => {
         if (currentMember?.role) {
           setCurrentMemberRole(currentMember.role)
         }
       })
       .catch(() => {})
-  }, [user?.uid, user?.email])
+  }, [user?.uid])
 
   // Role hierarchy for permissions
   const normalizedRole = currentMemberRole.toLowerCase().replace(/\s+/g, "")

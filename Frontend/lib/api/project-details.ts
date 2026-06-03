@@ -1,4 +1,4 @@
-import { extractApiError, apiFetch, fetchJsonWithRetry, type ApiEnvelope } from "./http"
+import { extractApiError, apiFetch, fetchJsonWithRetry, type ApiEnvelope, type RequestOptions } from "./http"
 import { apiPath } from "./path"
 import { resolveCurrentMemberId } from "./current-member"
 import { getClients } from "./clients"
@@ -129,12 +129,15 @@ async function linkClientToProject(clientId: string, projectId: string, assigned
   }
 }
 
-export async function getProjectBudgets(projectId?: string): Promise<ProjectBudgetRow[]> {
-  const query = projectId ? `?project_id=${encodeURIComponent(projectId)}` : ""
+export async function getProjectBudgets(projectId?: string, options: RequestOptions & { fields?: string[] } = {}): Promise<ProjectBudgetRow[]> {
+  const params = new URLSearchParams()
+  if (projectId) params.append("project_id", projectId)
+  if (options.fields?.length) params.append("fields", options.fields.join(","))
+  const query = params.toString() ? `?${params.toString()}` : ""
   const { res, json } = await fetchJsonWithRetry<ApiEnvelope<Record<string, unknown>[]>>(
     apiPath(`/api/project-budgets${query}`),
     {},
-    { retries: 1 },
+    { ...options, retries: 1 },
   )
   if (!res.ok) throw extractApiError(res.status, "Failed to fetch project budgets", json)
   return (json?.data ?? []).map((row) => ({
@@ -222,12 +225,15 @@ export async function createProjectBudget(
   return rows.find((r) => r.projectId === data.projectId) ?? rows[0]!
 }
 
-export async function getProjectMemberLimits(projectId?: string): Promise<ProjectMemberLimitRow[]> {
-  const query = projectId ? `?project_id=${encodeURIComponent(projectId)}` : ""
+export async function getProjectMemberLimits(projectId?: string, options: RequestOptions & { fields?: string[] } = {}): Promise<ProjectMemberLimitRow[]> {
+  const params = new URLSearchParams()
+  if (projectId) params.append("project_id", projectId)
+  if (options.fields?.length) params.append("fields", options.fields.join(","))
+  const query = params.toString() ? `?${params.toString()}` : ""
   const { res, json } = await fetchJsonWithRetry<ApiEnvelope<Record<string, unknown>[]>>(
     apiPath(`/api/project-member-limits${query}`),
     {},
-    { retries: 1 },
+    { ...options, retries: 1 },
   )
   if (!res.ok) throw extractApiError(res.status, "Failed to fetch project member limits", json)
   return (json?.data ?? []).map((row) => ({
@@ -314,11 +320,14 @@ async function deleteTeamProjectLink(linkId: string): Promise<void> {
   }
 }
 
-export async function getProjectMemberRows(): Promise<ProjectMemberRow[]> {
+export async function getProjectMemberRows(options: RequestOptions & { fields?: string[] } = {}): Promise<ProjectMemberRow[]> {
+  const params = new URLSearchParams()
+  if (options.fields?.length) params.append("fields", options.fields.join(","))
+  const query = params.toString() ? `?${params.toString()}` : ""
   const { res, json } = await fetchJsonWithRetry<ApiEnvelope<Record<string, unknown>[]>>(
-    apiPath("/api/project-members"),
+    apiPath(`/api/project-members${query}`),
     {},
-    { retries: 1 },
+    { ...options, retries: 1 },
   )
   if (!res.ok) return []
   return (json?.data ?? []).map((row) => ({
@@ -591,10 +600,10 @@ export interface EnrichedProjectListContext {
 
 export async function loadProjectListContext(): Promise<EnrichedProjectListContext> {
   const [budgets, members, teamLinks, limits] = await Promise.all([
-    getProjectBudgets().catch(() => [] as ProjectBudgetRow[]),
-    getProjectMemberRows().catch(() => [] as ProjectMemberRow[]),
+    getProjectBudgets(undefined, { fields: ["id", "project_id", "cost"] }).catch(() => [] as ProjectBudgetRow[]),
+    getProjectMemberRows({ fields: ["id", "project_id", "member_id"] }).catch(() => [] as ProjectMemberRow[]),
     getTeamProjectLinks().catch(() => [] as TeamProjectLink[]),
-    getProjectMemberLimits().catch(() => [] as ProjectMemberLimitRow[]),
+    getProjectMemberLimits(undefined, { fields: ["id", "project_id", "cost"] }).catch(() => [] as ProjectMemberLimitRow[]),
   ])
 
   const budgetsByProject = new Map<string, ProjectBudgetRow>()
@@ -631,6 +640,9 @@ export async function fetchEnrichedProjects(): Promise<{
   projects: ApiProject[]
   context: EnrichedProjectListContext
 }> {
-  const [projects, context] = await Promise.all([getProjects(), loadProjectListContext()])
+  const [projects, context] = await Promise.all([
+    getProjects({ fields: ["id", "name", "status"] }),
+    loadProjectListContext(),
+  ])
   return { projects, context }
 }

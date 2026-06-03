@@ -80,7 +80,7 @@ export function MemberTreePage() {
     setIsLoading(true)
     setError("")
     
-    Promise.all([getVisualMemberTree(), getMembers()])
+    Promise.all([getVisualMemberTree(), getMembers({ fields: ["id", "first_name", "last_name", "work_email", "role_name", "role", "role_id", "status"] })])
       .then(([graph, membersData]) => {
         if (cancelled) return
         setNodes(graph.nodes || [])

@@ -114,6 +114,7 @@ async function enrichMembersWithRelations(db, members) {
 
 function enrichMembersWithRoleNamesFromSnaps(members, memberRolesSnap, rolesSnap) {
   if (!members.length) return members;
+  if (!memberRolesSnap || !rolesSnap) return members;
   const memberIdSet = new Set(members.map((m) => m.id));
   const roleNameById = new Map(
     rolesSnap.docs.map((doc) => {
@@ -159,28 +160,39 @@ function enrichMembersWithRoleNamesFromSnaps(members, memberRolesSnap, rolesSnap
 function enrichMembersWithRelationsFromSnaps(members, teamMembersSnap, teamsSnap, projectMembersSnap) {
   if (!members.length) return members;
   const memberIdSet = new Set(members.map((m) => m.id));
-  const teamNameById = new Map(
-    teamsSnap.docs.map((doc) => [doc.id, typeof doc.data()?.name === "string" ? doc.data().name : ""]),
-  );
+  
+  const teamNameById = new Map();
+  if (teamsSnap && teamsSnap.docs) {
+    for (const doc of teamsSnap.docs) {
+      teamNameById.set(doc.id, typeof doc.data()?.name === "string" ? doc.data().name : "");
+    }
+  }
+  
   const teamNamesByMember = new Map();
   const teamCountByMember = new Map();
-  for (const doc of teamMembersSnap.docs) {
-    const row = doc.data() || {};
-    const memberId = typeof row.member_id === "string" ? row.member_id : "";
-    const teamId = typeof row.team_id === "string" ? row.team_id : "";
-    if (!memberIdSet.has(memberId) || !teamId) continue;
-    teamCountByMember.set(memberId, (teamCountByMember.get(memberId) || 0) + 1);
-    const teamName = teamNameById.get(teamId) || teamId;
-    const list = teamNamesByMember.get(memberId) || [];
-    if (!list.includes(teamName)) list.push(teamName);
-    teamNamesByMember.set(memberId, list);
+  if (teamMembersSnap && teamMembersSnap.docs) {
+    for (const doc of teamMembersSnap.docs) {
+      const row = doc.data() || {};
+      const memberId = typeof row.member_id === "string" ? row.member_id : "";
+      const teamId = typeof row.team_id === "string" ? row.team_id : "";
+      if (!memberIdSet.has(memberId) || !teamId) continue;
+      teamCountByMember.set(memberId, (teamCountByMember.get(memberId) || 0) + 1);
+      const teamName = teamNameById.get(teamId) || teamId;
+      const list = teamNamesByMember.get(memberId) || [];
+      if (!list.includes(teamName)) list.push(teamName);
+      teamNamesByMember.set(memberId, list);
+    }
   }
+  
   const projectCountByMember = new Map();
-  for (const doc of projectMembersSnap.docs) {
-    const memberId = typeof doc.data()?.member_id === "string" ? doc.data().member_id : "";
-    if (!memberIdSet.has(memberId)) continue;
-    projectCountByMember.set(memberId, (projectCountByMember.get(memberId) || 0) + 1);
+  if (projectMembersSnap && projectMembersSnap.docs) {
+    for (const doc of projectMembersSnap.docs) {
+      const memberId = typeof doc.data()?.member_id === "string" ? doc.data().member_id : "";
+      if (!memberIdSet.has(memberId)) continue;
+      projectCountByMember.set(memberId, (projectCountByMember.get(memberId) || 0) + 1);
+    }
   }
+  
   return members.map((member) => ({
     ...member,
     teams: teamCountByMember.get(member.id) ?? 0,
@@ -234,26 +246,30 @@ function mapLegacyMember(doc, profilePhotoUrl = "") {
   };
 }
 
-async function mapMembersWithProfilePhotos(db, docs) {
-  const { enrichMembersWithPresenceBatch } = await import("../members/services/member-presence.service.js");
+async function mapMembersWithProfilePhotos(db, docs, options = {}) {
   let rows = docs.map((d) => ({ id: d.id, ...d.data() }));
-  rows = await enrichMembersWithPresenceBatch(db, rows);
-  const uids = [
-    ...new Set(
-      rows
-        .map((r) => (typeof r.firebase_uid === "string" ? r.firebase_uid : ""))
-        .filter(Boolean),
-    ),
-  ];
+  if (options.needsPresence !== false) {
+    const { enrichMembersWithPresenceBatch } = await import("../members/services/member-presence.service.js");
+    rows = await enrichMembersWithPresenceBatch(db, rows);
+  }
   const photoByUid = new Map();
-  if (uids.length > 0) {
-    const { USER_PROFILES_COLLECTION } = await import("../auth/profile-collection-name.js");
-    const refs = uids.map((uid) => db.collection(USER_PROFILES_COLLECTION).doc(uid));
-    const snaps = await db.getAll(...refs);
-    for (const snap of snaps) {
-      if (!snap.exists) continue;
-      const photoURL = snap.data()?.photoURL;
-      if (typeof photoURL === "string" && photoURL) photoByUid.set(snap.id, photoURL);
+  if (options.needsPhoto !== false) {
+    const uids = [
+      ...new Set(
+        rows
+          .map((r) => (typeof r.firebase_uid === "string" ? r.firebase_uid : ""))
+          .filter(Boolean),
+      ),
+    ];
+    if (uids.length > 0) {
+      const { USER_PROFILES_COLLECTION } = await import("../auth/profile-collection-name.js");
+      const refs = uids.map((uid) => db.collection(USER_PROFILES_COLLECTION).doc(uid));
+      const snaps = await db.getAll(...refs);
+      for (const snap of snaps) {
+        if (!snap.exists) continue;
+        const photoURL = snap.data()?.photoURL;
+        if (typeof photoURL === "string" && photoURL) photoByUid.set(snap.id, photoURL);
+      }
     }
   }
   return rows.map((row) => {
@@ -336,6 +352,99 @@ export async function routeCompatibility(req, res, url, db, origin) {
         console.warn("[members] legacy id normalize:", e instanceof Error ? e.message : e);
       }
     }
+
+    const fieldsParam = url.searchParams.get("fields");
+    const fieldsToSelect = fieldsParam
+      ? fieldsParam.split(",").map((f) => f.trim()).filter(Boolean)
+      : null;
+
+    const needsRoles = !fieldsToSelect || fieldsToSelect.some(f => ["role", "role_name", "role_id", "roleName", "roleId"].includes(f));
+    const needsTeams = !fieldsToSelect || fieldsToSelect.some(f => ["teams", "team_names", "teamNames"].includes(f));
+    const needsProjects = !fieldsToSelect || fieldsToSelect.some(f => ["projects"].includes(f));
+    const needsPresence = !fieldsToSelect || fieldsToSelect.some(f => ["trackingStatus", "tracking_status", "lastPresenceAt", "last_presence_at", "lastIp", "ip_address", "ipAddress"].includes(f));
+    const needsPhoto = !fieldsToSelect || fieldsToSelect.some(f => ["avatarUrl", "photo_url", "photoURL", "avatar"].includes(f));
+
+    let membersQuery = db.collection("members").limit(500);
+    if (fieldsToSelect) {
+      const fields = [...fieldsToSelect];
+      if (!fields.includes("date_added")) {
+        fields.push("date_added");
+      }
+      if (needsPhoto && !fields.includes("firebase_uid")) {
+        fields.push("firebase_uid");
+      }
+      if (fieldsToSelect.some(f => ["name", "avatar", "initials"].includes(f))) {
+        if (!fields.includes("first_name")) fields.push("first_name");
+        if (!fields.includes("last_name")) fields.push("last_name");
+      }
+      
+      const firestoreFields = new Set();
+      for (const f of fields) {
+        if (f === "dateAdded" || f === "date_added") {
+          firestoreFields.add("date_added");
+        } else if (f === "firebaseUid" || f === "firebase_uid") {
+          firestoreFields.add("firebase_uid");
+        } else if (f === "personalEmail" || f === "personal_email") {
+          firestoreFields.add("personal_email");
+        } else if (f === "weeklyLimit" || f === "weekly_limit" || f === "limits") {
+          firestoreFields.add("weekly_limit");
+        } else if (f === "payRate" || f === "pay_rate" || f === "payment") {
+          firestoreFields.add("pay_rate");
+        } else if (f === "payPeriod" || f === "pay_period") {
+          firestoreFields.add("pay_period");
+        } else if (f === "avatarColor" || f === "avatar_color") {
+          firestoreFields.add("avatar_color");
+        } else if (f === "trackingStatus" || f === "tracking_status") {
+          firestoreFields.add("tracking_status");
+          firestoreFields.add("last_presence_at");
+        } else if (f === "lastPresenceAt" || f === "last_presence_at") {
+          firestoreFields.add("last_presence_at");
+        } else if (f === "roleName" || f === "role_name" || f === "role") {
+          firestoreFields.add("role_name");
+        } else if (f === "roleId" || f === "role_id") {
+          firestoreFields.add("role_id");
+        } else if (f === "workEmail" || f === "work_email") {
+          firestoreFields.add("work_email");
+        } else if (f === "employeeId" || f === "employee_id") {
+          firestoreFields.add("employee_id");
+        } else if (f === "email") {
+          firestoreFields.add("work_email");
+          firestoreFields.add("personal_email");
+        } else if (f === "phone") {
+          firestoreFields.add("phone_number");
+          firestoreFields.add("mobile");
+          firestoreFields.add("phone");
+        } else if (f === "avatarUrl" || f === "avatar_url" || f === "photo_url" || f === "photoURL") {
+          firestoreFields.add("photo_url");
+          firestoreFields.add("photoURL");
+          firestoreFields.add("avatar_url");
+        } else {
+          firestoreFields.add(f);
+        }
+      }
+      
+      const physicalFields = [
+        "first_name", "last_name", "work_email", "personal_email", "employee_id",
+        "ip_address", "status", "date_added", "created_by", "created_by_uid",
+        "updated_by", "updated_at", "role_id", "role_name", "role", "pay_rate",
+        "pay_period", "weekly_limit", "tracking_status", "last_presence_at",
+        "firebase_uid", "phone_number", "mobile", "phone", "avatar_color"
+      ];
+      const selectFields = Array.from(firestoreFields).filter(f => physicalFields.includes(f));
+      if (selectFields.length > 0) {
+        membersQuery = membersQuery.select(...selectFields);
+      }
+    }
+
+    const promises = [
+      membersQuery.get(),
+      needsRoles ? db.collection("member_roles").limit(2000).get() : Promise.resolve(null),
+      needsRoles ? db.collection("roles").limit(100).get() : Promise.resolve(null),
+      needsTeams ? db.collection("team_members").limit(2000).get() : Promise.resolve(null),
+      needsTeams ? db.collection("teams").limit(500).get() : Promise.resolve(null),
+      needsProjects ? db.collection("project_members").limit(2000).get() : Promise.resolve(null),
+    ];
+
     const [
       snapshot,
       memberRolesSnap,
@@ -343,18 +452,20 @@ export async function routeCompatibility(req, res, url, db, origin) {
       teamMembersSnap,
       teamsSnap,
       projectMembersSnap
-    ] = await Promise.all([
-      db.collection("members").limit(500).get(),
-      db.collection("member_roles").limit(2000).get(),
-      db.collection("roles").limit(100).get(),
-      db.collection("team_members").limit(2000).get(),
-      db.collection("teams").limit(500).get(),
-      db.collection("project_members").limit(2000).get(),
-    ]);
+    ] = await Promise.all(promises);
 
-    let members = await mapMembersWithProfilePhotos(db, snapshot.docs);
-    members = enrichMembersWithRoleNamesFromSnaps(members, memberRolesSnap, rolesSnap);
-    members = enrichMembersWithRelationsFromSnaps(members, teamMembersSnap, teamsSnap, projectMembersSnap);
+    let members = await mapMembersWithProfilePhotos(db, snapshot.docs, {
+      needsPresence,
+      needsPhoto
+    });
+    
+    if (needsRoles) {
+      members = enrichMembersWithRoleNamesFromSnaps(members, memberRolesSnap, rolesSnap);
+    }
+    if (needsTeams || needsProjects) {
+      members = enrichMembersWithRelationsFromSnaps(members, teamMembersSnap, teamsSnap, projectMembersSnap);
+    }
+    
     members.sort((a, b) => {
       const toMs = (v) => {
         if (!v) return 0;

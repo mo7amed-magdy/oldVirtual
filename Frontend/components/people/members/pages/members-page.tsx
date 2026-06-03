@@ -2,31 +2,15 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
-import { Check, Download, Network, Search, SlidersHorizontal, Table2, Upload, UserPlus, Users, X } from "lucide-react"
+import { Check, Download, Network, Search, SlidersHorizontal, Table2, Upload, UserPlus, Users } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/providers/theme-context"
 import { dark, light } from "@/constants/ui/people"
 import { useAuth } from "@/components/providers/auth-context"
-import { usePageSearch } from "@/components/layout/page-search-context"
-import {
-  createInvitesBulk,
-  deleteInvite,
-  deleteMember,
-  getInvites,
-  getMembers,
-  preprovisionMember,
-  updateInvite,
-  updateMember,
-  updateMemberProfile,
-  getConnectedMembers,
-  getVisibleMembersForClient,
-  type MemberProfilePayload,
-  type ConnectedMembers,
-  type VisibleMembersForClient,
-} from "@/lib/api"
-import { readCache } from "@/components/people/shared/hooks/list-cache-registry"
-import { ALL_MEMBER_COLS, DEFAULT_ENABLED_MEMBER_COLS, DEFAULT_MEMBER_COL_ORDER } from "@/constants/people/members"
-import type { AddMembersSubmission, Invite, InvitePatchBody, Member, MemberEntryAction, MemberPatchBody } from "@/types/people/members"
+import { usePageSearch } from "@/components/layout"
+import { getInvites, getMembers } from "@/lib/api"
+import { ALL_MEMBER_COLS } from "@/constants/people/members"
+import type { AddMembersSubmission, Invite, Member, MemberEntryAction } from "@/types/people/members"
 import { AddMembersModal, OnboardingModal } from "../modals"
 import { BatchActionsDropdown } from "../menus"
 import { MembersTab, InvitesTab } from "../tables"
@@ -34,6 +18,12 @@ import { MemberFiltersPanel } from "../filters/member-filters-panel"
 import { MembersSkeleton, InvitesSkeleton } from "../skeletons"
 import { MEMBERS_TABLE_ROWS_PER_PAGE } from "../../shared/constants"
 import { useCachedMultiList } from "../../shared/hooks"
+
+// Custom hooks for extracted logic
+import { useMemberColumns } from "../hooks/use-member-columns"
+import { useInviteColumns } from "../hooks/use-invite-columns"
+import { useMembersHierarchy } from "../hooks/use-members-hierarchy"
+import { useMemberMutations } from "../hooks/use-member-mutations"
 
 export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void } = {}) {
   const { isDark } = useTheme()
@@ -68,97 +58,41 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
   const setInvites = (value: Invite[] | ((prev: Invite[]) => Invite[])): void => {
     setMembersListData("invites", value)
   }
-  const [treeMemberIds, setTreeMemberIds] = useState<Set<string>>(new Set())
-  const memberImportInputRef = useRef<HTMLInputElement>(null)
-  const [showMemberColPicker, setShowMemberColPicker] = useState(false)
-  const [enabledCols, setEnabledCols] = useState<Set<string>>(new Set(DEFAULT_ENABLED_MEMBER_COLS))
-  const [colOrder, setColOrder] = useState<string[]>([...DEFAULT_MEMBER_COL_ORDER])
-  const [draggedCol, setDraggedCol] = useState<string | null>(null)
-  const [sortCol, setSortCol] = useState<string | null>(null)
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc")
-  const [inviteSortCol, setInviteSortCol] = useState<string | null>(null)
-  const [inviteSortDir, setInviteSortDir] = useState<"asc" | "desc">("asc")
-  const [inviteColOrder, setInviteColOrder] = useState<string[]>(["email", "role", "projects", "payment", "weeklyLimit", "status"])
-  const [draggedInviteCol, setDraggedInviteCol] = useState<string | null>(null)
-
-  function toggleMemberCol(key: string) {
-    setEnabledCols((prev) => {
-      const next = new Set(prev)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
-      return next
-    })
-  }
-
-  function handleSort(col: string) {
-    if (sortCol === col) {
-      setSortDir(sortDir === "asc" ? "desc" : "asc")
-    } else {
-      setSortCol(col)
-      setSortDir("asc")
-    }
-  }
-
-  function handleInviteSort(col: string) {
-    if (inviteSortCol === col) {
-      setInviteSortDir(inviteSortDir === "asc" ? "desc" : "asc")
-    } else {
-      setInviteSortCol(col)
-      setInviteSortDir("asc")
-    }
-  }
-
-  function handleDragStart(col: string) {
-    setDraggedCol(col)
-  }
-
-  function handleDragOver(e: React.DragEvent, col: string) {
-    e.preventDefault()
-    if (!draggedCol || draggedCol === col) return
-  }
-
-  function handleDrop(col: string) {
-    if (!draggedCol || draggedCol === col) return
-    const newOrder = [...colOrder]
-    const draggedIdx = newOrder.indexOf(draggedCol)
-    const targetIdx = newOrder.indexOf(col)
-    newOrder.splice(draggedIdx, 1)
-    newOrder.splice(targetIdx, 0, draggedCol)
-    setColOrder(newOrder)
-    setDraggedCol(null)
-  }
-
-  function handleDragEnd() {
-    setDraggedCol(null)
-  }
-
-  function handleInviteDragStart(col: string) {
-    setDraggedInviteCol(col)
-  }
-
-  function handleInviteDragOver(e: React.DragEvent, col: string) {
-    e.preventDefault()
-    if (!draggedInviteCol || draggedInviteCol === col) return
-  }
-
-  function handleInviteDrop(col: string) {
-    if (!draggedInviteCol || draggedInviteCol === col) return
-    const newOrder = [...inviteColOrder]
-    const draggedIdx = newOrder.indexOf(draggedInviteCol)
-    const targetIdx = newOrder.indexOf(col)
-    newOrder.splice(draggedIdx, 1)
-    newOrder.splice(targetIdx, 0, draggedInviteCol)
-    setInviteColOrder(newOrder)
-    setDraggedInviteCol(null)
-  }
-
-  function handleInviteDragEnd() {
-    setDraggedInviteCol(null)
-  }
 
   const [selectedMembers, setSelectedMembers] = useState<Set<string>>(new Set())
   const [selectedInvites, setSelectedInvites] = useState<Set<string>>(new Set())
   const { query: search, setQuery: setSearch } = usePageSearch()
+
+  const memberImportInputRef = useRef<HTMLInputElement>(null)
+  const [showMemberColPicker, setShowMemberColPicker] = useState(false)
+
+  // Custom Columns Hook
+  const {
+    enabledCols,
+    colOrder,
+    draggedCol,
+    sortCol,
+    sortDir,
+    toggleMemberCol,
+    handleSort,
+    handleDragStart,
+    handleDragOver,
+    handleDrop,
+    handleDragEnd,
+  } = useMemberColumns()
+
+  // Custom Invites Columns Hook
+  const {
+    inviteSortCol,
+    inviteSortDir,
+    inviteColOrder,
+    draggedInviteCol,
+    handleInviteSort,
+    handleInviteDragStart,
+    handleInviteDragOver,
+    handleInviteDrop,
+    handleInviteDragEnd,
+  } = useInviteColumns()
 
   const currentEmail = (user?.email || "").trim().toLowerCase()
   const currentUid = (user?.uid || "").trim()
@@ -178,18 +112,42 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
   const isViewer = normalizedRole === "viewer" || normalizedRole === "client" || normalizedRole === "user" || normalizedRole.startsWith("employee")
 
   // Management permissions:
-  // - Super Admin, Admin, Owner: can manage ALL members
-  // - Manager, Super Manager: can manage only their tree members
-  // - Viewer, Client, User: cannot manage members
   const canManageAllMembers = isAdminOrOwner
   const canManageTreeMembers = isManagerScopedRole
   const canManageMembers = canManageAllMembers || canManageTreeMembers
   const canViewMembersTree = isSuperAdmin || isOwner
-
-  // Visibility:
-  // - Super Admin, Admin, Owner: see ALL members
-  // - Manager, Super Manager, Viewer, Client, User: see only their tree
   const canSeeAllMembers = isAdminOrOwner
+
+  // Custom Hierarchy Hook
+  const treeMemberIds = useMembersHierarchy({
+    canSeeAllMembers,
+    currentMemberId: currentMemberRecord?.id,
+    isViewer,
+  })
+
+  // Custom Mutations Hook
+  const {
+    handleAddMembers,
+    handlePatchMember,
+    handleSaveProfile,
+    handleRemoveMember,
+    handlePatchInvite,
+    handleRemoveInvite,
+    handleRemoveMembers: baseRemoveMembers,
+  } = useMemberMutations({
+    user,
+    setMembers,
+    setInvites,
+    canManageAllMembers,
+    canManageTreeMembers,
+    treeMemberIds,
+    members,
+  })
+
+  async function handleRemoveMembers(ids: string[]) {
+    await baseRemoveMembers(ids)
+    setSelectedMembers(new Set())
+  }
 
   const visibleMembers = useMemo(() => {
     const deduped = (() => {
@@ -233,59 +191,6 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
     if (!canManageMembers) setActiveTab("members")
   }, [canManageMembers])
 
-  // Fetch connected members (tree) for non-admin users
-  // For clients/viewers: use project-based visibility to see members who share projects
-  useEffect(() => {
-    if (canSeeAllMembers) {
-      setTreeMemberIds(new Set())
-      return
-    }
-    if (!currentMemberRecord?.id) return
-
-    let cancelled = false
-
-    // Clients/Viewers use project-based visibility (tree + shared projects)
-    if (isViewer) {
-      const cached = readCache<VisibleMembersForClient>(`hierarchy-client-${currentMemberRecord.id}`)
-      if (cached) {
-        setTreeMemberIds(new Set(cached.all_visible))
-        return
-      }
-
-      getVisibleMembersForClient(currentMemberRecord.id)
-        .then((result) => {
-          if (cancelled) return
-          setTreeMemberIds(new Set(result.all_visible))
-        })
-        .catch((err) => {
-          if (cancelled) return
-          console.error("[MembersPage] Failed to fetch visible members for client:", err)
-          // Fallback: only show self
-          setTreeMemberIds(new Set([currentMemberRecord.id]))
-        })
-    } else {
-      // Managers use tree-based visibility only
-      const cached = readCache<ConnectedMembers>(`hierarchy-manager-${currentMemberRecord.id}`)
-      if (cached) {
-        setTreeMemberIds(new Set(cached.members))
-        return
-      }
-
-      getConnectedMembers(currentMemberRecord.id)
-        .then((result) => {
-          if (cancelled) return
-          setTreeMemberIds(new Set(result.members))
-        })
-        .catch((err) => {
-          if (cancelled) return
-          console.error("[MembersPage] Failed to fetch connected members:", err)
-          // Fallback: only show self
-          setTreeMemberIds(new Set([currentMemberRecord.id]))
-        })
-    }
-    return () => { cancelled = true }
-  }, [currentMemberRecord?.id, canSeeAllMembers, isViewer])
-
   function rowAllowedEntriesFor(member: Member): MemberEntryAction[] {
     // Check if user can manage this specific member
     const canManageThisMember = canManageAllMembers ||
@@ -296,118 +201,6 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
     }
     const isOwnRow = (member.email || "").trim().toLowerCase() === currentEmail
     return isOwnRow ? ["edit-info"] : []
-  }
-
-  async function handleAddMembers(payload: AddMembersSubmission) {
-    if (payload.mode === "invites") {
-      const created = await createInvitesBulk(
-        payload.rows.map((row) => ({ email: row.email, payRate: Number(row.payRate || 0) || undefined })),
-        payload.role as any,
-        payload.projects,
-        { appOrigin: typeof window !== "undefined" ? window.location.origin : undefined, createdByUid: user?.uid },
-      )
-      if (created.length) {
-        setInvites((prev) => [...created, ...prev])
-      }
-    } else {
-      const row = payload.rows[0]
-      if (!row?.name || !row?.email) return
-      const result = await preprovisionMember({
-        name: row.name,
-        email: row.email,
-        role: payload.role,
-        projects: payload.projects,
-        payRate: Number(row.payRate || 0) || undefined,
-        sendWelcomeEmail: payload.sendWelcomeEmail,
-        createdByUid: user?.uid,
-      })
-      if (typeof window !== "undefined" && result.tempPassword) {
-        window.alert(
-          `Pre-provisioned sign-in (copy for the user until email is configured):\n\nEmail: ${row.email}\nPassword: ${result.tempPassword}\n\nThey will choose a new password after first sign-in.`,
-        )
-      }
-      const nextInvites = await getInvites()
-      setInvites(nextInvites)
-    }
-  }
-
-  async function handlePatchMember(id: string, body: MemberPatchBody) {
-    // Verify permission before patching
-    const canPatch = canManageAllMembers || (canManageTreeMembers && treeMemberIds.has(id))
-    if (!canPatch) {
-      console.error("[MembersPage] Permission denied: cannot edit member outside your tree")
-      return Promise.reject(new Error("Permission denied"))
-    }
-
-    const updated = (await updateMember(id, body as any, "desktop-members")) as Member
-    setMembers((prev) => prev.map((m) => (m.id === id ? { ...m, ...updated } : m)))
-    return updated
-  }
-
-  async function handleSaveProfile(id: string, payload: MemberProfilePayload) {
-    const canPatch = canManageAllMembers || (canManageTreeMembers && treeMemberIds.has(id))
-    if (!canPatch) {
-      console.error("[MembersPage] Permission denied: cannot edit member outside your tree")
-      return Promise.reject(new Error("Permission denied"))
-    }
-
-    const { member: updated } = await updateMemberProfile(id, payload, "desktop-members")
-    setMembers((prev) => prev.map((m) => (m.id === id ? { ...m, ...updated } : m)))
-    return updated
-  }
-
-  async function handleRemoveMember(id: string) {
-    // Verify permission before removing
-    const member = members.find((m) => m.id === id)
-    if (!member) return
-
-    const canRemove = canManageAllMembers || (canManageTreeMembers && treeMemberIds.has(id))
-    if (!canRemove) {
-      console.error("[MembersPage] Permission denied: cannot remove member outside your tree")
-      return
-    }
-
-    await deleteMember(id)
-    setMembers((prev) => prev.filter((m) => m.id !== id))
-  }
-
-  async function handlePatchInvite(id: string, body: InvitePatchBody) {
-    const updated = (await updateInvite(id, body as any, "desktop-members")) as Invite
-    setInvites((prev) => prev.map((i) => (i.id === id ? { ...i, ...updated } : i)))
-  }
-
-  async function handleRemoveInvite(id: string) {
-    await deleteInvite(id)
-    setInvites((prev) => prev.filter((i) => i.id !== id))
-  }
-
-  async function handleBatchRemoveMembers(ids: string[]) {
-    // Filter to only remove members the user has permission to remove
-    const allowedIds = ids.filter((id) =>
-      canManageAllMembers || (canManageTreeMembers && treeMemberIds.has(id))
-    )
-
-    if (allowedIds.length === 0) {
-      console.error("[MembersPage] Permission denied: cannot remove any selected members outside your tree")
-      return
-    }
-
-    if (allowedIds.length < ids.length) {
-      console.warn(`[MembersPage] Removed ${ids.length - allowedIds.length} members from batch (permission denied)`)
-    }
-
-    await Promise.all(allowedIds.map((id) => deleteMember(id)))
-    setMembers((prev) => prev.filter((m) => !allowedIds.includes(m.id)))
-    setSelectedMembers((prev) => {
-      const next = new Set(prev)
-      for (const id of allowedIds) next.delete(id)
-      return next
-    })
-  }
-
-  async function handleRemoveMembers(ids: string[]) {
-    await Promise.all(ids.map((id) => handleRemoveMember(id)))
-    setSelectedMembers(new Set())
   }
 
   return (
@@ -552,14 +345,14 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
                       </div>
                       {ALL_MEMBER_COLS.map((col) => (
                         <button
-                          key={col.key}
-                          onClick={() => toggleMemberCol(col.key)}
-                          className={cn(
-                            "flex w-full items-center justify-between px-3 py-2 text-sm transition-colors",
-                            enabledCols.has(col.key)
-                              ? isDark ? "text-[#dce1fb] hover:bg-[#2e3447]" : "text-slate-800 hover:bg-slate-50"
-                              : isDark ? "text-[#bccbb9] hover:bg-[#2e3447]" : "text-slate-400 hover:bg-slate-50"
-                          )}
+                           key={col.key}
+                           onClick={() => toggleMemberCol(col.key)}
+                           className={cn(
+                             "flex w-full items-center justify-between px-3 py-2 text-sm transition-colors",
+                             enabledCols.has(col.key)
+                               ? isDark ? "text-[#dce1fb] hover:bg-[#2e3447]" : "text-slate-800 hover:bg-slate-50"
+                               : isDark ? "text-[#bccbb9] hover:bg-[#2e3447]" : "text-slate-400 hover:bg-slate-50"
+                           )}
                         >
                           {col.label}
                           {enabledCols.has(col.key) && <Check className={cn("h-3.5 w-3.5", isDark ? "text-[#4be277]" : "text-blue-500")} />}
@@ -598,31 +391,31 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.15 }}
                 >
-                <MembersTab
-                  members={visibleMembers}
-                  onRemoveMember={handleRemoveMember}
-                  onPatchMember={handlePatchMember}
-                  onSaveProfile={handleSaveProfile}
-                  onNavigate={onNavigate}
-                  enabledCols={effectiveEnabledCols}
-                  selected={selectedMembers}
-                  setSelected={setSelectedMembers}
-                  search={search}
-                  sortCol={sortCol}
-                  sortDir={sortDir}
-                  onSort={handleSort}
-                  colOrder={colOrder}
-                  draggedCol={draggedCol}
-                  onDragStart={handleDragStart}
-                  onDragOver={handleDragOver}
-                  onDrop={handleDrop}
-                  onDragEnd={handleDragEnd}
-                  canManage={canManageMembers}
-                  getRowAllowedEntries={rowAllowedEntriesFor}
-                  isDark={isDark}
-                  currentUserMemberId={currentMemberRecord?.id}
-                  rowsPerPage={MEMBERS_TABLE_ROWS_PER_PAGE}
-                />
+                  <MembersTab
+                    members={visibleMembers}
+                    onRemoveMember={handleRemoveMember}
+                    onPatchMember={handlePatchMember}
+                    onSaveProfile={handleSaveProfile}
+                    onNavigate={onNavigate}
+                    enabledCols={effectiveEnabledCols}
+                    selected={selectedMembers}
+                    setSelected={setSelectedMembers}
+                    search={search}
+                    sortCol={sortCol}
+                    sortDir={sortDir}
+                    onSort={handleSort}
+                    colOrder={colOrder}
+                    draggedCol={draggedCol}
+                    onDragStart={handleDragStart}
+                    onDragOver={handleDragOver}
+                    onDrop={handleDrop}
+                    onDragEnd={handleDragEnd}
+                    canManage={canManageMembers}
+                    getRowAllowedEntries={rowAllowedEntriesFor}
+                    isDark={isDark}
+                    currentUserMemberId={currentMemberRecord?.id}
+                    rowsPerPage={MEMBERS_TABLE_ROWS_PER_PAGE}
+                  />
                 </motion.div>
               ) : (
                 <motion.div
@@ -635,21 +428,21 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
                 >
                   <InvitesTab
                     invites={visibleInvites}
-                  search={search}
-                  selected={selectedInvites}
-                  setSelected={setSelectedInvites}
-                  onPatchInvite={handlePatchInvite}
-                  onRemoveInvite={handleRemoveInvite}
-                  onNavigate={onNavigate}
-                  sortCol={inviteSortCol}
-                  sortDir={inviteSortDir}
-                  onSort={handleInviteSort}
-                  colOrder={inviteColOrder}
-                  draggedCol={draggedInviteCol}
-                  onDragStart={handleInviteDragStart}
-                  onDragOver={handleInviteDragOver}
-                  onDrop={handleInviteDrop}
-                  onDragEnd={handleInviteDragEnd}
+                    search={search}
+                    selected={selectedInvites}
+                    setSelected={setSelectedInvites}
+                    onPatchInvite={handlePatchInvite}
+                    onRemoveInvite={handleRemoveInvite}
+                    onNavigate={onNavigate}
+                    sortCol={inviteSortCol}
+                    sortDir={inviteSortDir}
+                    onSort={handleInviteSort}
+                    colOrder={inviteColOrder}
+                    draggedCol={draggedInviteCol}
+                    onDragStart={handleInviteDragStart}
+                    onDragOver={handleInviteDragOver}
+                    onDrop={handleInviteDrop}
+                    onDragEnd={handleInviteDragEnd}
                     isDark={isDark}
                     rowsPerPage={MEMBERS_TABLE_ROWS_PER_PAGE}
                   />

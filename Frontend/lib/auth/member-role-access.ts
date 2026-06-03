@@ -1,4 +1,4 @@
-import { NAV_SECTIONS } from "@/components/layout/nav-sections"
+import { NAV_SECTIONS } from "@/components/layout"
 
 /** Mirrors Backend `ROLE_PRIVILEGE_RANK` in relation-sync.js */
 const ROLE_PRIVILEGE_RANK: Record<string, number> = {

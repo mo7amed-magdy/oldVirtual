@@ -100,8 +100,8 @@ export function AddTeamModal({ onClose, onSave, initial, mode = "create" }: AddT
     async function fetchData() {
       try {
         const [membersData, projectsData] = await Promise.all([
-          getMembers(),
-          getProjects(),
+          getMembers({ fields: ["id", "first_name", "last_name", "work_email"] }),
+          getProjects({ fields: ["id", "name"] }),
         ])
         setMembers(membersData)
         setProjects(projectsData)

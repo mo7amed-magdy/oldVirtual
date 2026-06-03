@@ -147,8 +147,11 @@ export async function fetchCurrentMember(): Promise<Member | null> {
   }
 }
 
-export async function getMembers(options: RequestOptions = {}): Promise<Member[]> {
-  const { res, json } = await fetchJsonWithRetry<ApiEnvelope<Member[]>>(`${API_BASE}/api/members`, {}, { ...options, retries: 1 })
+export async function getMembers(options: RequestOptions & { fields?: string[] } = {}): Promise<Member[]> {
+  const params = new URLSearchParams()
+  if (options.fields?.length) params.set("fields", options.fields.join(","))
+  const query = params.toString() ? `?${params.toString()}` : ""
+  const { res, json } = await fetchJsonWithRetry<ApiEnvelope<Member[]>>(`${API_BASE}/api/members${query}`, {}, { ...options, retries: 1 })
   if (!res.ok) throw extractApiError(res.status, "Failed to fetch members", json)
   if (!json) throw new Error("Failed to parse members response")
   if (!json.success) throw new Error(json.error || "Failed to fetch members")
@@ -349,8 +352,11 @@ export async function updateMemberProfile(
 }
 
 // Invites
-export async function getInvites(options: RequestOptions = {}): Promise<Invite[]> {
-  const { res, json } = await fetchJsonWithRetry<ApiEnvelope<Invite[]>>(`${API_BASE}/api/invites`, {}, { ...options, retries: 1 })
+export async function getInvites(options: RequestOptions & { fields?: string[] } = {}): Promise<Invite[]> {
+  const params = new URLSearchParams()
+  if (options.fields?.length) params.set("fields", options.fields.join(","))
+  const query = params.toString() ? `?${params.toString()}` : ""
+  const { res, json } = await fetchJsonWithRetry<ApiEnvelope<Invite[]>>(`${API_BASE}/api/invites${query}`, {}, { ...options, retries: 1 })
   if (!res.ok) throw extractApiError(res.status, "Failed to fetch invites", json)
   if (!json) throw new Error("Failed to parse invites response")
   if (!json.success) throw new Error(json.error || "Failed to fetch invites")

@@ -2,24 +2,16 @@
 
 import { useMemo, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
-import { Search, Upload, Plus, Users, Building2, Table2, Check } from "lucide-react"
+import { Search, Upload, Plus, Building2, Table2, Check, Users } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/providers/theme-context"
-import { usePageSearch } from "@/components/layout/page-search-context"
+import { usePageSearch } from "@/components/layout"
 import { dark, light } from "@/constants/ui/people"
+import { ALL_CLIENT_COLS } from "@/constants/projects/clients-table"
 import {
-  ALL_CLIENT_COLS,
-  DEFAULT_CLIENT_COL_ORDER,
-  DEFAULT_ENABLED_CLIENT_COLS,
-} from "@/constants/projects/clients-table"
-import {
-  createClientWithDetails,
-  deleteClient,
   fetchClientForEdit,
   getClients,
   getProjects,
-  updateClient,
-  updateClientWithDetails,
 } from "@/lib/api"
 import type { Project } from "@/lib/api/projects"
 import { getMembers } from "@/lib/api/members"
@@ -27,16 +19,19 @@ import type { Member } from "@/types/people/members"
 import { PEOPLE_TABLE_ROWS_PER_PAGE } from "@/components/people/shared/constants"
 import { useCachedMultiList } from "@/components/people/shared/hooks"
 import { readCache } from "@/components/people/shared/hooks/list-cache-registry"
-import type { Client, ClientFormData, ClientStatus } from "../types"
+import type { Client, ClientStatus } from "../types"
 import type { Client as ApiClient } from "@/lib/api/clients"
-import { exportClientsToExcel } from "../utils"
-import { ClientModal, type ClientSaveMeta } from "../modals/client-modal"
+import { ClientModal } from "../modals/client-modal"
 import { UnlinkedClientMembersModal } from "../modals/unlinked-client-members-modal"
 import { PendingClientMembersBanner } from "../components/pending-client-members-banner"
 import { getUnlinkedClientMembers } from "../lib/unlinked-client-members"
 import { bannerEnterExit } from "../lib/motion"
 import { ClientsSkeleton } from "../skeletons/clients-skeleton"
 import { ClientsTab } from "../tables/clients-tab"
+
+// Custom hooks
+import { useClientColumns } from "../hooks/use-client-columns"
+import { useClientMutations } from "../hooks/use-client-mutations"
 
 async function fetchClientsForCache(): Promise<Client[]> {
   return (await getClients()) as unknown as Client[]
@@ -55,12 +50,23 @@ export function ClientsPage() {
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null)
   const [actionBusy, setActionBusy] = useState(false)
   const [showUnlinkedModal, setShowUnlinkedModal] = useState(false)
-  const [enabledCols, setEnabledCols] = useState<Set<string>>(() => new Set(DEFAULT_ENABLED_CLIENT_COLS))
-  const [colOrder, setColOrder] = useState<string[]>([...DEFAULT_CLIENT_COL_ORDER])
-  const [sortCol, setSortCol] = useState<string | null>(null)
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc")
-  const [draggedCol, setDraggedCol] = useState<string | null>(null)
-  const [showColPicker, setShowColPicker] = useState(false)
+
+  // Columns Hook
+  const {
+    enabledCols,
+    colOrder,
+    sortCol,
+    sortDir,
+    draggedCol,
+    showColPicker,
+    setShowColPicker,
+    toggleCol,
+    handleSort,
+    handleDragStart,
+    handleDragOver,
+    handleDrop,
+    handleDragEnd,
+  } = useClientColumns()
 
   const {
     data: { clients, members, projects },
@@ -70,8 +76,31 @@ export function ClientsPage() {
     namespace: "pm-clients",
     lists: {
       clients: { fetch: fetchClientsForCache },
-      members: { fetch: getMembers },
-      projects: { fetch: getProjects },
+      members: {
+        fetch: () =>
+          getMembers({
+            fields: [
+              "id",
+              "first_name",
+              "last_name",
+              "name",
+              "email",
+              "work_email",
+              "personal_email",
+              "avatar",
+              "avatar_url",
+              "avatar_color",
+              "role",
+              "role_name",
+            ],
+          }),
+      },
+      projects: {
+        fetch: () =>
+          getProjects({
+            fields: ["id", "name"],
+          }),
+      },
     },
     loadingKey: "clients",
     staleMs: 60_000,
@@ -134,45 +163,22 @@ export function ClientsPage() {
     })
   }, [members, clients, editingClientId, editInitial?.clientMember])
 
-  function toggleCol(key: string) {
-    setEnabledCols((prev) => {
-      const next = new Set(prev)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
-      return next
-    })
-  }
-
-  function handleSort(col: string) {
-    if (sortCol === col) setSortDir(sortDir === "asc" ? "desc" : "asc")
-    else {
-      setSortCol(col)
-      setSortDir("asc")
-    }
-  }
-
-  function handleDragStart(col: string) {
-    setDraggedCol(col)
-  }
-
-  function handleDragOver(e: React.DragEvent, _col: string) {
-    e.preventDefault()
-  }
-
-  function handleDrop(col: string) {
-    if (!draggedCol || draggedCol === col) return
-    const newOrder = [...colOrder]
-    const draggedIdx = newOrder.indexOf(draggedCol)
-    const targetIdx = newOrder.indexOf(col)
-    newOrder.splice(draggedIdx, 1)
-    newOrder.splice(targetIdx, 0, draggedCol)
-    setColOrder(newOrder)
-    setDraggedCol(null)
-  }
-
-  function handleDragEnd() {
-    setDraggedCol(null)
-  }
+  // Mutations Hook
+  const {
+    saveClient,
+    archiveClient,
+    deleteClientRow,
+    handleExportClients,
+  } = useClientMutations({
+    clients,
+    setClients,
+    setPageError,
+    setActionBusy,
+    setDeleteConfirmId,
+    exportRows,
+    tab,
+    search,
+  })
 
   function openAddClientModal(memberId?: string) {
     setEditingClientId(null)
@@ -215,53 +221,6 @@ export function ClientsPage() {
       .catch(() => {
         /* Keep cached row data if refresh fails */
       })
-  }
-
-  async function saveClient(data: ClientFormData, meta: ClientSaveMeta) {
-    setPageError(null)
-    if (meta.mode === "edit" && meta.clientId) {
-      const updated = await updateClientWithDetails(meta.clientId, data, {
-        budgetId: meta.budgetId,
-        invoicingId: meta.invoicingId,
-      })
-      setClients((prev) => prev.map((client) => (client.id === updated.id ? (updated as unknown as Client) : client)))
-      return
-    }
-    const created = await createClientWithDetails(data)
-    setClients((prev) => [...prev, created as unknown as Client])
-  }
-
-  async function archiveClient(id: string) {
-    setPageError(null)
-    setActionBusy(true)
-    try {
-      const current = clients.find((c) => c.id === id)
-      const nextStatus = current?.status === "active" ? "archived" : "active"
-      await updateClient(id, { status: nextStatus })
-      setClients((prev) => prev.map((c) => (c.id === id ? { ...c, status: nextStatus } : c)))
-    } catch (error) {
-      setPageError(error instanceof Error ? error.message : "Failed to update client status")
-    } finally {
-      setActionBusy(false)
-    }
-  }
-
-  async function deleteClientRow(id: string) {
-    setPageError(null)
-    setActionBusy(true)
-    try {
-      await deleteClient(id)
-      setClients((prev) => prev.filter((c) => c.id !== id))
-      setDeleteConfirmId(null)
-    } catch (error) {
-      setPageError(error instanceof Error ? error.message : "Failed to delete client")
-    } finally {
-      setActionBusy(false)
-    }
-  }
-
-  async function handleExportClients() {
-    await exportClientsToExcel(exportRows, tab, search)
   }
 
   const emptyContent = (

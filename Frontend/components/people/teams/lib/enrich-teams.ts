@@ -10,9 +10,10 @@ export async function fetchEnrichedTeams(): Promise<EnrichedTeam[]> {
     getTeams(),
     getTeamMembers(),
     getTeamProjects(),
-    getMembers(),
-    getProjects(),
+    getMembers({ fields: ["id", "first_name", "last_name", "work_email"] }),
+    getProjects({ fields: ["id", "name"] }),
   ])
+
 
   return teamsData.map((team) => {
     const memberRelations = teamMembersData.filter(

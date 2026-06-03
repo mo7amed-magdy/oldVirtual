@@ -4,7 +4,7 @@ import { useState } from "react"
 import { Search, Trash2, Zap, ChevronRight } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/providers/theme-context"
-import { usePageSearch } from "@/components/layout/page-search-context"
+import { usePageSearch } from "@/components/layout"
 import {
   REPORTS_CUSTOMIZED,
   REPORTS_POPULAR,

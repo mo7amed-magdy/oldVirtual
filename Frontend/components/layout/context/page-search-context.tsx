@@ -45,7 +45,6 @@ export function PageSearchProvider({
   )
 }
 
-/** Page-local table/list filter query (each page owns its search input; not the top bar). */
 export function usePageSearch(): PageSearchContextValue {
   const ctx = useContext(PageSearchContext)
   if (!ctx) {

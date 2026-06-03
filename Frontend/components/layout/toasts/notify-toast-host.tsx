@@ -13,9 +13,6 @@ export interface NotifyToastHostProps {
   tone?: NotifyAlertTone
 }
 
-/**
- * Bottom-right notification (same layout as {@link AuthErrorToastHost}): `NotifyAlert` in a portal, auto-dismiss.
- */
 export function NotifyToastHost({ message, onDismiss, title = "Notice", tone = "error" }: NotifyToastHostProps): React.ReactElement | null {
   const [mounted, setMounted] = useState(false)
 

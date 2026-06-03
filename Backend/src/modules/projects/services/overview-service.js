@@ -46,11 +46,11 @@ function budgetSpent(total, row) {
  */
 export async function getOverviewCore(db) {
   const [projectsSnap, budgetsSnap, projectMembersSnap, limitsSnap, tasksSnap] = await Promise.all([
-    db.collection("projects").limit(200).get(),
-    db.collection("project_budgets").limit(200).get(),
-    db.collection("project_members").limit(2000).get(),
-    db.collection("project_member_limits").limit(200).get(),
-    db.collection("tasks").limit(500).get(),
+    db.collection("projects").select("status", "name").limit(200).get(),
+    db.collection("project_budgets").select("project_id", "projectId", "cost", "seedBudgetSpentPct", "_seedBudgetSpentPct").limit(200).get(),
+    db.collection("project_members").select("project_id", "projectId", "member_id", "memberId").limit(2000).get(),
+    db.collection("project_member_limits").select("project_id", "projectId", "cost").limit(200).get(),
+    db.collection("tasks").select("project_id", "projectId", "status").limit(500).get(),
   ]);
 
   const budgetByProject = new Map();
@@ -160,12 +160,12 @@ export async function getOverviewPanels(db, options = {}) {
   const taskLimit = Math.min(Math.max(options.taskLimit ?? 80, 1), 200);
 
   const [tasksSnap, projectsSnap, clientsSnap, budgetsSnap, linksSnap, membersSnap] = await Promise.all([
-    db.collection("tasks").limit(taskLimit).get(),
-    db.collection("projects").limit(200).get(),
-    db.collection("clients").limit(100).get(),
-    db.collection("client_budgets").limit(100).get(),
-    db.collection("client_projects").limit(500).get(),
-    db.collection("members").limit(200).get(),
+    db.collection("tasks").select("project_id", "projectId", "status", "title", "priority", "assigned_to", "assignedTo").limit(taskLimit).get(),
+    db.collection("projects").select("name").limit(200).get(),
+    db.collection("clients").select("status", "name", "email_addresses", "email").limit(100).get(),
+    db.collection("client_budgets").select("client_id", "clientId", "cost").limit(100).get(),
+    db.collection("client_projects").select("client_id", "clientId", "project_id", "projectId").limit(500).get(),
+    db.collection("members").select("first_name", "firstName", "last_name", "lastName", "name").limit(200).get(),
   ]);
 
   const projectNameById = new Map();

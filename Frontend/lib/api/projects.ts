@@ -197,11 +197,19 @@ export async function archiveProject(
   })
 }
 
-export async function getProjectMembers(projectId?: string): Promise<ProjectMember[]> {
+export async function getProjectMembers(
+  projectId?: string,
+  options: RequestOptions & { fields?: string[] } = {},
+): Promise<ProjectMember[]> {
+  const params = new URLSearchParams()
+  if (projectId) params.append("project_id", projectId)
+  if (options.fields?.length) params.append("fields", options.fields.join(","))
+  const query = params.toString() ? `?${params.toString()}` : ""
+
   const { res, json } = await fetchJsonWithRetry<Envelope<Record<string, unknown>[]>>(
-    `${API_BASE}/api/project-members${projectId ? `?project_id=${encodeURIComponent(projectId)}` : ""}`,
+    `${API_BASE}/api/project-members${query}`,
     {},
-    { retries: 1 },
+    { ...options, retries: 1 },
   )
   if (!res.ok) throw extractApiError(res.status, "Failed to fetch project members", json)
   if (!json?.success) throw new Error(json?.error || "Failed to fetch project members")
