@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import path from "path";
 
 // @ts-expect-error process is a nodejs global
 const host = process.env.TAURI_DEV_HOST;
@@ -8,11 +9,22 @@ const host = process.env.TAURI_DEV_HOST;
 export default defineConfig(async () => ({
   plugins: [react()],
 
-  // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
-  //
-  // 1. prevent Vite from obscuring rust errors
+  // Path aliases — matches Frontend's @/ convention
+  // All synced code lives in src/frontend/, so @/ points there
+  resolve: {
+    alias: {
+      "@": path.resolve(__dirname, "./src/frontend"),
+      "@tauri": path.resolve(__dirname, "./src/tauri"),
+    },
+  },
+
+  // CSS — Tailwind v4 handled via PostCSS
+  css: {
+    postcss: "./postcss.config.mjs",
+  },
+
+  // Vite options tailored for Tauri development
   clearScreen: false,
-  // 2. tauri expects a fixed port, fail if that port is not available
   server: {
     port: 1420,
     strictPort: true,
@@ -25,7 +37,7 @@ export default defineConfig(async () => ({
         }
       : undefined,
     watch: {
-      // 3. tell Vite to ignore watching `src-tauri`
+      // Tell Vite to ignore watching src-tauri (Rust rebuilds separately)
       ignored: ["**/src-tauri/**"],
     },
   },

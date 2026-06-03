@@ -12,6 +12,9 @@ dist
 dist-ssr
 *.local
 
+# Auto-synced from Frontend — do not commit (source of truth is ../Frontend)
+src/frontend/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
