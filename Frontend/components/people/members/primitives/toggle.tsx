@@ -2,12 +2,21 @@
 
 import { cn } from "@/lib/utils"
 
-export function Toggle({ checked, onChange }: { checked: boolean; onChange: () => void }) {
+export function Toggle({
+  checked,
+  onChange,
+  label = "Toggle setting",
+}: {
+  checked: boolean
+  onChange: () => void
+  label?: string
+}) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
+      aria-label={label}
       onClick={onChange}
       className={cn(
         "relative inline-flex h-5 w-9 shrink-0 rounded-full border-2 border-transparent transition-colors duration-200",

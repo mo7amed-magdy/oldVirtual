@@ -8,6 +8,7 @@ import {
   fetchEnrichedProjects,
   type EnrichedProjectListContext,
 } from "@/lib/api"
+import { LIST_REFETCH_INTERVAL_MS } from "@/lib/config/firestore-throttle"
 import { useAuth } from "@/components/providers/auth-context"
 import { normalizeMemberRole } from "@/lib/auth/member-role-access"
 import { usePageSearch } from "@/components/layout"
@@ -119,7 +120,7 @@ export function ProjectsPage() {
     },
     loadingKey: "projects",
     staleMs: 60_000,
-    refetchIntervalMs: 50_000,
+    refetchIntervalMs: LIST_REFETCH_INTERVAL_MS,
     refetchOnVisibility: true,
     backgroundRefetchKeys: ["projects"],
     initialData: { projects: [] },

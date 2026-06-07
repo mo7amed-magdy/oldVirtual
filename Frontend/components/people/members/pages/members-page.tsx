@@ -9,6 +9,7 @@ import { dark, light } from "@/constants/ui/people"
 import { useAuth } from "@/components/providers/auth-context"
 import { usePageSearch } from "@/components/layout"
 import { getInvites, getMembers } from "@/lib/api"
+import { LIST_REFETCH_INTERVAL_MS } from "@/lib/config/firestore-throttle"
 import { ALL_MEMBER_COLS } from "@/constants/people/members"
 import type { AddMembersSubmission, Invite, Member, MemberEntryAction } from "@/types/people/members"
 import { AddMembersModal, OnboardingModal } from "../modals"
@@ -46,9 +47,9 @@ export function MembersPage({ onNavigate }: { onNavigate?: (id: string) => void 
     },
     loadingKey: "members",
     staleMs: 60_000,
-    refetchIntervalMs: 50_000,
+    refetchIntervalMs: LIST_REFETCH_INTERVAL_MS,
     refetchOnVisibility: true,
-    presencePingEvent: "vt-presence-ping",
+    presencePingEvent: "vt-activity-ping",
     backgroundRefetchKeys: ["members"],
   })
 

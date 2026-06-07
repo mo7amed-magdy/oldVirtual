@@ -4,17 +4,19 @@ import React from "react"
 
 export function PipTimerWidget({
   activeSeconds,
+  taskLimitSeconds,
   isTimerRunning,
   isDark,
   onToggle,
-  onClose,
+  onMinimize,
   taskName,
 }: {
   activeSeconds: number
+  taskLimitSeconds: number | null
   isTimerRunning: boolean
   isDark: boolean
   onToggle: () => void
-  onClose: () => void
+  onMinimize: () => void
   taskName: string
 }) {
   function fmt(s: number) {
@@ -26,6 +28,11 @@ export function PipTimerWidget({
   const text = isDark ? "#f1f5f9" : "#0f172a"
   const sub = isDark ? "#94a3b8" : "#64748b"
   const border = isDark ? "#2d3748" : "#e2e8f0"
+  const limitLabel = taskLimitSeconds != null ? fmt(taskLimitSeconds) : null
+  const progress =
+    taskLimitSeconds != null && taskLimitSeconds > 0
+      ? Math.min(100, Math.round((activeSeconds / taskLimitSeconds) * 100))
+      : null
 
   return (
     <div style={{
@@ -35,7 +42,6 @@ export function PipTimerWidget({
       fontFamily: "Inter, system-ui, sans-serif",
       boxShadow: isDark ? "0 8px 32px rgba(0,0,0,0.5)" : "0 8px 32px rgba(0,0,0,0.12)",
     }}>
-      {/* Status dot + label + task name */}
       <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 4, minWidth: 0, flex: 1 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <span style={{
@@ -52,9 +58,13 @@ export function PipTimerWidget({
         <span style={{ fontSize: 12, fontWeight: 700, color: text, textAlign: "left", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
           {taskName}
         </span>
+        {limitLabel && (
+          <span style={{ fontSize: 10, color: sub }}>
+            Limit {limitLabel}{progress != null ? ` · ${progress}%` : ""}
+          </span>
+        )}
       </div>
 
-      {/* Time display + button */}
       <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
         <span style={{
           fontSize: 28, fontWeight: 900, fontFamily: "monospace",
@@ -64,7 +74,6 @@ export function PipTimerWidget({
           {fmt(activeSeconds)}
         </span>
 
-        {/* Toggle button */}
         <button
           onClick={onToggle}
           style={{
@@ -87,10 +96,38 @@ export function PipTimerWidget({
           onMouseUp={e => (e.currentTarget.style.transform = "scale(1)")}
         >
           {isTimerRunning ? (
-            <span style={{ fontSize: 14, lineHeight: 1 }}>⏹</span>
+            <span style={{ fontSize: 14, lineHeight: 1 }}>⏸</span>
           ) : (
             <span style={{ fontSize: 14, lineHeight: 1 }}>▶</span>
           )}
+        </button>
+
+        <button
+          onClick={onMinimize}
+          title="Minimize"
+          style={{
+            width: 32,
+            height: 32,
+            borderRadius: 8,
+            border: `1px solid ${border}`,
+            cursor: "pointer",
+            color: sub,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            background: "transparent",
+            transition: "background 0.1s, color 0.1s",
+          }}
+          onMouseEnter={e => {
+            e.currentTarget.style.background = isDark ? "#2d3748" : "#f1f5f9"
+            e.currentTarget.style.color = text
+          }}
+          onMouseLeave={e => {
+            e.currentTarget.style.background = "transparent"
+            e.currentTarget.style.color = sub
+          }}
+        >
+          <span style={{ fontSize: 18, lineHeight: 1, fontWeight: 700 }}>−</span>
         </button>
       </div>
 

@@ -116,6 +116,7 @@ export function LoginMainPane({
             }}
             className={cn("h-12 w-full rounded-lg px-4 pr-10 text-sm outline-none", u.input)}
             placeholder="Email address"
+            aria-label="Email address"
             required
           />
           {checkingEmail ? (
@@ -140,6 +141,7 @@ export function LoginMainPane({
             }}
             className={cn("h-12 w-full rounded-lg px-4 text-sm outline-none", u.input)}
             placeholder="Your name (optional)"
+            aria-label="Your name (optional)"
           />
         ) : null}
 
@@ -153,6 +155,7 @@ export function LoginMainPane({
             }}
             className={cn("h-12 w-full rounded-lg px-4 pr-14 text-sm outline-none", u.input)}
             placeholder={isRegisterMode ? "Password (min. 6 characters)" : "Password"}
+            aria-label={isRegisterMode ? "Password (min. 6 characters)" : "Password"}
             minLength={isRegisterMode ? 6 : undefined}
             autoComplete={isRegisterMode ? "new-password" : "current-password"}
             required

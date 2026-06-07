@@ -10,21 +10,23 @@ import React, {
   type ReactNode,
 } from "react"
 import { useAuth } from "@/components/providers/auth-context"
-import { postMemberPresence } from "@/lib/auth/presence"
-import {
-  fetchActivitySession,
-  postActivitySession,
-  registerWebCapture,
-} from "@/lib/api/activity"
-import { setManualPresenceMode } from "@/lib/activity/presence-mode"
+import { useAgentStatus } from "@/components/activity/agent-status-context"
+import { fetchActivitySession, postActivitySession } from "@/lib/api/activity"
+import { fetchTaskTimeTracking, syncTaskTimeTrackingApi } from "@/lib/api/task-time-tracking"
+import { ACTIVITY_SESSION_SYNC_MS } from "@/lib/config/firestore-throttle"
 import { startIdleWatch } from "@/lib/activity/idle-detector"
-import {
-  requestScreenCapture,
-  stopScreenCapture,
-  subscribeScreenCapture,
-  type ScreenCaptureState,
-} from "@/lib/activity/screen-capture"
 import { acquireWakeLock, bindWakeLockVisibility, releaseWakeLock } from "@/lib/activity/wake-lock"
+import {
+  getAgentTimerBlockMessage,
+  notifyAgentTimerBlocked,
+} from "@/lib/activity/agent-timer-gate"
+import {
+  getTaskTimerLimitSeconds,
+  getTaskTimerState,
+  applyBackendTaskTimerState,
+  setTaskTimerState,
+  type TimerTaskRef,
+} from "@/lib/activity/timer-task-storage"
 
 export type TrackingPhase = "online" | "active" | "idle"
 
@@ -34,22 +36,35 @@ interface ActivityTrackingContextValue {
   idleSeconds: number
   isTimerRunning: boolean
   sessionId: string | null
-  screenCaptureState: ScreenCaptureState
-  screenCaptureLabel: string
-  isScreenRecording: boolean
-  startTracking: () => Promise<void>
+  isAgentCapturing: boolean
+  currentTask: TimerTaskRef | null
+  taskLimitSeconds: number | null
+  setCurrentTask: (task: TimerTaskRef | null) => void
+  canStartTimer: boolean
+  startTracking: () => Promise<boolean>
   setIdle: () => Promise<void>
-  resumeTracking: () => Promise<void>
+  resumeTracking: () => Promise<boolean>
   stopTracking: () => Promise<void>
-  toggleTimer: () => Promise<void>
-  requestScreenCaptureForTimer: () => Promise<{ ok: boolean; reason?: string }>
+  toggleTimer: () => Promise<boolean>
 }
 
 const ActivityTrackingContext = createContext<ActivityTrackingContextValue | undefined>(undefined)
 
-const SYNC_MS = 30_000
+const SYNC_MS = ACTIVITY_SESSION_SYNC_MS
 const SESSION_POLL_MS = 5_000
 const STORAGE_KEY = "vt-activity-session"
+const LIMIT_EVENT = "vt-task-timer-limit-reached"
+
+function pingActivityFeeds() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("vt-activity-ping"))
+  }
+}
+
+function notifyTaskLimitReached(taskTitle: string) {
+  if (typeof window === "undefined") return
+  window.dispatchEvent(new CustomEvent(LIMIT_EVENT, { detail: { taskTitle } }))
+}
 
 export function useActivityTracking() {
   const ctx = useContext(ActivityTrackingContext)
@@ -57,101 +72,268 @@ export function useActivityTracking() {
   return ctx
 }
 
-/** Timer + presence only. Desktop capture runs in Desktop-Agent while session is active. */
+function applyTaskTimerToRefs(
+  taskId: string,
+  activeRef: React.MutableRefObject<number>,
+  idleRef: React.MutableRefObject<number>,
+  setActiveSeconds: (v: number) => void,
+  setIdleSeconds: (v: number) => void,
+) {
+  const state = getTaskTimerState(taskId)
+  activeRef.current = state.activeSeconds
+  idleRef.current = state.idleSeconds
+  setActiveSeconds(state.activeSeconds)
+  setIdleSeconds(state.idleSeconds)
+}
+
+/** Task timer backed by activity_sessions. Desktop/Python agent captures while session is active. */
 export function ActivityTrackingProvider({ children }: { children: ReactNode }) {
-  const { isLoggedIn, user, profile } = useAuth()
+  const { isLoggedIn, user, profile, sessionReady } = useAuth()
+  const { isAgentMode, isLocalAgentRunning, canStartTimer, refreshAgentStatus } = useAgentStatus()
   const [phase, setPhase] = useState<TrackingPhase>("online")
   const [activeSeconds, setActiveSeconds] = useState(0)
   const [idleSeconds, setIdleSeconds] = useState(0)
   const [sessionId, setSessionId] = useState<string | null>(null)
-  const [screenCaptureState, setScreenCaptureState] = useState<ScreenCaptureState>("inactive")
-  const [screenCaptureLabel, setScreenCaptureLabel] = useState("")
+  const [currentTask, setCurrentTaskState] = useState<TimerTaskRef | null>(null)
+  const [taskLimitSeconds, setTaskLimitSeconds] = useState<number | null>(null)
   const phaseRef = useRef<TrackingPhase>("online")
   const activeRef = useRef(0)
   const idleRef = useRef(0)
   const sessionRef = useRef<string | null>(null)
+  const currentTaskRef = useRef<TimerTaskRef | null>(null)
+  const taskLimitRef = useRef<number | null>(null)
+  const limitHandlingRef = useRef(false)
   const tickTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const syncTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const sessionPollRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const authReadyRef = useRef(false)
 
-  useEffect(() => {
-    return subscribeScreenCapture((nextState, label) => {
-      setScreenCaptureState(nextState)
-      setScreenCaptureLabel(label)
-    })
-  }, [])
+  authReadyRef.current =
+    Boolean(isLoggedIn && sessionReady && user && !profile?.mustChangePassword)
 
-  const applyPresence = useCallback((p: TrackingPhase) => {
-    phaseRef.current = p
-    setPhase(p)
-    if (p === "active") {
-      setManualPresenceMode("active")
-      void postMemberPresence("active").catch(() => {})
-    } else if (p === "idle") {
-      setManualPresenceMode("idle")
-      void postMemberPresence("idle").catch(() => {})
-    } else {
-      setManualPresenceMode("online")
-      void postMemberPresence("online").catch(() => {})
-    }
-  }, [])
-
-  const syncSession = useCallback(async () => {
-    if (!sessionRef.current) return
-    await postActivitySession("sync", {
+  const persistCurrentTaskTimer = useCallback(() => {
+    const taskId = currentTaskRef.current?.id
+    if (!taskId) return
+    setTaskTimerState(taskId, {
       activeSeconds: activeRef.current,
       idleSeconds: idleRef.current,
     })
   }, [])
+
+  const sessionCounters = useCallback(() => {
+    return {
+      activeSeconds: activeRef.current,
+      idleSeconds: idleRef.current,
+      taskId: currentTaskRef.current?.id ?? null,
+    }
+  }, [])
+
+  const syncTaskTracking = useCallback(
+    async (action: "start" | "idle" | "resume" | "stop" | "sync") => {
+      if (!authReadyRef.current) return null
+      const taskId = currentTaskRef.current?.id
+      if (!taskId) return null
+      return syncTaskTimeTrackingApi(taskId, action, {
+        activeSeconds: activeRef.current,
+        idleSeconds: idleRef.current,
+        sessionId: sessionRef.current,
+      })
+    },
+    [],
+  )
+
+  const loadTaskFromBackend = useCallback(async (taskId: string) => {
+    if (!authReadyRef.current) return
+    const state = await fetchTaskTimeTracking(taskId)
+    if (!state || currentTaskRef.current?.id !== taskId) return
+    const merged = applyBackendTaskTimerState(taskId, {
+      activeSeconds: state.activeSeconds,
+      idleSeconds: state.idleSeconds,
+    })
+    activeRef.current = merged.activeSeconds
+    idleRef.current = merged.idleSeconds
+    setActiveSeconds(merged.activeSeconds)
+    setIdleSeconds(merged.idleSeconds)
+  }, [])
+
+  const applyPhase = useCallback((p: TrackingPhase) => {
+    phaseRef.current = p
+    setPhase(p)
+  }, [])
+
+  const syncSession = useCallback(async () => {
+    if (!sessionRef.current) return
+    const counters = sessionCounters()
+    await postActivitySession("sync", counters)
+    await syncTaskTracking("sync")
+  }, [sessionCounters, syncTaskTracking])
+
+  const setCurrentTask = useCallback(
+    (task: TimerTaskRef | null) => {
+      const prevId = currentTaskRef.current?.id
+      const nextId = task?.id ?? null
+
+      if (prevId && prevId !== nextId) {
+        setTaskTimerState(prevId, {
+          activeSeconds: activeRef.current,
+          idleSeconds: idleRef.current,
+        })
+        if (authReadyRef.current) {
+          void syncTaskTimeTrackingApi(prevId, "sync", {
+            activeSeconds: activeRef.current,
+            idleSeconds: idleRef.current,
+            sessionId: sessionRef.current,
+          })
+        }
+      }
+
+      currentTaskRef.current = task
+      setCurrentTaskState(task)
+      const limit = getTaskTimerLimitSeconds(task)
+      taskLimitRef.current = limit
+      setTaskLimitSeconds(limit)
+
+      if (nextId) {
+        applyTaskTimerToRefs(nextId, activeRef, idleRef, setActiveSeconds, setIdleSeconds)
+        void loadTaskFromBackend(nextId)
+      } else {
+        activeRef.current = 0
+        idleRef.current = 0
+        setActiveSeconds(0)
+        setIdleSeconds(0)
+      }
+    },
+    [loadTaskFromBackend],
+  )
 
   const restoreSession = useCallback(async () => {
     let session: Awaited<ReturnType<typeof fetchActivitySession>> = null
     try {
       session = await fetchActivitySession()
     } catch {
-      applyPresence("online")
+      applyPhase("online")
       return
     }
     if (!session) {
-      applyPresence("online")
+      applyPhase("online")
       return
     }
     sessionRef.current = session.id
     setSessionId(session.id)
-    activeRef.current = session.activeSeconds
-    idleRef.current = session.idleSeconds
-    setActiveSeconds(session.activeSeconds)
-    setIdleSeconds(session.idleSeconds)
+    if (currentTaskRef.current?.id) {
+      await loadTaskFromBackend(currentTaskRef.current.id)
+    } else {
+      activeRef.current = session.activeSeconds
+      idleRef.current = session.idleSeconds
+      setActiveSeconds(session.activeSeconds)
+      setIdleSeconds(session.idleSeconds)
+    }
     try {
       sessionStorage.setItem(STORAGE_KEY, session.id)
     } catch {
       /* ignore */
     }
-    if (session.status === "active") applyPresence("active")
-    else if (session.status === "idle") applyPresence("idle")
-    else applyPresence("online")
-  }, [applyPresence])
+    if (session.status === "active") {
+      const readiness = await refreshAgentStatus()
+      if (readiness.canStartTimer) applyPhase("active")
+      else {
+        await postActivitySession("idle", sessionCounters())
+        applyPhase("idle")
+        notifyAgentTimerBlocked(
+          `${getAgentTimerBlockMessage(readiness)} Timer paused until the agent reconnects.`,
+        )
+      }
+    } else if (session.status === "idle") applyPhase("idle")
+    else applyPhase("online")
+  }, [applyPhase, loadTaskFromBackend, refreshAgentStatus, sessionCounters])
 
   const setIdle = useCallback(async () => {
-    await postActivitySession("idle", {
-      activeSeconds: activeRef.current,
-      idleSeconds: idleRef.current,
-    })
-    applyPresence("idle")
-  }, [applyPresence])
+    persistCurrentTaskTimer()
+    const counters = sessionCounters()
+    await postActivitySession("idle", counters)
+    await syncTaskTracking("idle")
+    applyPhase("idle")
+  }, [applyPhase, persistCurrentTaskTimer, sessionCounters, syncTaskTracking])
+
+  const stopTracking = useCallback(async () => {
+    void releaseWakeLock()
+    persistCurrentTaskTimer()
+    const counters = sessionCounters()
+    await postActivitySession("stop", counters)
+    await syncTaskTracking("stop")
+    sessionRef.current = null
+    setSessionId(null)
+    try {
+      sessionStorage.removeItem(STORAGE_KEY)
+    } catch {
+      /* ignore */
+    }
+    applyPhase("online")
+  }, [applyPhase, persistCurrentTaskTimer, sessionCounters, syncTaskTracking])
+
+  const ensureAgentReadyForTimer = useCallback(async (): Promise<boolean> => {
+    const readiness = await refreshAgentStatus()
+    if (readiness.canStartTimer) return true
+    notifyAgentTimerBlocked(getAgentTimerBlockMessage(readiness))
+    return false
+  }, [refreshAgentStatus])
+
+  const handleTaskLimitReached = useCallback(async () => {
+    if (limitHandlingRef.current) return
+    limitHandlingRef.current = true
+    const taskTitle = currentTaskRef.current?.title ?? "Task"
+    try {
+      persistCurrentTaskTimer()
+      const counters = sessionCounters()
+      await postActivitySession("idle", counters)
+      await syncTaskTracking("sync")
+      applyPhase("idle")
+      notifyTaskLimitReached(taskTitle)
+    } finally {
+      limitHandlingRef.current = false
+    }
+  }, [applyPhase, persistCurrentTaskTimer, sessionCounters, syncTaskTracking])
+
+  useEffect(() => {
+    if (!authReadyRef.current) return
+    const taskId = currentTaskRef.current?.id
+    if (!taskId) return
+    const timer = setTimeout(() => {
+      void loadTaskFromBackend(taskId)
+    }, 2500)
+    return () => clearTimeout(timer)
+  }, [isLoggedIn, sessionReady, user, profile?.mustChangePassword, loadTaskFromBackend])
 
   useEffect(() => {
     if (!isLoggedIn || !user || profile?.mustChangePassword) return
-    applyPresence("online")
+    applyPhase("online")
     void restoreSession()
 
     tickTimerRef.current = setInterval(() => {
       if (phaseRef.current === "active") {
         activeRef.current += 1
         setActiveSeconds(activeRef.current)
+        const taskId = currentTaskRef.current?.id
+        if (taskId) {
+          setTaskTimerState(taskId, {
+            activeSeconds: activeRef.current,
+            idleSeconds: idleRef.current,
+          })
+          const limit = taskLimitRef.current
+          if (limit != null && activeRef.current >= limit) {
+            void handleTaskLimitReached()
+          }
+        }
       } else if (phaseRef.current === "idle") {
         idleRef.current += 1
         setIdleSeconds(idleRef.current)
+        const taskId = currentTaskRef.current?.id
+        if (taskId) {
+          setTaskTimerState(taskId, {
+            activeSeconds: activeRef.current,
+            idleSeconds: idleRef.current,
+          })
+        }
       }
     }, 1000)
 
@@ -163,13 +345,10 @@ export function ActivityTrackingProvider({ children }: { children: ReactNode }) 
       if (tickTimerRef.current) clearInterval(tickTimerRef.current)
       if (syncTimerRef.current) clearInterval(syncTimerRef.current)
       if (sessionPollRef.current) clearInterval(sessionPollRef.current)
-      stopScreenCapture()
       void releaseWakeLock()
-      setManualPresenceMode(null)
     }
-  }, [isLoggedIn, user, profile?.mustChangePassword, applyPresence, restoreSession, syncSession])
+  }, [isLoggedIn, user, profile?.mustChangePassword, applyPhase, restoreSession, syncSession, handleTaskLimitReached])
 
-  /** Mirror desktop agent 5s session poll while a session is open. */
   useEffect(() => {
     if (phase !== "active" && phase !== "idle") {
       if (sessionPollRef.current) clearInterval(sessionPollRef.current)
@@ -180,17 +359,16 @@ export function ActivityTrackingProvider({ children }: { children: ReactNode }) 
     const poll = async () => {
       const session = await fetchActivitySession()
       if (!session || session.status === "stopped") {
-        stopScreenCapture()
         void releaseWakeLock()
         sessionRef.current = null
         setSessionId(null)
-        applyPresence("online")
+        applyPhase("online")
         return
       }
       if (session.status === "idle" && phaseRef.current === "active") {
-        applyPresence("idle")
+        applyPhase("idle")
       } else if (session.status === "active" && phaseRef.current === "idle") {
-        applyPresence("active")
+        applyPhase("active")
       }
     }
 
@@ -203,9 +381,8 @@ export function ActivityTrackingProvider({ children }: { children: ReactNode }) 
       if (sessionPollRef.current) clearInterval(sessionPollRef.current)
       sessionPollRef.current = null
     }
-  }, [phase, applyPresence])
+  }, [phase, applyPhase])
 
-  /** Wake lock + auto-idle while timer is active (matches desktop agent idle behavior). */
   useEffect(() => {
     if (phase !== "active") {
       void releaseWakeLock()
@@ -214,31 +391,53 @@ export function ActivityTrackingProvider({ children }: { children: ReactNode }) 
 
     void acquireWakeLock()
     const unbindVis = bindWakeLockVisibility()
-    const stopIdleWatch = startIdleWatch(() => {
-      if (phaseRef.current === "active") void setIdle()
-    })
+    const stopIdleWatch = isAgentMode
+      ? () => {}
+      : startIdleWatch(() => {
+          if (phaseRef.current === "active") void setIdle()
+        })
 
     return () => {
       unbindVis()
       stopIdleWatch()
     }
-  }, [phase, setIdle])
+  }, [phase, setIdle, isAgentMode])
 
   useEffect(() => {
-    if (phase === "online") stopScreenCapture()
-  }, [phase])
+    if (phase !== "active") return
+    const checkAgent = async () => {
+      const readiness = await refreshAgentStatus()
+      if (!readiness.canStartTimer && phaseRef.current === "active") {
+        await setIdle()
+        notifyAgentTimerBlocked(
+          `${getAgentTimerBlockMessage(readiness)} Timer paused until the agent reconnects.`,
+        )
+      }
+    }
+    void checkAgent()
+    const interval = setInterval(() => {
+      void checkAgent()
+    }, 10_000)
+    return () => clearInterval(interval)
+  }, [phase, refreshAgentStatus, setIdle])
 
-  const requestScreenCaptureForTimer = useCallback(async () => {
-    const result = await requestScreenCapture()
-    if (result.ok) void registerWebCapture().catch(() => {})
-    return result
-  }, [])
-
-  const startTracking = useCallback(async () => {
-    const session = await postActivitySession("start", {
-      activeSeconds: activeRef.current,
-      idleSeconds: idleRef.current,
-    })
+  const startTracking = useCallback(async (): Promise<boolean> => {
+    if (!(await ensureAgentReadyForTimer())) return false
+    if (!currentTaskRef.current?.id) {
+      notifyAgentTimerBlocked("Please select a task from the sidebar before starting the timer.")
+      return false
+    }
+    if (currentTaskRef.current?.id) {
+      applyTaskTimerToRefs(
+        currentTaskRef.current.id,
+        activeRef,
+        idleRef,
+        setActiveSeconds,
+        setIdleSeconds,
+      )
+    }
+    const counters = sessionCounters()
+    const session = await postActivitySession("start", counters)
     if (session?.id) {
       sessionRef.current = session.id
       setSessionId(session.id)
@@ -248,42 +447,49 @@ export function ActivityTrackingProvider({ children }: { children: ReactNode }) 
         /* ignore */
       }
     }
-    applyPresence("active")
-  }, [applyPresence])
+    await syncTaskTracking("start")
+    applyPhase("active")
+    pingActivityFeeds()
+    return true
+  }, [applyPhase, ensureAgentReadyForTimer, sessionCounters, syncTaskTracking])
 
-  const resumeTracking = useCallback(async () => {
-    const session = await postActivitySession("resume", {
-      activeSeconds: activeRef.current,
-      idleSeconds: idleRef.current,
-    })
+  const resumeTracking = useCallback(async (): Promise<boolean> => {
+    if (!(await ensureAgentReadyForTimer())) return false
+    if (!currentTaskRef.current?.id) {
+      notifyAgentTimerBlocked("Please select a task from the sidebar before resuming the timer.")
+      return false
+    }
+    if (currentTaskRef.current?.id) {
+      applyTaskTimerToRefs(
+        currentTaskRef.current.id,
+        activeRef,
+        idleRef,
+        setActiveSeconds,
+        setIdleSeconds,
+      )
+    }
+    const counters = sessionCounters()
+    const session = await postActivitySession("resume", counters)
     if (session?.id) {
       sessionRef.current = session.id
       setSessionId(session.id)
     }
-    applyPresence("active")
-  }, [applyPresence])
+    await syncTaskTracking("resume")
+    applyPhase("active")
+    pingActivityFeeds()
+    return true
+  }, [applyPhase, ensureAgentReadyForTimer, sessionCounters, syncTaskTracking])
 
-  const stopTracking = useCallback(async () => {
-    stopScreenCapture()
-    void releaseWakeLock()
-    await postActivitySession("stop", {
-      activeSeconds: activeRef.current,
-      idleSeconds: idleRef.current,
-    })
-    sessionRef.current = null
-    setSessionId(null)
-    try {
-      sessionStorage.removeItem(STORAGE_KEY)
-    } catch {
-      /* ignore */
+  const toggleTimer = useCallback(async (): Promise<boolean> => {
+    if (phaseRef.current === "active") {
+      await setIdle()
+      return true
     }
-    applyPresence("online")
-  }, [applyPresence])
-
-  const toggleTimer = useCallback(async () => {
-    if (phaseRef.current === "active") await setIdle()
-    else await resumeTracking()
+    return resumeTracking()
   }, [setIdle, resumeTracking])
+
+  const isAgentCapturing =
+    isAgentMode && isLocalAgentRunning && phase === "active" && sessionId !== null
 
   const value: ActivityTrackingContextValue = {
     phase,
@@ -291,16 +497,19 @@ export function ActivityTrackingProvider({ children }: { children: ReactNode }) 
     idleSeconds,
     isTimerRunning: phase === "active",
     sessionId,
-    screenCaptureState,
-    screenCaptureLabel,
-    isScreenRecording: screenCaptureState === "active",
+    isAgentCapturing,
+    currentTask,
+    taskLimitSeconds,
+    canStartTimer,
+    setCurrentTask,
     startTracking,
     setIdle,
     resumeTracking,
     stopTracking,
     toggleTimer,
-    requestScreenCaptureForTimer,
   }
 
   return <ActivityTrackingContext.Provider value={value}>{children}</ActivityTrackingContext.Provider>
 }
+
+export { LIMIT_EVENT as TASK_TIMER_LIMIT_EVENT }

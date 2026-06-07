@@ -1,6 +1,85 @@
-We create an extension to be downloaded on the pc where with it we connect with the website, makes sure that the cridentials of the user on app matches the website, the extension should run in the background and take screenshot every 1~5 mins randomly and upload it to the server, also track the mouse movement and keyboard activity (with their permission) and upload it to the server.
+# Virtual Tracker Python Agent
 
-The extension should have a login page to login with the website cridentials, also when the user clicks on the extension icon in the browser, it should open a pop up to show the status of the extension (running, stopped, etc.) and also a button to stop or start the extension. 
+Native Windows agent — **screenshots**, **foreground apps**, and **browser URLs** while the web timer is **Active**.
 
-User cannot start the task without detecting the extension and the pc in the website and if it is not detected the task should not start in the website. also if the extension is not running the task should not start in the website. also if the user clicks stop in the website the extension should stop running and if the user clicks start the extension should start running. also it should make sure that it is not running in virtual machine or emulators and if it is detected it should stop running.
+## Quick start
 
+```powershell
+cd Python-App-Extension
+copy .env.example .env
+run.bat
+```
+
+Or: `python -m vt_agent`
+
+## Backend
+
+```env
+ACTIVITY_DESKTOP_AGENT_INGEST_ENABLED=true
+```
+
+Restart the API after changing env vars.
+
+## Project layout
+
+```
+Python-App-Extension/
+├── main.py                 # Thin entry (delegates to vt_agent)
+├── run.bat                 # venv + install + launch
+├── pyproject.toml          # Package metadata
+├── requirements.txt
+├── scripts/
+│   └── get-browser-url.ps1 # Chrome/Edge/Firefox URL via UI Automation
+└── vt_agent/
+    ├── __main__.py         # CLI entry
+    ├── constants.py        # Timing & API limits
+    ├── config.py           # Settings from .env
+    ├── types.py            # Typed activity events
+    ├── log.py              # Structured logging
+    ├── auth/
+    │   ├── server.py       # Local token callback (:17389)
+    │   └── tokens.py       # Token persistence
+    ├── client/
+    │   ├── api.py          # Activity API (session, events)
+    │   └── firebase.py     # Token refresh
+    ├── capture/
+    │   ├── activity.py     # Mouse/keyboard score
+    │   ├── screen.py       # Full-screen JPEG (mss, reused per thread)
+    │   ├── window.py       # Foreground app/title
+    │   ├── browser_url.py  # PowerShell URL reader
+    │   └── events.py       # Event builder
+    ├── core/
+    │   ├── controller.py   # Wires auth + API + tracker
+    │   └── tracker.py      # 5s poll, capture while active
+    └── ui/
+        ├── app.py          # Main window
+        ├── tray.py         # System tray
+        └── theme.py        # Colors & copy
+```
+
+## Environment
+
+| Variable | Default |
+|----------|---------|
+| `VT_API_URL` | `http://localhost:5712` |
+| `VT_WEB_URL` | `http://localhost:3000` |
+| `VT_AUTH_PORT` | `17389` |
+
+## Production
+
+```env
+VT_API_URL=https://api.yourdomain.com
+VT_WEB_URL=https://app.yourdomain.com
+```
+
+Install on **each employee PC**. Do not run alongside the Electron Desktop Agent (same auth port).
+
+## Capture behavior
+
+| Feature | Interval |
+|---------|----------|
+| Session poll | 5s |
+| Screenshot | 90–210s (random) |
+| App + URL log | 30s |
+
+Data appears under **Activity → Screenshots / Apps / URLs**.

@@ -25,8 +25,6 @@ const MEMBER_REFERENCES = [
 function presenceScore(data) {
   let score = 0;
   if (data?.profile_linked_records_at) score += 20;
-  if (data?.last_presence_at) score += 10;
-  if (data?.tracking_status) score += 5;
   if (data?.role_id) score += 8;
   if (typeof data?.role === "string" && data.role) score += 6;
   if (data?.status === "active") score += 4;
@@ -55,6 +53,32 @@ export async function ensureMemberAuthIndex(db, firebaseUid, memberId) {
 }
 
 /**
+ * Lightweight member id lookup for high-frequency paths (e.g. presence heartbeat).
+ * Does not scan cross-collection references or merge duplicates — use dedupeMembersForFirebaseUid on verify/sign-in.
+ *
+ * @param {import("firebase-admin/firestore").Firestore} db
+ * @param {string} firebaseUid
+ * @returns {Promise<string | null>}
+ */
+export async function resolveCanonicalMemberIdLight(db, firebaseUid) {
+  if (!firebaseUid) return null;
+
+  const indexSnap = await db.collection(MEMBER_AUTH_INDEX).doc(firebaseUid).get();
+  const indexedId =
+    indexSnap.exists && typeof indexSnap.data()?.member_id === "string"
+      ? indexSnap.data().member_id
+      : null;
+  if (indexedId) {
+    const indexedDoc = await db.collection("members").doc(indexedId).get();
+    if (indexedDoc.exists) return indexedId;
+  }
+
+  const byUid = await db.collection("members").where("firebase_uid", "==", firebaseUid).limit(1).get();
+  if (!byUid.empty) return byUid.docs[0].id;
+  return null;
+}
+
+/**
  * @param {import("firebase-admin/firestore").Firestore} db
  * @param {string} fromId
  * @param {string} toId
@@ -70,14 +94,11 @@ async function reassignMemberReferences(db, fromId, toId) {
       await batch.commit();
     }
   }
-  const pres = await db.collection("member_presence").doc(fromId).get();
-  if (pres.exists) {
-    const data = pres.data() || {};
-    await db
-      .collection("member_presence")
-      .doc(toId)
-      .set({ ...data, id: toId, member_id: toId }, { merge: true });
-    await db.collection("member_presence").doc(fromId).delete();
+  const sessions = await db.collection("activity_sessions").where("member_id", "==", fromId).get();
+  if (!sessions.empty) {
+    const batch = db.batch();
+    for (const doc of sessions.docs) batch.update(doc.ref, { member_id: toId });
+    await batch.commit();
   }
   await db.collection("member_tree_cache").doc(fromId).delete().catch(() => {});
 }

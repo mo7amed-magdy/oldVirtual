@@ -16,11 +16,9 @@ export function ActivityEmptyState({ title, description, showAgentHint = true }:
       <p className="mt-2 max-w-md text-sm text-slate-500">{description}</p>
       {showAgentHint ? (
         <div className="mt-6 space-y-2 text-sm text-slate-600">
-          <p>1. Select a task in the sidebar, then click <strong>Start timer</strong></p>
-          <p>2. Keep this browser tab open while you work — URLs and activity are captured automatically</p>
-          <p className="text-xs text-slate-400">
-            Optional: install the desktop agent for system-wide app and screen capture outside the browser.
-          </p>
+          <p>1. Run <strong>Python-App-Extension\run.bat</strong> and sign in when prompted</p>
+          <p>2. Select a task in the sidebar, then click <strong>Start timer</strong></p>
+          <p>3. The agent captures your screen, apps, and browser URLs while the timer is active</p>
         </div>
       ) : null}
     </div>

@@ -1,7 +1,7 @@
 "use client"
 
 import { motion } from "framer-motion"
-import { ChevronLeft, ChevronRight, Calendar } from "lucide-react"
+import { ChevronLeft, ChevronRight, Calendar, Download, Filter, Plus } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { weekDays } from "../data"
 
@@ -9,20 +9,34 @@ interface WeekNavigationProps {
   weekDates: Date[]
   selectedDate: number
   weekRangeLabel: string
+  showOnlyPending: boolean
   onPreviousWeek: () => void
   onNextWeek: () => void
   onSelectDate: (index: number) => void
   onOpenCalendar: () => void
+  onTogglePending: () => void
+  onExport: () => void
+  onAddEntry: () => void
+  showManagementView?: boolean
+  activeView?: "entries" | "task-tracking"
+  onViewChange?: (view: "entries" | "task-tracking") => void
 }
 
 export function WeekNavigation({
   weekDates,
   selectedDate,
   weekRangeLabel,
+  showOnlyPending,
   onPreviousWeek,
   onNextWeek,
   onSelectDate,
   onOpenCalendar,
+  onTogglePending,
+  onExport,
+  onAddEntry,
+  showManagementView = false,
+  activeView = "entries",
+  onViewChange,
 }: WeekNavigationProps) {
   return (
     <motion.div
@@ -50,22 +64,72 @@ export function WeekNavigation({
             <ChevronRight className="w-5 h-5 text-slate-600" />
           </button>
         </div>
-        <div className="flex items-center bg-slate-100 rounded-lg p-1">
-          <button className={cn(
-            "px-3 py-1.5 text-sm font-medium rounded-md transition-colors",
-            "bg-white text-slate-800 shadow-sm"
-          )}>
-            List
-          </button>
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <button
-            onClick={onOpenCalendar}
+            type="button"
+            onClick={onTogglePending}
             className={cn(
-              "px-3 py-1.5 text-sm font-medium rounded-md transition-colors",
-              "text-slate-500 hover:text-slate-700"
+              "flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium transition-colors hover:bg-slate-50",
+              showOnlyPending ? "border-amber-200 bg-amber-50 text-amber-700" : "text-slate-600",
             )}
           >
-            Calendar
+            <Filter className="h-4 w-4" />
+            {showOnlyPending ? "Pending only" : "Filter"}
           </button>
+          <button
+            type="button"
+            onClick={onExport}
+            className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50"
+          >
+            <Download className="h-4 w-4" />
+            Export
+          </button>
+          <button
+            type="button"
+            onClick={onAddEntry}
+            className="flex items-center gap-2 rounded-lg bg-[#22C55E] px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-[#16A34A]"
+          >
+            <Plus className="h-4 w-4" />
+            Add Entry
+          </button>
+          <div className="flex items-center rounded-lg bg-slate-100 p-1">
+            <button
+              type="button"
+              onClick={() => onViewChange?.("entries")}
+              className={cn(
+                "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                activeView === "entries"
+                  ? "bg-white text-slate-800 shadow-sm"
+                  : "text-slate-500 hover:text-slate-700",
+              )}
+            >
+              List
+            </button>
+            {showManagementView && (
+              <button
+                type="button"
+                onClick={() => onViewChange?.("task-tracking")}
+                className={cn(
+                  "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                  activeView === "task-tracking"
+                    ? "bg-white text-slate-800 shadow-sm"
+                    : "text-slate-500 hover:text-slate-700",
+                )}
+              >
+                Task Tracking
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onOpenCalendar}
+              className={cn(
+                "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                "text-slate-500 hover:text-slate-700",
+              )}
+            >
+              Calendar
+            </button>
+          </div>
         </div>
       </div>
 

@@ -45,11 +45,10 @@ for (const line of lines) {
 const DOMAINS = {
   identity: {
     title: "1 — Identity, auth & roles",
-    desc: "Login, profile, role assignment, presence. Fetch together on auth verify — not with project/task lists.",
+    desc: "Login, profile, role assignment, auth index. Fetch together on auth verify — not with project/task lists or activity feeds.",
     entities: [
       "MEMBERS",
       "USER_PROFILES",
-      "MEMBER_PRESENCE",
       "MEMBER_AUTH_INDEX",
       "ROLES",
       "MEMBER_ROLES",
@@ -219,23 +218,23 @@ const domainOverview = `flowchart LR
   d1 --> d6
   d5 --> d6
   d6 --> d7
-  d1 --> d7`;
+  d7 -.->|list trackingStatus| d1`;
 
 let out = `## Entity diagram
 
-> **Nothing removed from this document.** All **42** collections, every field block, and all **${rels.length}** relationships from the previous single diagram are kept. They are split into **seven domain diagrams** (top-to-bottom layout) so Mermaid does not stack collections on top of each other, plus a domain map for bandwidth planning.
+> **41** Firestore collections are documented (\`member_presence\` removed — tracking from \`activity_sessions\` only). Field blocks and **${rels.length}** relationships are split into **seven domain diagrams** (top-to-bottom layout), plus a domain map for bandwidth planning. See \`docs/migration-remove-member-presence.md\`.
 
 ### Diagram index
 
 | # | Domain | Collections | When to load together |
 |---|--------|-------------|------------------------|
-| 1 | [Identity & roles](#diagram-1--identity-auth--roles) | 7 | Auth verify, \`GET /members/current\`, presence |
+| 1 | [Identity & roles](#diagram-1--identity-auth--roles) | 6 | Auth verify, \`GET /members/current\` |
 | 2 | [Invites](#diagram-2--invites--pre-provision) | 5 + stubs | Invite admin, registration |
 | 3 | [Member HR](#diagram-3--member-hr--profile-extensions) | 9 + stub | Member profile modal only |
 | 4 | [Teams & tree](#diagram-4--teams--member-tree) | 4 + stub | Tree / visibility routes |
 | 5 | [Clients](#diagram-5--clients) | 4 + stubs | Client enriched list / edit |
 | 6 | [Projects & tasks](#diagram-6--projects-tasks--team-links) | 9 + stubs | Per-project workspace |
-| 7 | [Activity](#diagram-7--activity-tracking-runtime) | 4 + stub | Tracking session & feed |
+| 7 | [Activity](#diagram-7--activity-tracking-runtime) | 4 + stub | Timer session, feed, live tracking status |
 
 ### Domain map (read order / bandwidth)
 
@@ -249,14 +248,14 @@ ${domainOverview}
 
 | Screen / flow | Prefer these collections | Avoid loading at the same time |
 |---------------|--------------------------|--------------------------------|
-| Login bootstrap | \`member_auth_index\`, \`members\`, \`member_roles\`, \`roles\`, \`User_profiles\`, \`member_presence\` | \`activity_*\`, full \`tasks\`, all \`members\` (500) |
-| Members list | \`members\` (capped), \`member_presence\`, enrich roles/teams in batch | \`activity_screenshots\`, per-member \`employment\` |
+| Login bootstrap | \`member_auth_index\`, \`members\`, \`member_roles\`, \`roles\`, \`User_profiles\` | \`activity_*\`, full \`tasks\`, all \`members\` (500) |
+| Members list | \`members\` (capped), open \`activity_sessions\` index, roles/teams batch | Per-member session queries, \`activity_screenshots\`, \`employment\` |
 | Member manage modal | \`members\` + profile service tables (§3) | Org-wide \`projects\`, \`tasks\` |
 | Projects / tasks UI | \`projects\`, \`project_members\`, \`tasks\` **filtered by project_id** | All members, activity feed |
 | Activity feed | \`activity_sessions\`, \`activity_screenshots\` / logs **for one member** | \`GET /api/members\` repeat polling |
 | Client edit | \`clients\`, \`client_budgets\`, \`client_invoicing\`, \`client_projects\` | Unrelated member HR rows |
 
-**List enrichment** (\`GET /api/members\`): merges \`member_presence\` and denormalized \`role\` / \`role_name\` on read — still backed by FK tables in §1–2, not extra subcollections.
+**List enrichment** (\`GET /api/members\`): \`enrichMembersWithSessionStatus\` from open \`activity_sessions\`; roles/teams from FK tables in §1–2.
 
 `;
 

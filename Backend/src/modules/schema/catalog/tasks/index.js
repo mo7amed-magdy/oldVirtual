@@ -65,6 +65,24 @@ export const taskSchemas = [
     },
   },
   {
+    key: "task-time-tracking",
+    collection: "task_time_tracking",
+    fields: {
+      id: "uuid",
+      task_id: "uuid",
+      user_id: "uuid",
+      project_id: "uuid",
+      active_seconds: "int",
+      idle_seconds: "int",
+      started_at: "timestamp",
+      last_activity_at: "timestamp",
+      session_id: "uuid",
+      review_notes: "text",
+      created_at: "timestamp",
+      updated_at: "timestamp",
+    },
+  },
+  {
     key: "task-hours",
     collection: "task_hours",
     fields: {

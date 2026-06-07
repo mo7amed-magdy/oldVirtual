@@ -102,6 +102,7 @@ export function RequestAccessCard({ isDark, isActive, onBackToLogin }: RequestAc
               onChange={(e) => setRequestName(e.target.value)}
               className={cn("h-12 w-full rounded-lg px-4 text-sm outline-none", u.input)}
               placeholder="Full name"
+              aria-label="Full name"
               autoComplete="name"
               required
             />
@@ -111,6 +112,7 @@ export function RequestAccessCard({ isDark, isActive, onBackToLogin }: RequestAc
               onChange={(e) => setRequestEmail(e.target.value)}
               className={cn("h-12 w-full rounded-lg px-4 text-sm outline-none", u.input)}
               placeholder="Email"
+              aria-label="Email"
               autoComplete="email"
               required
             />
@@ -120,6 +122,7 @@ export function RequestAccessCard({ isDark, isActive, onBackToLogin }: RequestAc
               onChange={(e) => setRequestMobile(e.target.value)}
               className={cn("h-12 w-full rounded-lg px-4 text-sm outline-none", u.input)}
               placeholder="Mobile number"
+              aria-label="Mobile number"
               autoComplete="tel"
               required
             />

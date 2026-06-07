@@ -1,17 +1,17 @@
 //components/activity/screenshots.tsx
 "use client"
 
-import { useState, useMemo } from "react"
+import { useState, useMemo, useEffect, useRef } from "react"
 import { useActivityFeed } from "@/hooks/use-activity-feed"
+import {
+  getCachedScreenshotImage,
+  loadScreenshotImage,
+} from "@/lib/activity/screenshot-image-cache"
 import { ActivityEmptyState } from "./activity-empty-state"
+import { useActivityShell, useActivityShellRegistration } from "./activity-shell-context"
 import { motion, AnimatePresence } from "framer-motion"
 import {
-  Calendar,
-  ChevronLeft,
-  ChevronRight,
   Download,
-  Grid3X3,
-  List,
   Monitor,
   Search,
   Maximize2,
@@ -25,18 +25,19 @@ import {
   Target,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { usePageSearch } from "@/components/layout"
 
 export interface Screenshot {
   id: string
   member: string
   avatar: string
   project: string
+  capturedAt?: string
   timestamp: string
   time: string
   activityLevel: number
   activeApp: string
   imageData?: string
+  hasImage?: boolean
   pageTitle?: string
   memberId?: string
 }
@@ -309,6 +310,59 @@ function BenchmarksSection({ data }: { data: Screenshot[] }) {
   )
 }
 
+function ScreenshotThumbnail({
+  screenshot,
+  className,
+}: {
+  screenshot: Screenshot
+  className?: string
+}) {
+  const rootRef = useRef<HTMLDivElement>(null)
+  const [src, setSrc] = useState<string | null>(
+    () => screenshot.imageData ?? getCachedScreenshotImage(screenshot.id) ?? null,
+  )
+  const [loading, setLoading] = useState(false)
+  const mayHaveImage = screenshot.hasImage !== false
+
+  useEffect(() => {
+    if (src || !mayHaveImage) return
+    const node = rootRef.current
+    if (!node) return
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0]
+        if (!entry?.isIntersecting) return
+        observer.disconnect()
+        setLoading(true)
+        void loadScreenshotImage(screenshot.id).then((url) => {
+          if (url) setSrc(url)
+          setLoading(false)
+        })
+      },
+      { rootMargin: "120px", threshold: 0.05 },
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [mayHaveImage, screenshot.id, src])
+
+  return (
+    <div ref={rootRef} className={cn("relative aspect-video bg-linear-to-br from-slate-100 to-slate-200", className)}>
+      {src ? (
+        <img src={src} alt="" className="absolute inset-0 h-full w-full object-cover object-top" />
+      ) : loading ? (
+        <div className="absolute inset-0 flex items-center justify-center bg-slate-100">
+          <div className="h-6 w-6 animate-spin rounded-full border-2 border-slate-300 border-t-slate-500" />
+        </div>
+      ) : (
+        <div className="absolute inset-0 flex items-center justify-center">
+          <Monitor className="w-10 h-10 text-slate-300" />
+        </div>
+      )}
+    </div>
+  )
+}
+
 const insightCards = [
   { id: "work-time", icon: <BarChart2 className="w-4 h-4" />, title: "WORK TIME CLASSIFICATION", Component: WorkTimeSection },
   { id: "focus-time", icon: <Focus className="w-4 h-4" />, title: "FOCUS TIME", Component: FocusTimeSection },
@@ -317,148 +371,126 @@ const insightCards = [
 ]
 
 export function ActivityScreenshots() {
-  const { query: searchQuery, setQuery: setSearchQuery } = usePageSearch()
-  const [viewMode, setViewMode] = useState<"grid" | "list">("grid")
+  const {
+    day,
+    searchQuery,
+    viewMode,
+  } = useActivityShell()
   const [selectedScreenshot, setSelectedScreenshot] = useState<Screenshot | null>(null)
-  const [selectedMemberId, setSelectedMemberId] = useState("all")
-  const { data: liveRows, members: liveMembers, loading, disabledReason } = useActivityFeed<Screenshot[]>(
-    "screenshots",
-    selectedMemberId,
-  )
+  const { data: liveRows, loading, error, disabledReason, reload } = useActivityFeed<Screenshot[]>("screenshots", {
+    day: day.dayKey,
+  })
+  const [modalImageData, setModalImageData] = useState<string | null>(null)
+  const [modalImageLoading, setModalImageLoading] = useState(false)
 
-  const filteredScreenshots = liveRows ?? []
-  const memberOptions = [
-    { id: "all", name: "All members" },
-    ...liveMembers.map((m) => ({ id: m.id, name: m.name })),
-  ]
-  const memberFiltered =
-    selectedMemberId === "all"
-      ? filteredScreenshots
-      : filteredScreenshots.filter(
-          (s) =>
-            s.memberId === selectedMemberId ||
-            s.member === liveMembers.find((m) => m.id === selectedMemberId)?.name,
-        )
+  useActivityShellRegistration({
+    onRefresh: () => {
+      void reload()
+    },
+  })
+
+  useEffect(() => {
+    if (!selectedScreenshot) {
+      setModalImageData(null)
+      setModalImageLoading(false)
+      return
+    }
+    const cached =
+      selectedScreenshot.imageData ?? getCachedScreenshotImage(selectedScreenshot.id) ?? null
+    if (cached) {
+      setModalImageData(cached)
+      setModalImageLoading(false)
+      return
+    }
+    if (selectedScreenshot.hasImage === false) {
+      setModalImageData(null)
+      setModalImageLoading(false)
+      return
+    }
+    let cancelled = false
+    setModalImageLoading(true)
+    setModalImageData(null)
+    void loadScreenshotImage(selectedScreenshot.id).then((url) => {
+      if (cancelled) return
+      setModalImageData(url)
+      setModalImageLoading(false)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [selectedScreenshot])
+
+  const allScreenshots = liveRows ?? []
 
   const searchLower = searchQuery.trim().toLowerCase()
   const displayScreenshots = searchLower
-    ? memberFiltered.filter(
+    ? allScreenshots.filter(
         (s) =>
           s.project.toLowerCase().includes(searchLower) ||
           s.activeApp.toLowerCase().includes(searchLower) ||
           s.member.toLowerCase().includes(searchLower) ||
           (s.pageTitle?.toLowerCase().includes(searchLower) ?? false),
       )
-    : memberFiltered
+    : allScreenshots
+
+  const hasDayData = allScreenshots.length > 0
+  const showDayEmpty = !loading && !disabledReason && !hasDayData
+  const showSearchEmpty = !loading && hasDayData && displayScreenshots.length === 0
+  const showInsights = !loading && hasDayData && !disabledReason
 
   return (
-    <div className="p-6 space-y-6">
-      <motion.div
-        initial={{ opacity: 0, y: -20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
-      >
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800">Screenshots</h1>
-          <p className="text-slate-500 mt-1">
-            Task-time screen capture (not enabled). Activity levels use presence in the app.
-          </p>
-        </div>
-        <button className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors self-start">
-          <Download className="w-4 h-4" />
-          Export
-        </button>
-      </motion.div>
-
-      {/* Insight Sections */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.05 }}
-        className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
-      >
-        {insightCards.map(({ id, icon, title, Component }, i) => (
-          <motion.div
-            key={id}
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.05 + i * 0.07 }}
-            className="bg-white rounded-xl border border-slate-100 shadow-sm p-4 flex flex-col gap-3"
-          >
-            <div className="flex items-center gap-2">
-              <span className="text-slate-400">{icon}</span>
-              <span className="text-[10px] font-semibold tracking-widest uppercase text-slate-400">{title}</span>
-            </div>
-            <Component data={displayScreenshots} />
-          </motion.div>
-        ))}
-      </motion.div>
-
-      {/* Filters Bar */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.1 }}
-        className="bg-white rounded-xl border border-slate-100 shadow-sm p-4"
-      >
-        <div className="flex flex-col lg:flex-row gap-4">
-          <div className="flex items-center gap-2">
-            <button className="p-2 hover:bg-slate-100 rounded-lg transition-colors">
-              <ChevronLeft className="w-5 h-5 text-slate-600" />
-            </button>
-            <button className="flex items-center gap-2 px-3 py-2 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors">
-              <Calendar className="w-4 h-4 text-slate-600" />
-              <span className="text-sm font-medium text-slate-700">January 15, 2024</span>
-            </button>
-            <button className="p-2 hover:bg-slate-100 rounded-lg transition-colors">
-              <ChevronRight className="w-5 h-5 text-slate-600" />
-            </button>
-          </div>
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by project or app..."
-              className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#22C55E]/20 focus:border-[#22C55E]"
-            />
-          </div>
-          <select
-            value={selectedMemberId}
-            onChange={(e) => setSelectedMemberId(e.target.value)}
-            className="px-4 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#22C55E]/20 focus:border-[#22C55E]"
-          >
-            {memberOptions.map((m) => (
-              <option key={m.id} value={m.id}>{m.name}</option>
-            ))}
-          </select>
-          {loading ? <span className="text-xs text-slate-400 self-center">Loading…</span> : null}
-          <div className="flex items-center bg-slate-100 rounded-lg p-1">
-            <button
-              onClick={() => setViewMode("grid")}
-              className={cn("p-2 rounded-md transition-colors", viewMode === "grid" ? "bg-white shadow-sm text-slate-800" : "text-slate-500")}
+    <>
+      {/* Insight Sections — only when the selected day has captures */}
+      {showInsights ? (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.05 }}
+          className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
+        >
+          {insightCards.map(({ id, icon, title, Component }, i) => (
+            <motion.div
+              key={id}
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.05 + i * 0.07 }}
+              className="bg-white rounded-xl border border-slate-100 shadow-sm p-4 flex flex-col gap-3"
             >
-              <Grid3X3 className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => setViewMode("list")}
-              className={cn("p-2 rounded-md transition-colors", viewMode === "list" ? "bg-white shadow-sm text-slate-800" : "text-slate-500")}
-            >
-              <List className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      </motion.div>
+              <div className="flex items-center gap-2">
+                <span className="text-slate-400">{icon}</span>
+                <span className="text-[10px] font-semibold tracking-widest uppercase text-slate-400">{title}</span>
+              </div>
+              <Component data={displayScreenshots} />
+            </motion.div>
+          ))}
+        </motion.div>
+      ) : null}
 
-      {!loading && displayScreenshots.length === 0 ? (
+      {error ? (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          {error}
+        </div>
+      ) : null}
+
+      {!loading && disabledReason ? (
         <ActivityEmptyState
           title="Screenshot capture is off"
-          description={
-            disabledReason ??
-            "Screen captures will be tied to task tracking when that feature ships. For now, activity levels come from mouse and keyboard presence while you work in the app."
-          }
+          description={disabledReason}
         />
+      ) : null}
+
+      {showDayEmpty ? (
+        <div className="flex flex-col items-center justify-center rounded-xl bg-slate-50 py-24 text-center">
+          <Monitor className="mb-4 h-14 w-14 text-slate-300" strokeWidth={1.25} />
+          <p className="text-base font-medium text-slate-600">No screenshots for this day</p>
+        </div>
+      ) : null}
+
+      {showSearchEmpty ? (
+        <div className="flex flex-col items-center justify-center rounded-xl bg-slate-50 py-16 text-center">
+          <Search className="mb-3 h-10 w-10 text-slate-300" />
+          <p className="text-sm font-medium text-slate-600">No screenshots match your search</p>
+        </div>
       ) : null}
 
       {/* Screenshots Grid/List */}
@@ -479,25 +511,22 @@ export function ActivityScreenshots() {
               className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden group cursor-pointer"
               onClick={() => setSelectedScreenshot(screenshot)}
             >
-              <div className="relative aspect-video bg-linear-to-br from-slate-100 to-slate-200">
-                {screenshot.imageData ? (
-                  <img
-                    src={screenshot.imageData}
-                    alt=""
-                    className="absolute inset-0 h-full w-full object-cover object-top"
-                  />
-                ) : (
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    <Monitor className="w-12 h-12 text-slate-300" />
+              <div className="relative">
+                <ScreenshotThumbnail screenshot={screenshot} />
+                <div className="pointer-events-none absolute inset-0">
+                  <div className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition-opacity group-hover:opacity-100">
+                    <Maximize2 className="h-8 w-8 text-white" />
                   </div>
-                )}
-                <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                  <Maximize2 className="w-8 h-8 text-white" />
-                </div>
-                <div className="absolute top-2 right-2">
-                  <span className={cn("inline-flex items-center px-2 py-1 rounded-full text-xs font-bold text-white", getScreenshotActivityColor(screenshot.activityLevel))}>
-                    {screenshot.activityLevel}%
-                  </span>
+                  <div className="absolute top-2 right-2">
+                    <span
+                      className={cn(
+                        "inline-flex items-center rounded-full px-2 py-1 text-xs font-bold text-white",
+                        getScreenshotActivityColor(screenshot.activityLevel),
+                      )}
+                    >
+                      {screenshot.activityLevel}%
+                    </span>
+                  </div>
                 </div>
               </div>
               <div className="p-4">
@@ -608,8 +637,22 @@ export function ActivityScreenshots() {
                   <X className="w-5 h-5 text-slate-500" />
                 </button>
               </div>
-              <div className="aspect-video bg-linear-to-br from-slate-100 to-slate-200 flex items-center justify-center">
-                <Monitor className="w-24 h-24 text-slate-300" />
+              <div className="relative aspect-video bg-linear-to-br from-slate-100 to-slate-200">
+                {modalImageLoading ? (
+                  <div className="absolute inset-0 flex items-center justify-center text-sm text-slate-500">
+                    Loading image…
+                  </div>
+                ) : modalImageData ? (
+                  <img
+                    src={modalImageData}
+                    alt=""
+                    className="absolute inset-0 h-full w-full object-contain bg-slate-900"
+                  />
+                ) : (
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <Monitor className="w-24 h-24 text-slate-300" />
+                  </div>
+                )}
               </div>
               <div className="p-4 bg-slate-50 flex items-center justify-between">
                 <div className="flex items-center gap-6">
@@ -641,7 +684,7 @@ export function ActivityScreenshots() {
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+    </>
   )
 }
 

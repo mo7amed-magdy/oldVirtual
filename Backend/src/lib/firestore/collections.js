@@ -4,7 +4,6 @@
  */
 export const COLLECTIONS = Object.freeze({
   members: "members",
-  memberPresence: "member_presence",
   memberAuthIndex: "member_auth_index",
   memberRoles: "member_roles",
   memberOnboarding: "member_onboarding",
@@ -35,7 +34,6 @@ export const INVALID_MEMBER_SUBCOLLECTIONS = Object.freeze([
   COLLECTIONS.memberTreeCache,
   COLLECTIONS.members,
   COLLECTIONS.systemMeta,
-  COLLECTIONS.memberPresence,
 ]);
 
 /**

@@ -70,11 +70,13 @@ export function CompleteRegistrationGate() {
       </p>
       <div>
         <label
+          htmlFor="vt-registration-password"
           className={cn("mb-1 block text-xs font-semibold uppercase tracking-wide", isDark ? "text-slate-500" : "text-slate-500")}
         >
           New password
         </label>
         <input
+          id="vt-registration-password"
           type="password"
           required
           minLength={6}
@@ -90,11 +92,13 @@ export function CompleteRegistrationGate() {
       </div>
       <div>
         <label
+          htmlFor="vt-registration-confirm-password"
           className={cn("mb-1 block text-xs font-semibold uppercase tracking-wide", isDark ? "text-slate-500" : "text-slate-500")}
         >
           Confirm password
         </label>
         <input
+          id="vt-registration-confirm-password"
           type="password"
           required
           minLength={6}

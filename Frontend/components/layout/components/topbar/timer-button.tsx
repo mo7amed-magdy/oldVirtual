@@ -1,17 +1,17 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { createPortal } from "react-dom"
 import { motion, AnimatePresence } from "framer-motion"
 import { Timer, Play, ChevronUp } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/components/providers/theme-context"
 import { useActivityTracking } from "@/components/activity/activity-tracking-context"
+import { useAgentStatus } from "@/components/activity/agent-status-context"
 import { dark, light } from "@/constants/ui/topbar"
+import { AGENT_TIMER_BLOCKED_EVENT } from "@/lib/activity/agent-timer-gate"
 import { setTimerTask } from "@/lib/activity/timer-task-storage"
-import { getCapturePreference } from "@/lib/activity/capture-preferences"
-import { isScreenCaptureActive } from "@/lib/activity/screen-capture"
-import { ScreenCaptureConsentDialog } from "@/components/activity/screen-capture-consent-dialog"
+import { openAgentAuthPage } from "@/lib/activity/local-agent"
 import { NotifyToastHost } from "../../toasts/notify-toast-host"
 import { PipTimerWidget } from "./pip-timer-widget"
 import { useDocumentPip } from "../../hooks/use-document-pip"
@@ -24,58 +24,54 @@ interface TimerButtonProps {
 export function TimerButton({ isCollapsed = false, selectedTaskForTimer }: TimerButtonProps) {
   const { isDark } = useTheme()
   const t = isDark ? dark : light
-  const { phase, activeSeconds, isTimerRunning, isScreenRecording, startTracking, resumeTracking, toggleTimer, requestScreenCaptureForTimer } =
+  const { phase, activeSeconds, isTimerRunning, isAgentCapturing, taskLimitSeconds, startTracking, resumeTracking, toggleTimer } =
     useActivityTracking()
+  const { isLocalAgentRunning, isAgentLinked, authPort, canStartTimer } = useAgentStatus()
 
-  const [showCaptureDialog, setShowCaptureDialog] = useState(false)
-  const [pendingTimerAction, setPendingTimerAction] = useState<"start" | "resume" | null>(null)
   const [showTimerTooltip, setShowTimerTooltip] = useState(false)
+  const [pipNotice, setPipNotice] = useState<string | null>(null)
 
   const {
     showPopup,
     pipContainer,
-    pipNotice,
-    setPipNotice,
+    setPipNotice: setPipHookNotice,
     isTimerPopupOpen,
     openTimerPopup,
     closeTimerPopup,
   } = useDocumentPip({ selectedTaskForTimer })
+
+  function showNotice(message: string) {
+    setPipNotice(message)
+    setPipHookNotice(message)
+  }
 
   function fmt(s: number) {
     const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60
     return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`
   }
 
-  async function beginTimerSession(action: "start" | "resume"): Promise<void> {
-    if (action === "start") await startTracking()
-    else await resumeTracking()
+  useEffect(() => {
+    function onAgentBlocked(e: Event) {
+      const message = (e as CustomEvent<{ message: string }>).detail?.message
+      if (message) showNotice(message)
+    }
+    window.addEventListener(AGENT_TIMER_BLOCKED_EVENT, onAgentBlocked)
+    return () => window.removeEventListener(AGENT_TIMER_BLOCKED_EVENT, onAgentBlocked)
+  }, [])
+
+  async function beginTimerSession(action: "start" | "resume"): Promise<boolean> {
+    const ok = action === "start" ? await startTracking() : await resumeTracking()
+    if (!ok) return false
     await openTimerPopup()
+    return true
   }
 
-  async function maybeRequestCapture(): Promise<void> {
-    if (isScreenCaptureActive()) return
-    const pref = getCapturePreference()
-    if (pref === "never") return
-    if (pref === "always") {
-      await requestScreenCaptureForTimer()
-    }
-  }
-
-  async function proceedAfterCaptureChoice(enableCapture: boolean): Promise<void> {
-    const action = pendingTimerAction
-    setShowCaptureDialog(false)
-    setPendingTimerAction(null)
-    if (!action) return
-
-    if (enableCapture) {
-      const result = await requestScreenCaptureForTimer()
-      if (!result.ok && result.reason) {
-        setPipNotice(result.reason)
-      }
-    }
-
-    await beginTimerSession(action)
-  }
+  const tooltipKind =
+    showTimerTooltip && !canStartTimer && (phase === "online" || phase === "idle")
+      ? "agent-required"
+      : showTimerTooltip && phase === "idle" && activeSeconds > 0
+        ? "idle"
+        : null
 
   async function handleTimerClick() {
     if (isTimerPopupOpen()) {
@@ -84,34 +80,20 @@ export function TimerButton({ isCollapsed = false, selectedTaskForTimer }: Timer
     }
 
     if (!selectedTaskForTimer) {
-      setPipNotice("Please select a task from the sidebar before starting the timer.")
+      showNotice("Please select a task from the sidebar before starting the timer.")
       return
     }
 
     setTimerTask(selectedTaskForTimer)
 
-    if (phase === "online") {
-      const pref = getCapturePreference()
-      if (pref === "ask" && !isScreenCaptureActive()) {
-        setPendingTimerAction("start")
-        setShowCaptureDialog(true)
-        return
+    if (phase === "online" || phase === "idle") {
+      const started = await beginTimerSession(phase === "online" ? "start" : "resume")
+      if (!started && isLocalAgentRunning && !isAgentLinked) {
+        openAgentAuthPage(window.location.origin, authPort)
       }
-      await maybeRequestCapture()
-      await beginTimerSession("start")
       return
     }
-    if (phase === "idle") {
-      const pref = getCapturePreference()
-      if (pref === "ask" && !isScreenCaptureActive()) {
-        setPendingTimerAction("resume")
-        setShowCaptureDialog(true)
-        return
-      }
-      await maybeRequestCapture()
-      await beginTimerSession("resume")
-      return
-    }
+
     await openTimerPopup()
   }
 
@@ -122,9 +104,10 @@ export function TimerButton({ isCollapsed = false, selectedTaskForTimer }: Timer
         onMouseEnter={() => setShowTimerTooltip(true)}
         onMouseLeave={() => setShowTimerTooltip(false)}
       >
-        <AnimatePresence>
-          {showTimerTooltip && phase === "idle" && activeSeconds > 0 && (
+        <AnimatePresence mode="wait">
+          {tooltipKind === "idle" && (
             <motion.div
+              key="timer-tooltip-idle"
               initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.12 }}
               className={cn("absolute top-full mt-2 left-1/2 -translate-x-1/2 text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap shadow-lg z-50 pointer-events-none", t.timerTooltip)}
@@ -133,14 +116,28 @@ export function TimerButton({ isCollapsed = false, selectedTaskForTimer }: Timer
               <span className={cn("absolute bottom-full left-1/2 -translate-x-1/2 border-4 border-transparent", t.timerArrow)} />
             </motion.div>
           )}
+          {tooltipKind === "agent-required" && (
+            <motion.div
+              key="timer-tooltip-agent"
+              initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 4 }}
+              transition={{ duration: 0.12 }}
+              className={cn("absolute bottom-full mb-2 left-1/2 -translate-x-1/2 text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap shadow-lg z-50 pointer-events-none max-w-[220px] text-center", t.timerTooltip)}
+            >
+              Agent required — run Python-App-Extension
+              <span className={cn("absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent", t.timerArrow)} />
+            </motion.div>
+          )}
         </AnimatePresence>
 
         <motion.button
           whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
           onClick={handleTimerClick}
+          disabled={!isTimerRunning && !selectedTaskForTimer}
           className={cn(
             "relative flex items-center font-bold text-sm text-white rounded-xl overflow-hidden transition-shadow",
             isCollapsed ? "p-2.5" : "gap-2 px-4 py-2",
+            !isTimerRunning && !canStartTimer && selectedTaskForTimer && "opacity-70",
+            !isTimerRunning && !selectedTaskForTimer && "cursor-not-allowed opacity-50",
             isTimerRunning
               ? "bg-green-600 shadow-lg shadow-green-600/30 hover:bg-green-700"
               : isDark ? "shadow-lg shadow-[#4be277]/20" : "shadow-lg shadow-green-600/20"
@@ -150,10 +147,10 @@ export function TimerButton({ isCollapsed = false, selectedTaskForTimer }: Timer
             : undefined}
         >
           {isTimerRunning && !isCollapsed && <span className="w-2 h-2 rounded-full bg-white/80 animate-pulse shrink-0" />}
-          {isScreenRecording && !isCollapsed && (
-            <span className="flex items-center gap-1 rounded-md bg-red-500/90 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white shrink-0">
+          {isAgentCapturing && !isCollapsed && (
+            <span className="flex items-center gap-1 rounded-md bg-emerald-500/90 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white shrink-0">
               <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
-              Rec
+              Agent
             </span>
           )}
           {isTimerRunning
@@ -179,29 +176,22 @@ export function TimerButton({ isCollapsed = false, selectedTaskForTimer }: Timer
       {pipContainer && createPortal(
         <PipTimerWidget
           activeSeconds={activeSeconds}
+          taskLimitSeconds={taskLimitSeconds}
           isTimerRunning={isTimerRunning}
           isDark={isDark}
-          onToggle={() => void toggleTimer()}
-          onClose={closeTimerPopup}
+          onToggle={() => {
+            void toggleTimer()
+          }}
+          onMinimize={closeTimerPopup}
           taskName={selectedTaskForTimer?.title || "VirtualTracker OS Dashboard"}
         />,
         pipContainer
       )}
 
-      <ScreenCaptureConsentDialog
-        open={showCaptureDialog}
-        onOpenChange={(open) => {
-          setShowCaptureDialog(open)
-          if (!open) setPendingTimerAction(null)
-        }}
-        onEnable={() => void proceedAfterCaptureChoice(true)}
-        onSkip={() => void proceedAfterCaptureChoice(false)}
-      />
-
       <NotifyToastHost
         message={pipNotice}
         onDismiss={() => setPipNotice(null)}
-        title="Timer window blocked"
+        title="Timer"
         tone="error"
       />
     </>

@@ -3,7 +3,7 @@ import { ApiClient } from "./api-client.js";
 /**
  * Polls activity session for tray status only.
  * Screen capture and app/url ingest are task-timer features (not deployed).
- * Activity levels in the web app use /api/auth/presence (mouse/keyboard).
+ * Activity levels in the web app use activity_sessions (task timer).
  */
 export class ActivityTracker {
   /** @type {ApiClient} */

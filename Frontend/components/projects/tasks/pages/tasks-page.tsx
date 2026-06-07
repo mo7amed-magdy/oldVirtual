@@ -10,6 +10,7 @@ import {
   type ProjectTeamOption,
   type TaskHours,
 } from "@/lib/api"
+import { LIST_REFETCH_INTERVAL_MS } from "@/lib/config/firestore-throttle"
 import { getMembers } from "@/lib/api/members"
 import { getTeams } from "@/lib/api/teams"
 import { useAuth } from "@/components/providers/auth-context"
@@ -96,7 +97,7 @@ export function TasksPage() {
     },
     loadingKey: "tasks",
     staleMs: 60_000,
-    refetchIntervalMs: 50_000,
+    refetchIntervalMs: LIST_REFETCH_INTERVAL_MS,
     refetchOnVisibility: true,
     backgroundRefetchKeys: ["tasks"],
     initialData: { projects: [], tasks: [] },

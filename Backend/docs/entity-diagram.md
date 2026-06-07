@@ -20,7 +20,7 @@ Dedicated route modules live under `src/modules/*`; shared HTTP helpers under `s
 
 | Module | Path prefix | Implementation |
 |--------|-------------|----------------|
-| Auth | `/api/auth/*` | `src/modules/auth/routes.js` — verify, `User_profiles`, presence → `member_presence`, profile settings, avatar |
+| Auth | `/api/auth/*` | `src/modules/auth/routes.js` — verify, `User_profiles`, profile settings, avatar (no presence API) |
 | Members (compat) | `/api/members/*` | `src/modules/compat/routes.js` — list/CRUD, profile GET/PATCH, batch delete, SSE, `GET /members/current` |
 | Member invites | `/api/members/*`, `/api/public/invites/*` | `src/modules/members/routes/member-invites.routes.js` |
 | Member profile | `/api/members/:id/profile` | `src/modules/members/services/member-profile.service.js` |
@@ -29,29 +29,30 @@ Dedicated route modules live under `src/modules/*`; shared HTTP helpers under `s
 | Schema CRUD | `/api/{entity-key}`, `/api/schema/entities` | `src/modules/schema/routes.js` (catalog keys → Firestore collections) |
 | Clients | `/api/clients/*` | `src/modules/clients/routes.js`, `services/*` |
 | Projects | `/api/projects/*` | `src/modules/projects/routes.js` |
-| Activity | `/api/activity/*` | `src/modules/activity/routes.js` |
+| Activity | `/api/activity/*` | `src/modules/activity/routes.js`, `activity-session-status.js` |
+| Tasks (timer) | `/api/tasks/*` | `src/modules/tasks/routes.js` — task time tracking |
 | Compat bridges | `/api/invites`, `/api/member-invites`, `/api/organization-field-options` | `src/modules/compat/routes.js` |
 | Org bootstrap | (server start) | `src/bootstrap/entity-bootstrap.js` ← `index.js` |
 
-**Router order** (`src/app/handle-request.js`): auth → member invites → relationships → onboarding → activity → projects → clients → compat → schema CRUD.
+**Router order** (`src/app/handle-request.js`): auth → member invites → relationships → onboarding → activity → projects → clients → compat → tasks → schema CRUD.
 
 ---
 
 ## Entity diagram
 
-> **Nothing removed from this document.** All **42** collections, every field block, and all **58** relationships from the previous single diagram are kept. They are split into **seven domain diagrams** (top-to-bottom layout) so Mermaid does not stack collections on top of each other, plus a domain map for bandwidth planning.
+> **41** Firestore collections are documented ( **`member_presence` removed** — tracking status is derived from **`activity_sessions`** only). Field blocks and relationships are split into **seven domain diagrams** (top-to-bottom layout) so Mermaid does not stack collections on top of each other, plus a domain map for bandwidth planning. See `docs/migration-remove-member-presence.md` for the cutover notes.
 
 ### Diagram index
 
 | # | Domain | Collections | When to load together |
 |---|--------|-------------|------------------------|
-| 1 | [Identity & roles](#diagram-1--identity-auth--roles) | 7 | Auth verify, `GET /members/current`, presence |
+| 1 | [Identity & roles](#diagram-1--identity-auth--roles) | 6 | Auth verify, `GET /members/current` |
 | 2 | [Invites](#diagram-2--invites--pre-provision) | 5 + stubs | Invite admin, registration |
 | 3 | [Member HR](#diagram-3--member-hr--profile-extensions) | 9 + stub | Member profile modal only |
 | 4 | [Teams & tree](#diagram-4--teams--member-tree) | 4 + stub | Tree / visibility routes |
 | 5 | [Clients](#diagram-5--clients) | 4 + stubs | Client enriched list / edit |
 | 6 | [Projects & tasks](#diagram-6--projects-tasks--team-links) | 9 + stubs | Per-project workspace |
-| 7 | [Activity](#diagram-7--activity-tracking-runtime) | 4 + stub | Tracking session & feed |
+| 7 | [Activity](#diagram-7--activity-tracking-runtime) | 4 + stub | Timer session, feed, **live tracking status** |
 
 ### Domain map (read order / bandwidth)
 
@@ -91,25 +92,25 @@ flowchart LR
   d1 --> d6
   d5 --> d6
   d6 --> d7
-  d1 --> d7
+  d7 -.->|list trackingStatus| d1
 ```
 
 ### Bandwidth guidelines
 
 | Screen / flow | Prefer these collections | Avoid loading at the same time |
 |---------------|--------------------------|--------------------------------|
-| Login bootstrap | `member_auth_index`, `members`, `member_roles`, `roles`, `User_profiles`, `member_presence` | `activity_*`, full `tasks`, all `members` (500) |
-| Members list | `members` (capped), `member_presence`, enrich roles/teams in batch | `activity_screenshots`, per-member `employment` |
+| Login bootstrap | `member_auth_index`, `members`, `member_roles`, `roles`, `User_profiles` | `activity_*`, full `tasks`, all `members` (500) |
+| Members list | `members` (capped), **one** `activity_sessions` index read (open sessions), roles/teams batch | Per-member session queries, `activity_screenshots`, `employment` |
 | Member manage modal | `members` + profile service tables (§3) | Org-wide `projects`, `tasks` |
 | Projects / tasks UI | `projects`, `project_members`, `tasks` **filtered by project_id** | All members, activity feed |
 | Activity feed | `activity_sessions`, `activity_screenshots` / logs **for one member** | `GET /api/members` repeat polling |
 | Client edit | `clients`, `client_budgets`, `client_invoicing`, `client_projects` | Unrelated member HR rows |
 
-**List enrichment** (`GET /api/members`): merges `member_presence` and denormalized `role` / `role_name` on read — still backed by FK tables in §1–2, not extra subcollections.
+**List enrichment** (`GET /api/members`): `enrichMembersWithSessionStatus` (`activity-session-status.js`) sets `tracking_status` / `last_presence_at` from the member’s **open** `activity_sessions` row; roles/teams still come from FK tables in §1–2.
 
 ### Diagram 1 — Identity, auth & roles
 
-Login, profile, role assignment, presence. Fetch together on auth verify — not with project/task lists.
+Login, profile, role assignment, auth index. Fetch together on auth verify — not with project/task lists or activity feeds.
 
 ```mermaid
 erDiagram
@@ -133,6 +134,7 @@ erDiagram
     string created_by_uid
     uuid updated_by FK
     timestamp updated_at
+    timestamp profile_linked_records_at
   }
 
   USER_PROFILES {
@@ -141,14 +143,6 @@ erDiagram
     string photoURL
     boolean must_change_password
     timestamp updatedAt
-  }
-
-  MEMBER_PRESENCE {
-    string id PK
-    string member_id FK
-    string tracking_status
-    timestamp last_presence_at
-    timestamp profile_linked_records_at
   }
 
   MEMBER_AUTH_INDEX {
@@ -187,7 +181,6 @@ erDiagram
   }
 
   MEMBERS ||--o| USER_PROFILES : "firebase_uid = uid"
-  MEMBERS ||--o| MEMBER_PRESENCE : "doc id = member_id"
   MEMBER_AUTH_INDEX ||--|| MEMBERS : "one uid to one member"
   MEMBERS }o--o| ROLES : "role_id"
   MEMBERS ||--o{ MEMBER_ROLES : has
@@ -762,7 +755,7 @@ erDiagram
 
 ### Diagram 7 — Activity tracking (runtime)
 
-High-volume runtime data. Sessions + incremental events — never bundle screenshots into members SSE.
+**Single source of truth** for timer state and members-list **active / idle / offline** (no `member_presence`). High-volume runtime data: sessions + incremental events — never bundle screenshots into members SSE.
 
 ```mermaid
 erDiagram
@@ -771,6 +764,7 @@ erDiagram
   ACTIVITY_SESSIONS {
     uuid id PK
     uuid member_id FK
+    uuid task_id FK
     string status
     timestamp started_at
     timestamp ended_at
@@ -823,9 +817,9 @@ erDiagram
   ACTIVITY_SESSIONS ||--o{ ACTIVITY_URL_LOGS : logs
 ```
 
-> **Firestore collection names** match the diagram entities (snake_case plural). Exceptions: `USER_PROFILES` → `User_profiles`; `MEMBER_PRESENCE` / `MEMBER_AUTH_INDEX` use document id = `member_id` or `firebase_uid` respectively.
+> **Firestore collection names** match the diagram entities (snake_case plural). Exceptions: `USER_PROFILES` → `User_profiles`; `MEMBER_AUTH_INDEX` uses document id = `firebase_uid`.
 
-> **List/API enrichment:** `GET /api/members` merges `member_presence` onto each row (`tracking_status`, `last_presence_at`) and may surface mirrored `pay_rate`, `weekly_limit`, `role` from `pay_rates`, `limits`, and `member_roles` — those are not always the canonical storage location for assignments.
+> **List/API enrichment:** `GET /api/members` (`compat/routes.js`) calls `enrichMembersWithSessionStatus` so each row exposes `tracking_status` and `last_presence_at` **derived from open `activity_sessions`** (`activity-session-status.js`, stale threshold `ACTIVITY_SESSION_STALE_MS` in `config/activity-session.js`). Mirrored `pay_rate`, `weekly_limit`, `role` may still appear from `pay_rates`, `limits`, and `member_roles` — not always canonical storage.
 
 > **Denormalization (console / fast reads):** `members` carries `role_name` and `role` (display) next to `role_id`. Each `member_roles` row carries `role_name`, `member_name`, and `member_work_email` beside the foreign keys so the assignment is readable without joining `roles` or `members`. `syncMemberPrimaryRole` keeps these fields aligned when the primary role changes.
 > **Never nest** `employment`, `limits`, `pay_rates`, `time_settings`, etc. under `members/{id}/…`. See `src/lib/firestore/collections.js` (`INVALID_MEMBER_SUBCOLLECTIONS`).
@@ -888,7 +882,6 @@ Registered in `src/modules/schema/catalog/index.js` as `schemaEntities`. HTTP pa
 | Collection | Handled by |
 |------------|------------|
 | `User_profiles` | `auth/routes.js`, `profile-sync.js` |
-| `member_presence` | `members/services/member-presence.service.js`, auth/activity presence |
 | `member_auth_index` | `members/services/member-dedupe.js`, `ensure-member-from-auth.js` |
 | `pending_auth_members`, `pending_auth_projects` | `members/routes/member-invites.routes.js` |
 | `access_requests` | `auth/routes.js` |
@@ -911,6 +904,7 @@ Assignment and role data must not be duplicated on `members` documents. List vie
 |---------|----------------------|---------------------|
 | Primary role | `member_roles` + `roles.name` | `role` / `role_name` |
 | Teams | `team_members` + `teams.name` | `teams[]` |
+| Live tracking status | `activity_sessions` (open, `ended_at` null) | `tracking_status`, `last_presence_at` on list row |
 | Projects | `project_members` | project count / ids |
 | Invite projects | `invite_projects` | invite `project_count` (FK preferred over CSV) |
 | Pre-provision projects | `pending_auth_projects` → promoted to `project_members` | pending invite rows |
@@ -947,7 +941,6 @@ Assignment and role data must not be duplicated on `members` documents. List vie
 | `access_requests` | `on_demand` | Public access-request form |
 | `roles` | `org_seed` | Default Admin/Manager/Employee/Viewer/Client/User |
 | `member_roles` | `member_ensure` | |
-| `member_presence` | `member_ensure` | `tracking_status`, `last_presence_at`, bootstrap flags |
 | `member_auth_index` | `auth_flow` | `firebase_uid` → `members.id` |
 | `member_onboarding` | `member_ensure` | |
 | `invites` | `on_demand` | |
@@ -979,7 +972,7 @@ Assignment and role data must not be duplicated on `members` documents. List vie
 | `task_subtasks` | `on_demand` | |
 | `task_comments` | `on_demand` | |
 | `task_attachments` | `on_demand` | |
-| `activity_sessions` | `runtime` | |
+| `activity_sessions` | `runtime` | **SSOT** for timer + members-list active/idle/offline |
 | `activity_screenshots` | `runtime` | Ingest disabled unless env flags set |
 | `activity_app_logs` | `runtime` | |
 | `activity_url_logs` | `runtime` | |
@@ -998,9 +991,18 @@ Assignment and role data must not be duplicated on `members` documents. List vie
 
 **Server startup** (`index.js` → `src/bootstrap/entity-bootstrap.js`): seeds `roles`, lookups, `members_field_data` options, `member_relationships` (if empty), writes `system_meta/entity_bootstrap`.
 
-**Auth verify** (`src/modules/members/services/ensure-member-linked-records.js`): org bootstrap + `members` row + `member_auth_index` + dedupe + `member_presence.profile_linked_records_at` + `ensureMemberScopedEntities` (`employment`, `pay_rates`, `time_settings`, `limits`, `member_onboarding`, `member_tree_cache`).
+**Auth verify** (`src/modules/members/services/ensure-member-linked-records.js`): org bootstrap + `members` row + `member_auth_index` + dedupe + `members.profile_linked_records_at` (bootstrap marker) + `ensureMemberScopedEntities` (`employment`, `pay_rates`, `time_settings`, `limits`, `member_onboarding`, `member_tree_cache`).
 
-**Presence:** `POST /api/auth/presence` and activity session routes write `member_presence` (`tracking_status`, `last_presence_at`). Legacy fields on `members` are migrated off via `migrateLegacyPresenceOffMember`.
+**Tracking & online status (session-only):**
+
+| Concern | Implementation |
+|---------|----------------|
+| Storage | `activity_sessions` only (`ended_at` null = open) |
+| Writes | `POST /api/activity/session` — `start`, `idle`, `resume`, `stop`, `sync` (periodic counters) |
+| Removed | `POST /api/auth/presence`, collection `member_presence`, `member-presence.service.js` |
+| Members list read | `buildOpenSessionIndex` + `effectiveTrackingStatusFromSession` in `activity-session-status.js` |
+| Stale timeout | `ACTIVITY_SESSION_STALE_MS` (default 120000) — env in `Backend/.env` |
+| Admin “can track” | `time_settings.able_to_track_time` (not a presence row) |
 
 **One Firebase user → one member:** canonical map is `member_auth_index/{firebase_uid}` → `members.id` (verify runs `dedupeMembersForFirebaseUid`). `members.firebase_uid` is still written for queries and legacy compat.
 
@@ -1020,7 +1022,7 @@ Service: `src/modules/members/services/member-profile.service.js`
 
 **Delete cascade** (`deleteMemberProfileData` + `cascadeDeleteMemberRelations`):
 
-`employment`, `pay_rates`, `time_settings`, `limits`, `member_roles`, `team_members`, `project_members`, `member_onboarding`, `members_field_data` (snapshots), then `members` document.
+`employment`, `pay_rates`, `time_settings`, `limits`, `member_roles`, `team_members`, `project_members`, `member_onboarding`, `activity_sessions`, `members_field_data` (snapshots), then `members` document.
 
 ---
 
@@ -1037,7 +1039,7 @@ Service: `src/modules/members/services/member-profile.service.js`
 | Pay & bill | Pay rate, pay period, approval | `pay_rates.*` + `members.pay_rate` | Hourly mirrored on member |
 | Work limits | Weekly / daily limit | `limits` + `members.weekly_limit` | `limit_type` = weekly \| daily |
 | Work limits | Work days, disable specific days | `time_settings.work_days`, `disable_tracking_specific_days` | Weekday indices 0–6 |
-| Settings | Track / idle / manual / approval | `time_settings.*`; tracking flag → `member_presence.tracking_status` | |
+| Settings | Track / idle / manual / approval | `time_settings.*` (`able_to_track_time`, idle timeout, etc.) | Live active/idle comes from `activity_sessions`, not stored here |
 | (backup) | Full form JSON | `members_field_data` (`type=memberFormSnapshot`) | Per `memberDocId` |
 
 ---
@@ -1128,18 +1130,31 @@ Service: `src/modules/clients/services/client-service.js`, `budget-logic.js`, `i
 
 | Collection | Purpose |
 |------------|---------|
-| `activity_sessions` | Timer session (`active` / `idle` / `stopped`), seconds tallies |
+| `activity_sessions` | **SSOT** — timer (`status`: `active` \| `idle` \| `stopped`), `active_seconds`, `idle_seconds`, optional `task_id`; open session = `ended_at` null |
 | `activity_screenshots` | Thumbnails (`image_data`, `app_name`, `page_title`, `activity_level`) |
 | `activity_app_logs` | App usage segments per session |
 | `activity_url_logs` | URL visits per session |
 
+**Status shown on Members / dashboard** (read path, not separate presence collection):
+
+| API `trackingStatus` | Rule |
+|----------------------|------|
+| `active` | Open session, `status === active`, `updated_at` within stale window |
+| `idle` | Open session, `status === idle`, still fresh |
+| `offline` | No open session, or session stale / `stopped` with `ended_at` set |
+
+Implementation: `src/modules/activity/activity-session-status.js` (used by `compat/routes.js` for `GET /api/members`).
+
 | Method | Route | Purpose |
 |--------|-------|---------|
-| GET | `/api/activity/session` | Current/open session for member |
-| POST | `/api/activity/session` | Start/stop/idle session + update `member_presence.tracking_status` |
-| POST | `/api/activity/events` | Batch screenshots, app logs, URL logs |
-| GET | `/api/activity/feed` | Activity feed (screenshots, apps, URLs) |
+| GET | `/api/activity/session` | Current open session for authenticated member |
+| POST | `/api/activity/session` | `start` \| `idle` \| `resume` \| `stop` \| `sync` — writes session doc only |
+| POST | `/api/activity/events` | Batch screenshots, app logs, URL logs (agent / web ingest) |
+| GET | `/api/activity/feed` | Role-scoped feed (screenshots, apps, URLs) |
 | POST | `/api/activity/agent/register` | Desktop agent registration |
+| GET | `/api/activity/agent/status` | Local agent reachability (no Firestore presence) |
+
+**Config** (`src/config/activity.js`, `activity/routes.js`): `ACTIVITY_CAPTURE_MODE`, `ACTIVITY_DESKTOP_AGENT_INGEST_ENABLED`, `ACTIVITY_WEB_CAPTURE_ENABLED`, `ACTIVITY_TASK_SCREENSHOTS_ENABLED`.
 
 ---
 

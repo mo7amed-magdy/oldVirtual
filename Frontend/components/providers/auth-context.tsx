@@ -31,13 +31,14 @@ import { signInWithGoogleAccount } from "@/lib/auth/google-sign-in"
 import { verifyIdTokenWithBackend, type AuthProfileSnapshot } from "@/lib/auth/verify-session"
 import { fetchCurrentMemberWithFallback } from "@/lib/api/members"
 import { warmCoreDataForBootstrap } from "@/lib/api/bootstrap-prefetch"
+import { clearBootstrapWarm } from "@/lib/api/bootstrap-warm-cache"
 import { getMemberRoleLabel } from "@/lib/auth/member-role-access"
 import type { Member } from "@/types/people/members"
 import { formatAuthError } from "@/lib/auth/format-auth-error"
 import { VT_EMAIL_FOR_SIGNIN, VT_REMEMBER_ME_FOR_SIGNIN } from "@/lib/auth/storage-keys"
 import { AuthErrorToastHost } from "@/components/layout"
-import { MemberPresenceReporter } from "@/components/auth/member-presence-reporter"
 import { ActivityTrackingProvider } from "@/components/activity/activity-tracking-context"
+import { AgentStatusProvider } from "@/components/activity/agent-status-context"
 import { WebActivityReporter } from "@/components/activity/web-activity-reporter"
 import {
   assertCanRegisterWithEmailAndPassword,
@@ -144,7 +145,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [authError, setAuthError] = useState<string | null>(null)
   const clearAuthError = useCallback(() => setAuthError(null), [])
   
-  const doInitialization = useCallback(async (member: Member | null) => {
+  const doInitialization = useCallback(async (member: Member | null, firebaseUid?: string | null) => {
     setAppInitialized(false)
     setAppInitError(null)
     setAppInitProgress("Initializing...")
@@ -152,17 +153,32 @@ export function AuthProvider({ children }: AuthProviderProps) {
       await warmCoreDataForBootstrap({
         onProgress: setAppInitProgress,
         currentMember: member,
+        firebaseUid: firebaseUid ?? user?.uid ?? null,
       })
       setAppInitialized(true)
     } catch (err) {
       console.error("[AuthProvider] initialization error:", err)
       setAppInitError(err instanceof Error ? err.message : "Failed to initialize application data.")
     }
-  }, [])
+  }, [user?.uid])
 
   const retryInit = useCallback(async () => {
-    await doInitialization(currentMember)
-  }, [doInitialization, currentMember])
+    setAppInitialized(false)
+    setAppInitError(null)
+    setAppInitProgress("Initializing...")
+    try {
+      await warmCoreDataForBootstrap({
+        onProgress: setAppInitProgress,
+        currentMember,
+        firebaseUid: user?.uid ?? null,
+        force: true,
+      })
+      setAppInitialized(true)
+    } catch (err) {
+      console.error("[AuthProvider] initialization error:", err)
+      setAppInitError(err instanceof Error ? err.message : "Failed to initialize application data.")
+    }
+  }, [currentMember, user?.uid])
   /** Avoid overlapping OAuth popups (double-clicks, etc.). */
   const oauthPopupLockRef = useRef(false)
 
@@ -207,7 +223,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
           setAuthError(null)
           const member = await fetchCurrentMemberWithFallback(memberId)
           setCurrentMember(member)
-          doInitialization(member)
+          doInitialization(member, next.uid)
         } catch (e) {
           if (e instanceof AuthSessionInvalidatedError) {
             setUser(null)
@@ -432,11 +448,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const logout = () =>
     withError(async () => {
       setAppInitialized(false)
+      clearBootstrapWarm()
       // Set presence to offline before signing out
-      const { postMemberPresence } = await import("@/lib/auth/presence")
       const { postActivitySession } = await import("@/lib/api/activity")
       await postActivitySession("stop").catch(() => {})
-      await postMemberPresence("offline")
       const auth = getFirebaseAuth()
       await firebaseSignOut(auth)
     })
@@ -483,12 +498,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   return (
     <AuthContext.Provider value={value}>
-      <ActivityTrackingProvider>
-        <WebActivityReporter />
-        {children}
-      </ActivityTrackingProvider>
+      <AgentStatusProvider>
+        <ActivityTrackingProvider>
+          <WebActivityReporter />
+          {children}
+        </ActivityTrackingProvider>
+      </AgentStatusProvider>
       <AuthErrorToastHost message={authError} onDismiss={clearAuthError} />
-      <MemberPresenceReporter />
     </AuthContext.Provider>
   )
 }

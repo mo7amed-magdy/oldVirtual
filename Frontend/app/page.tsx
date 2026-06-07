@@ -18,10 +18,16 @@ import {
   prefetchAppRoutesForRole,
 } from "@/components/app"
 import { ShapeLoader } from "@/components/ui/loading-carousel"
+import { useActivityTracking, TASK_TIMER_LIMIT_EVENT } from "@/components/activity/activity-tracking-context"
+import { AGENT_TIMER_BLOCKED_EVENT } from "@/lib/activity/agent-timer-gate"
+import { getTimerTask } from "@/lib/activity/timer-task-storage"
+import { NotifyToastHost } from "@/components/layout/toasts/notify-toast-host"
 
 function HomeClient() {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
   const [selectedTaskForTimer, setSelectedTaskForTimer] = useState<any>(null)
+  const [timerNotice, setTimerNotice] = useState<string | null>(null)
+  const { setCurrentTask } = useActivityTracking()
   const { isDark } = useTheme()
   const { isLoggedIn, sessionReady, profile, memberRole, appInitialized } = useAuth()
   const { activeItem, setActiveItem: setActiveItemRaw, shellReady, showBootstrapLoader } =
@@ -33,6 +39,35 @@ function HomeClient() {
     },
     [memberRole, setActiveItemRaw],
   )
+
+  useEffect(() => {
+    const savedTask = getTimerTask()
+    if (savedTask) {
+      setSelectedTaskForTimer(savedTask)
+    }
+  }, [])
+
+  useEffect(() => {
+    setCurrentTask(selectedTaskForTimer)
+  }, [selectedTaskForTimer, setCurrentTask])
+
+  useEffect(() => {
+    function onLimitReached(e: Event) {
+      const detail = (e as CustomEvent<{ taskTitle?: string }>).detail
+      const title = detail?.taskTitle ?? "Task"
+      setTimerNotice(`${title} reached its planned active time. Timer paused and moved to In Review.`)
+    }
+    function onAgentBlocked(e: Event) {
+      const message = (e as CustomEvent<{ message: string }>).detail?.message
+      if (message) setTimerNotice(message)
+    }
+    window.addEventListener(TASK_TIMER_LIMIT_EVENT, onLimitReached)
+    window.addEventListener(AGENT_TIMER_BLOCKED_EVENT, onAgentBlocked)
+    return () => {
+      window.removeEventListener(TASK_TIMER_LIMIT_EVENT, onLimitReached)
+      window.removeEventListener(AGENT_TIMER_BLOCKED_EVENT, onAgentBlocked)
+    }
+  }, [])
 
   useEffect(() => {
     if (!shellReady || !isLoggedIn) return
@@ -122,6 +157,12 @@ function HomeClient() {
             </div>
           </div>
         )}
+        <NotifyToastHost
+          message={timerNotice}
+          onDismiss={() => setTimerNotice(null)}
+          title="Timer"
+          tone="info"
+        />
       </div>
     </PageSearchProvider>
   )

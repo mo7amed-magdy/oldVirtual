@@ -1,16 +1,27 @@
 /**
- * Activity feed = presence / keyboard-mouse via /api/auth/presence (web app).
- * Web tab capture (URLs, app slices, viewport snapshots) posts to /api/activity/events with source=web.
- * Full desktop screen capture still requires the Desktop Agent.
+ * Activity capture modes:
+ * - agent (default): Python / Desktop Agent on the member PC posts screenshots, apps, URLs.
+ * - web: in-browser tab capture while the timer runs (legacy fallback).
  */
 
-/** Screenshots in feed when web or task capture is enabled. */
-export function isActivityScreenshotsEnabled() {
-  return isWebActivityCaptureEnabled() || isTaskScreenshotCaptureEnabled();
+/** @returns {"agent"|"web"} */
+export function getActivityCaptureMode() {
+  const mode = String(process.env.ACTIVITY_CAPTURE_MODE || "agent").trim().toLowerCase();
+  return mode === "web" ? "web" : "agent";
 }
 
-/** In-browser activity capture while the task timer is active (default on). */
+/** Screenshots in feed when web, task, or desktop/python agent capture is enabled. */
+export function isActivityScreenshotsEnabled() {
+  return (
+    isWebActivityCaptureEnabled() ||
+    isTaskScreenshotCaptureEnabled() ||
+    isDesktopAgentEventIngestEnabled()
+  );
+}
+
+/** In-browser activity capture while the task timer is active. Off when capture mode is agent. */
 export function isWebActivityCaptureEnabled() {
+  if (getActivityCaptureMode() === "agent") return false;
   return process.env.ACTIVITY_WEB_CAPTURE_ENABLED !== "false";
 }
 

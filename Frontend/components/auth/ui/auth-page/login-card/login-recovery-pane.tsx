@@ -58,6 +58,7 @@ export function LoginRecoveryPane({
             onChange={(e) => setRecoveryPhone(e.target.value)}
             className={cn("h-12 w-full rounded-lg px-4 text-sm outline-none", u.input)}
             placeholder="Phone number"
+            aria-label="Phone number"
             autoComplete="tel"
             required
           />
@@ -109,6 +110,7 @@ export function LoginRecoveryPane({
             }}
             className={cn("h-12 w-full rounded-lg px-4 text-sm outline-none", u.input)}
             placeholder="Email address"
+            aria-label="Email address"
             autoComplete="email"
             required
           />
@@ -155,6 +157,7 @@ export function LoginRecoveryPane({
           onChange={(e) => setRecoveryPhone(e.target.value)}
           className={cn("h-12 w-full rounded-lg px-4 text-sm outline-none", u.input)}
           placeholder="Phone number"
+          aria-label="Phone number"
           autoComplete="tel"
           required
         />

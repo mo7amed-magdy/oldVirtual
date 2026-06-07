@@ -1,13 +1,12 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useMemo } from "react"
 import { useActivityFeed } from "@/hooks/use-activity-feed"
-import { ActivityEmptyState } from "./activity-empty-state"
+import { useActivityShell, useActivityShellRegistration } from "./activity-shell-context"
 import { motion } from "framer-motion"
-import { Search, TrendingUp, TrendingDown, Clock, Minus } from "lucide-react"
-import { useStandardReportLayout } from "@/components/reports/standard-report-layout"
+import { Clock, Monitor, Search, TrendingUp, TrendingDown, Minus } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { usePageSearch } from "@/components/layout"
+import { formatActivityAppName } from "@/lib/activity/display-names"
 
 interface AppUsage {
   id: string
@@ -45,13 +44,19 @@ const getCategoryBgColor = (category: string) => {
 type AppsFeed = { apps: AppUsage[]; members: MemberAppUsage[] }
 
 export function ActivityAppsContent() {
-  const { dateLabel, rangeStart, registerExportHandler } = useStandardReportLayout()
-  const { query: searchQuery, setQuery: setSearchQuery } = usePageSearch()
-  const [selectedCategory, setSelectedCategory] = useState("all")
-  const [selectedMemberId, setSelectedMemberId] = useState("all")
-  const { data: feed, members: memberOpts, loading } = useActivityFeed<AppsFeed>("apps", selectedMemberId)
+  const { day, searchQuery, selectedCategory, setSelectedCategory } = useActivityShell()
+  const { data: feed, loading, reload } = useActivityFeed<AppsFeed>("apps", { day: day.dayKey })
 
-  const appsSource = feed?.apps ?? []
+  const appsSource = useMemo(
+    () =>
+      (feed?.apps ?? [])
+        .map((app) => {
+          const friendly = formatActivityAppName(app.name)
+          return friendly ? { ...app, name: friendly } : null
+        })
+        .filter((app): app is AppUsage => app !== null),
+    [feed?.apps],
+  )
   const membersSource = feed?.members ?? []
 
   const categoryFiltered =
@@ -65,6 +70,9 @@ export function ActivityAppsContent() {
       )
     : categoryFiltered
   const hasData = appsSource.length > 0 || membersSource.length > 0
+  const showDayEmpty = !loading && !hasData
+  const showSearchEmpty = !loading && hasData && filteredApps.length === 0
+  const showMainContent = !loading && hasData && !showSearchEmpty
 
   const productiveTime = "28h 05m"
   const neutralTime = "26h 30m"
@@ -98,7 +106,7 @@ export function ActivityAppsContent() {
     
     // Add metadata to apps sheet
     appsSheet.addRow({})
-    appsSheet.addRow(["Period", dateLabel])
+    appsSheet.addRow(["Period", day.selectedDayLabel])
     appsSheet.addRow(["Category Filter", selectedCategory])
     appsSheet.addRow(["Exported At", new Date().toLocaleString()])
     
@@ -129,46 +137,38 @@ export function ActivityAppsContent() {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `app-usage-${rangeStart.toISOString().slice(0, 10)}.xlsx`
+    a.download = `app-usage-${day.dayKey}.xlsx`
     a.click()
     URL.revokeObjectURL(url)
-  }, [dateLabel, filteredApps, rangeStart, selectedCategory])
+  }, [day.dayKey, day.selectedDayLabel, filteredApps, membersSource, selectedCategory])
 
-  useEffect(() => {
-    registerExportHandler(() => {
+  useActivityShellRegistration({
+    onRefresh: () => {
+      void reload()
+    },
+    onExport: () => {
       void handleExport()
-    })
-    return () => registerExportHandler(null)
-  }, [handleExport, registerExportHandler])
-
-  if (!loading && !hasData) {
-    return (
-      <ActivityEmptyState
-        title="No app activity yet"
-        description="App usage in the Virtual Tracker browser tab is recorded while your timer is active. Start the timer after selecting a task."
-      />
-    )
-  }
+    },
+  })
 
   return (
-    <div className="space-y-6">
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.05 }}
-        className="flex flex-wrap items-center gap-4"
-      >
-        <div className="relative min-w-0 max-w-md flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search apps..."
-            className="w-full pl-10 pr-4 py-2 bg-white border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#22C55E]/20 focus:border-[#22C55E]"
-          />
+    <>
+      {showDayEmpty ? (
+        <div className="flex flex-col items-center justify-center rounded-xl bg-slate-50 py-24 text-center">
+          <Monitor className="mb-4 h-14 w-14 text-slate-300" strokeWidth={1.25} />
+          <p className="text-base font-medium text-slate-600">No app activity for this day</p>
         </div>
-      </motion.div>
+      ) : null}
+
+      {showSearchEmpty ? (
+        <div className="flex flex-col items-center justify-center rounded-xl bg-slate-50 py-16 text-center">
+          <Search className="mb-3 h-10 w-10 text-slate-300" />
+          <p className="text-sm font-medium text-slate-600">No apps match your search</p>
+        </div>
+      ) : null}
+
+      {!showMainContent ? null : (
+        <>
 
       {/* Summary Cards */}
       <motion.div
@@ -386,7 +386,9 @@ export function ActivityAppsContent() {
           </div>
         </motion.div>
       </div>
-    </div>
+        </>
+      )}
+    </>
   )
 }
 

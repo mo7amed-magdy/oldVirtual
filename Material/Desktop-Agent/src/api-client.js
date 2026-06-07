@@ -81,17 +81,6 @@ export class ApiClient {
     return res.ok;
   }
 
-  async postPresence(status) {
-    if (!this.idToken) return false;
-    await this.refreshTokenIfNeeded();
-    const res = await fetch(`${API_URL}/api/auth/presence`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...authHeaders(this.idToken) },
-      body: JSON.stringify({ trackingStatus: status }),
-    });
-    return res.ok;
-  }
-
   async registerAgent() {
     if (!this.idToken) return false;
     await this.refreshTokenIfNeeded();

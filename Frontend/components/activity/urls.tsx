@@ -1,13 +1,12 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback } from "react"
 import { useActivityFeed } from "@/hooks/use-activity-feed"
-import { ActivityEmptyState } from "./activity-empty-state"
+import { useActivityFeedContext } from "./activity-feed-context"
+import { useActivityShell, useActivityShellRegistration } from "./activity-shell-context"
 import { motion } from "framer-motion"
-import { Search, Globe, ExternalLink, Clock, TrendingUp, TrendingDown, Eye, EyeOff, Shield } from "lucide-react"
-import { useStandardReportLayout } from "@/components/reports/standard-report-layout"
+import { Search, Globe, ExternalLink, Clock, TrendingUp, TrendingDown, Eye, EyeOff, Monitor } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { usePageSearch } from "@/components/layout"
 
 interface URLUsage {
   id: string
@@ -33,12 +32,10 @@ const getCategoryBadge = (category: string) => {
 }
 
 export function ActivityURLsContent() {
-  const { dateLabel, rangeStart, registerExportHandler } = useStandardReportLayout()
-  const { query: searchQuery, setQuery: setSearchQuery } = usePageSearch()
-  const [selectedCategory, setSelectedCategory] = useState("all")
-  const [selectedMemberId, setSelectedMemberId] = useState("all")
-  const [showBlocked, setShowBlocked] = useState(false)
-  const { data: liveUrls, members: memberOpts, loading } = useActivityFeed<URLUsage[]>("urls", selectedMemberId)
+  const { day, searchQuery, selectedCategory, showBlocked } = useActivityShell()
+  const { scope } = useActivityFeedContext()
+  const { data: liveUrls, loading, reload } = useActivityFeed<URLUsage[]>("urls", { day: day.dayKey })
+  const memberOpts = scope?.members ?? []
 
   const urlsSource = liveUrls ?? []
 
@@ -54,6 +51,9 @@ export function ActivityURLsContent() {
       )
     : categoryFiltered
   const hasData = urlsSource.length > 0
+  const showDayEmpty = !loading && !hasData
+  const showSearchEmpty = !loading && hasData && filteredURLs.length === 0
+  const showMainContent = !loading && hasData && !showSearchEmpty
 
   const totalVisits = urlsSource.reduce((acc, url) => acc + url.visits, 0)
   const productiveTime = "24h 20m"
@@ -90,7 +90,7 @@ export function ActivityURLsContent() {
     
     // Add metadata to URLs sheet
     urlsSheet.addRow({})
-    urlsSheet.addRow(["Period", dateLabel])
+    urlsSheet.addRow(["Period", day.selectedDayLabel])
     urlsSheet.addRow(["Category Filter", selectedCategory])
     urlsSheet.addRow(["Exported At", new Date().toLocaleString()])
     
@@ -114,74 +114,38 @@ export function ActivityURLsContent() {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `url-usage-${rangeStart.toISOString().slice(0, 10)}.xlsx`
+    a.download = `url-usage-${day.dayKey}.xlsx`
     a.click()
     URL.revokeObjectURL(url)
-  }, [dateLabel, filteredURLs, memberOpts, rangeStart, selectedCategory])
+  }, [day.dayKey, day.selectedDayLabel, filteredURLs, memberOpts, selectedCategory])
 
-  useEffect(() => {
-    registerExportHandler(() => {
+  useActivityShellRegistration({
+    onRefresh: () => {
+      void reload()
+    },
+    onExport: () => {
       void handleExport()
-    })
-    return () => registerExportHandler(null)
-  }, [handleExport, registerExportHandler])
-
-  if (!loading && !hasData) {
-    return (
-      <ActivityEmptyState
-        title="No URL activity yet"
-        description="Pages you visit in Virtual Tracker are captured while your timer is active. Keep this tab open and start the timer after selecting a task."
-      />
-    )
-  }
+    },
+  })
 
   return (
-    <div className="space-y-6">
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.05 }}
-        className="flex flex-wrap items-center gap-3"
-      >
-        <button
-          type="button"
-          onClick={() => setShowBlocked(!showBlocked)}
-          className={cn(
-            "flex items-center gap-2 px-4 py-2 text-sm font-medium border rounded-lg transition-colors",
-            showBlocked
-              ? "bg-red-50 border-red-200 text-red-700"
-              : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
-          )}
-        >
-          <Shield className="w-4 h-4" />
-          Blocked Sites
-        </button>
-        <div className="relative min-w-0 max-w-md flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search URLs or domains..."
-            className="w-full pl-10 pr-4 py-2 bg-white border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#22C55E]/20 focus:border-[#22C55E]"
-          />
+    <>
+      {showDayEmpty ? (
+        <div className="flex flex-col items-center justify-center rounded-xl bg-slate-50 py-24 text-center">
+          <Monitor className="mb-4 h-14 w-14 text-slate-300" strokeWidth={1.25} />
+          <p className="text-base font-medium text-slate-600">No URL activity for this day</p>
         </div>
+      ) : null}
 
-        <div className="flex items-center bg-white border border-slate-200 rounded-lg p-1">
-          {["all", "productive", "neutral", "unproductive"].map((cat) => (
-            <button
-              key={cat}
-              onClick={() => setSelectedCategory(cat)}
-              className={cn(
-                "px-3 py-1.5 text-xs font-medium rounded-md transition-colors capitalize",
-                selectedCategory === cat ? "bg-slate-100 text-slate-800" : "text-slate-500"
-              )}
-            >
-              {cat === "all" ? "All" : cat}
-            </button>
-          ))}
+      {showSearchEmpty ? (
+        <div className="flex flex-col items-center justify-center rounded-xl bg-slate-50 py-16 text-center">
+          <Search className="mb-3 h-10 w-10 text-slate-300" />
+          <p className="text-sm font-medium text-slate-600">No URLs match your search</p>
         </div>
-      </motion.div>
+      ) : null}
+
+      {!showMainContent ? null : (
+        <>
 
       {/* Summary Cards */}
       <motion.div
@@ -362,7 +326,9 @@ export function ActivityURLsContent() {
           </motion.div>
         ) : null}
       </div>
-    </div>
+        </>
+      )}
+    </>
   )
 }
 

@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { motion } from "framer-motion"
+import { useAuth } from "@/components/providers/auth-context"
+import { canAccessAllSidebarTabs } from "@/lib/auth/member-role-access"
 
 import { TimeEntry, AddEntryFormState } from "./types"
 import { weekDays, baseWeekStart } from "./data"
@@ -25,14 +27,17 @@ import {
   calculateWeekOffsetFromDate,
 } from "./utils"
 
-import { Header } from "./components/Header"
 import { WeekNavigation } from "./components/WeekNavigation"
 import { SummaryCards } from "./components/SummaryCards"
 import { TimeEntriesTable } from "./components/TimeEntriesTable"
+import { TaskTrackingManagementTable } from "./components/TaskTrackingManagementTable"
 import { CalendarModal } from "./components/CalendarModal"
 import { AddEntryModal } from "./components/AddEntryModal"
 
 export function TimesheetsViewEdit() {
+  const { memberRole } = useAuth()
+  const canManageTaskTracking = canAccessAllSidebarTabs(memberRole)
+  const [activeView, setActiveView] = useState<"entries" | "task-tracking">("entries")
   const [entries, setEntries] = useState<TimeEntry[]>([])
   const [memberOptions, setMemberOptions] = useState<{ id: string; name: string }[]>([])
   const [projectOptions, setProjectOptions] = useState<{ id: string; name: string }[]>([])
@@ -121,6 +126,8 @@ export function TimesheetsViewEdit() {
   const memberCount = new Set(visibleEntries.map((entry) => entry.member)).size
 
   const weekRangeLabel = getWeekRangeLabel(weekDates)
+  const trackingDateFrom = formatYmd(weekDates[0]!)
+  const trackingDateTo = formatYmd(weekDates[6]!)
 
   const handleAddEntry = () => {
     setAddEntryForm((prev) => ({ ...prev, date: selectedDateYmd }))
@@ -279,45 +286,56 @@ export function TimesheetsViewEdit() {
 
   return (
     <div className="p-6 space-y-6">
-      <Header
-        showOnlyPending={showOnlyPending}
-        onTogglePending={() => setShowOnlyPending((prev) => !prev)}
-        onExport={handleExport}
-        onAddEntry={handleAddEntry}
-      />
-
       <WeekNavigation
         weekDates={weekDates}
         selectedDate={selectedDate}
         weekRangeLabel={weekRangeLabel}
+        showOnlyPending={showOnlyPending}
         onPreviousWeek={() => setWeekOffset((prev) => prev - 1)}
         onNextWeek={() => setWeekOffset((prev) => prev + 1)}
         onSelectDate={setSelectedDate}
         onOpenCalendar={() => setIsCalendarOpen(true)}
+        onTogglePending={() => setShowOnlyPending((prev) => !prev)}
+        onExport={handleExport}
+        onAddEntry={handleAddEntry}
+        showManagementView={canManageTaskTracking}
+        activeView={activeView}
+        onViewChange={setActiveView}
       />
 
-      <SummaryCards
-        totalMinutes={totalMinutes}
-        entriesCount={visibleEntries.length}
-        pendingCount={pendingCount}
-        memberCount={memberCount}
-        formatMinutes={formatMinutes}
-      />
+      {activeView === "entries" ? (
+        <>
+          <SummaryCards
+            totalMinutes={totalMinutes}
+            entriesCount={visibleEntries.length}
+            pendingCount={pendingCount}
+            memberCount={memberCount}
+            formatMinutes={formatMinutes}
+          />
 
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.3 }}
-      >
-        <TimeEntriesTable
-          entries={selectedDayEntries}
-          openStatusDropdownId={openStatusDropdownId}
-          onEdit={handleEdit}
-          onDelete={handleDelete}
-          onToggleStatusDropdown={handleToggleStatusDropdown}
-          onSetStatus={handleSetStatus}
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.3 }}
+          >
+            <TimeEntriesTable
+              entries={selectedDayEntries}
+              openStatusDropdownId={openStatusDropdownId}
+              onEdit={handleEdit}
+              onDelete={handleDelete}
+              onToggleStatusDropdown={handleToggleStatusDropdown}
+              onSetStatus={handleSetStatus}
+            />
+          </motion.div>
+        </>
+      ) : canManageTaskTracking ? (
+        <TaskTrackingManagementTable
+          memberOptions={memberOptions}
+          projectOptions={projectOptions}
+          dateFrom={trackingDateFrom}
+          dateTo={trackingDateTo}
         />
-      </motion.div>
+      ) : null}
 
       <CalendarModal
         isOpen={isCalendarOpen}

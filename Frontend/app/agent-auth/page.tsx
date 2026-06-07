@@ -42,11 +42,12 @@ function AgentAuthInner() {
         })
         if (!res.ok) {
           const json = await res.json().catch(() => ({}))
-          throw new Error(json.error || "Desktop agent is not running. Start Desktop-Agent first.")
+          throw new Error(json.error || "Virtual Tracker Agent is not running. Start Python-App-Extension\\run.bat first.")
         }
         if (!cancelled) {
           setState("success")
-          setMessage("Desktop agent linked. You can close this tab and start the timer in Virtual Tracker.")
+          setMessage("Agent linked. Close this tab, select a task, and click Start timer in Virtual Tracker.")
+          window.dispatchEvent(new Event("vt-agent-linked"))
         }
       } catch (e) {
         if (!cancelled) {
@@ -56,7 +57,7 @@ function AgentAuthInner() {
             (e instanceof Error && /failed to fetch|network|load failed/i.test(e.message))
           setMessage(
             isNetwork
-              ? "Cannot reach the desktop agent on this PC. Open a terminal, run: cd Desktop-Agent && npm start — then refresh this page."
+              ? "Cannot reach the agent on this PC. Start Desktop-Agent or Python-App-Extension (run.bat), then refresh."
               : e instanceof Error
                 ? e.message
                 : "Failed to link agent",
@@ -77,10 +78,10 @@ function AgentAuthInner() {
         <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15">
           <Monitor className="h-7 w-7 text-emerald-400" />
         </div>
-        <h1 className="text-xl font-bold text-white">Link Desktop Agent</h1>
+        <h1 className="text-xl font-bold text-white">Link Virtual Tracker Agent</h1>
         <p className="mt-2 text-sm text-slate-400">
-          Sign in with the same account you use in Virtual Tracker. Your session token is sent only to the local agent on
-          this computer.
+          Sign in with the same account you use in Virtual Tracker. Your token is sent only to the local Python
+          agent on this computer.
         </p>
 
         <div className="mt-8 flex flex-col items-center gap-3">
@@ -119,7 +120,7 @@ function AgentAuthInner() {
               <AlertCircle className="h-8 w-8 text-red-400" />
               <p className="text-sm text-red-300">{message}</p>
               <p className="text-xs text-slate-500 mt-2">
-                Run: <code className="text-slate-400">cd Desktop-Agent && npm start</code>
+                Run: <code className="text-slate-400">cd Python-App-Extension && run.bat</code>
               </p>
             </>
           ) : null}

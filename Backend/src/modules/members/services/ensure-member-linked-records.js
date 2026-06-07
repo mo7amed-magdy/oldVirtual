@@ -1,11 +1,6 @@
 import { ensureEntityDiagramForAuthUser, ensureOrganizationEntities } from "../../../bootstrap/entity-bootstrap.js";
 import { dedupeMembersForFirebaseUid } from "./member-dedupe.js";
 import { ensureMemberRowForUserRecord } from "./ensure-member-from-auth.js";
-import {
-  getMemberPresence,
-  migrateLegacyPresenceOffMember,
-  upsertMemberPresence,
-} from "./member-presence.service.js";
 import { alignMemberRoleTables } from "./relation-sync.js";
 
 /**
@@ -28,11 +23,8 @@ export async function ensureMemberLinkedRecordsForUserRecord(db, userRecord) {
         const memberDoc = await db.collection("members").doc(memberId).get();
         if (!memberDoc.exists) {
           await db.collection("member_auth_index").doc(uid).delete();
-        } else {
-          const presence = await getMemberPresence(db, memberId);
-          if (presence?.profile_linked_records_at) {
-            return { memberId, created: [], skipped: "already_bootstrapped" };
-          }
+        } else if (memberDoc.data()?.profile_linked_records_at) {
+          return { memberId, created: [], skipped: "already_bootstrapped" };
         }
       }
     }
@@ -61,19 +53,13 @@ export async function ensureMemberLinkedRecordsForUserRecord(db, userRecord) {
     };
   }
 
-  const presenceBefore = await getMemberPresence(db, memberId);
+  const memberRef = db.collection("members").doc(memberId);
+  const memberSnap = await memberRef.get();
   let bootstrapClaimed = false;
-  if (!presenceBefore?.profile_linked_records_at) {
-    await upsertMemberPresence(
-      db,
-      memberId,
-      { profile_linked_records_at: new Date() },
-      "auth-bootstrap",
-    );
+  if (!memberSnap.data()?.profile_linked_records_at) {
+    await memberRef.set({ profile_linked_records_at: new Date() }, { merge: true });
     bootstrapClaimed = true;
   }
-
-  await migrateLegacyPresenceOffMember(db, memberId);
 
   const { org, member } = await ensureEntityDiagramForAuthUser(db, userRecord, {
     memberId,
@@ -83,7 +69,7 @@ export async function ensureMemberLinkedRecordsForUserRecord(db, userRecord) {
   const created = [...org.created, ...member.created];
   const removed = [...new Set([...dedupeFirst.removed, ...dedupeAfter.removed])];
 
-  if (!bootstrapClaimed && presenceBefore?.profile_linked_records_at && created.length === 0) {
+  if (!bootstrapClaimed && memberSnap.data()?.profile_linked_records_at && created.length === 0) {
     await alignMemberRoleTables(db, memberId, userRecord.uid || "auth-bootstrap");
     return { memberId, created, skipped: "already_bootstrapped", deduped: removed };
   }

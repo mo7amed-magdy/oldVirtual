@@ -37,7 +37,7 @@ export function TimeEntriesTable({
                 Member
               </th>
               <th className="text-left text-xs font-medium text-slate-500 uppercase tracking-wider px-5 py-3">
-                Project / Task
+                 Task / Project
               </th>
               <th className="text-left text-xs font-medium text-slate-500 uppercase tracking-wider px-5 py-3">
                 Time

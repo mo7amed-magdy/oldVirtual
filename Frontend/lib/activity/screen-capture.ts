@@ -138,10 +138,16 @@ export async function captureScreenFrame(): Promise<string> {
   }
 }
 
+function isInvalidCaptureLabel(label: string): boolean {
+  const lower = label.toLowerCase()
+  return lower.includes("://") || lower.includes("media-stream") || lower.startsWith("current-web-contents")
+}
+
 /** App name for activity logs — uses shared surface label when capture is active. */
 export function captureAppName(): string {
   if (!isScreenCaptureActive()) return "Browser · Virtual Tracker"
-  const label = captureLabel
+  const label = captureLabel.trim()
+  if (!label || isInvalidCaptureLabel(label)) return "Browser · Virtual Tracker"
   if (/virtual tracker/i.test(label)) return `Browser · ${label}`
   if (/chrome|edge|firefox|safari|browser|tab/i.test(label)) return `Browser · ${label}`
   return label

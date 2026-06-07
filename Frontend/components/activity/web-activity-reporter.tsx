@@ -3,10 +3,12 @@
 import { useEffect, useRef } from "react"
 import { usePathname } from "next/navigation"
 import { useActivityTracking } from "@/components/activity/activity-tracking-context"
+import { useAgentStatus } from "@/components/activity/agent-status-context"
 import { createWebActivityTracker } from "@/lib/activity/web-activity-tracker"
 
-/** Captures in-browser URLs, app slices, and viewport snapshots while the task timer is active. */
+/** In-browser capture — only when server capture mode is `web`. */
 export function WebActivityReporter() {
+  const { isAgentMode } = useAgentStatus()
   const { phase, sessionId } = useActivityTracking()
   const pathname = usePathname()
   const trackerRef = useRef<ReturnType<typeof createWebActivityTracker> | null>(null)
@@ -14,7 +16,7 @@ export function WebActivityReporter() {
   phaseRef.current = phase
 
   useEffect(() => {
-    if (phase !== "active" || !sessionId) {
+    if (isAgentMode || phase !== "active" || !sessionId) {
       trackerRef.current?.stop()
       trackerRef.current = null
       return
@@ -36,7 +38,7 @@ export function WebActivityReporter() {
       tracker.stop()
       if (trackerRef.current === tracker) trackerRef.current = null
     }
-  }, [phase, sessionId])
+  }, [isAgentMode, phase, sessionId])
 
   useEffect(() => {
     trackerRef.current?.onRouteChange()

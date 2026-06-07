@@ -10,6 +10,7 @@ export const activitySchemas = [
       ended_at: "timestamp",
       active_seconds: "int",
       idle_seconds: "int",
+      task_id: "uuid",
       updated_at: "timestamp",
     },
   },
@@ -52,6 +53,17 @@ export const activitySchemas = [
       page_title: "string",
       visited_at: "timestamp",
       duration_seconds: "int",
+    },
+  },
+  {
+    key: "activity-alert-log",
+    collection: "activity_alert_log",
+    fields: {
+      id: "uuid",
+      subject_member_id: "uuid",
+      alert_type: "string",
+      recipient_ids: "array",
+      sent_at: "timestamp",
     },
   },
 ];

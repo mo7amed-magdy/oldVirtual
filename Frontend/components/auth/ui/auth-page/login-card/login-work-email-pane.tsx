@@ -66,6 +66,7 @@ export function LoginWorkEmailPane({
             }}
             className={cn("h-12 w-full rounded-lg px-4 text-sm outline-none", u.input)}
             placeholder="you@company.com"
+            aria-label="Work email address"
             autoComplete="email"
             required
           />

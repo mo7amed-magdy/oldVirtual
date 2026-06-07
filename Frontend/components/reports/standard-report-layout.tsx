@@ -138,6 +138,7 @@ export function StandardReportLayout({
   exportFileBaseName,
   titleTone = "emphasis",
   orgLayout = "default",
+  hideTitle = false,
   children,
 }: {
   title: string
@@ -150,6 +151,8 @@ export function StandardReportLayout({
   titleTone?: "emphasis" | "muted"
   /** stacked-subtle = org name + smaller timezone (project budgets mock); default follows titleTone */
   orgLayout?: "default" | "stacked-subtle"
+  /** Hide the page title row (e.g. Activity sub-pages that use sidebar nav labels). */
+  hideTitle?: boolean
   children: ReactNode
 }) {
   const { isDark } = useTheme()
@@ -222,18 +225,25 @@ export function StandardReportLayout({
         <div className="relative mx-auto min-h-0 max-w-[1400px] space-y-5 px-0 py-0">
           
           {/* Row 1: title (left) + date range + Today + Filters (right) — matches reference */}
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
-            <h1
-              className={cn(
-                "min-w-0 max-w-xl tracking-tight",
-                titleTone === "muted"
-                  ? cn("text-3xl font-light", isDark ? "text-white/45" : "text-slate-400")
-                  : cn("text-2xl font-medium", isDark ? "text-white/90" : "text-slate-800")
-              )}
-            >
-              {title}
-            </h1>
-            <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 sm:pt-1">
+          <div
+            className={cn(
+              "flex flex-col gap-4 sm:gap-6",
+              hideTitle ? "sm:flex-row sm:items-center sm:justify-end" : "sm:flex-row sm:items-start sm:justify-between",
+            )}
+          >
+            {!hideTitle ? (
+              <h1
+                className={cn(
+                  "min-w-0 max-w-xl tracking-tight",
+                  titleTone === "muted"
+                    ? cn("text-3xl font-light", isDark ? "text-white/45" : "text-slate-400")
+                    : cn("text-2xl font-medium", isDark ? "text-white/90" : "text-slate-800"),
+                )}
+              >
+                {title}
+              </h1>
+            ) : null}
+            <div className={cn("flex shrink-0 flex-wrap items-center justify-end gap-1.5", !hideTitle && "sm:pt-1")}>
               <button
                 type="button"
                 onClick={() => shiftRangeByDays(-1)}

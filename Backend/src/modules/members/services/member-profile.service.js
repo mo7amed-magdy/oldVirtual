@@ -1,6 +1,5 @@
 import crypto from "node:crypto";
 import { ensureMemberScopedEntities } from "./member-entity-bootstrap.js";
-import { enrichMemberWithPresence, upsertMemberPresence } from "./member-presence.service.js";
 import { alignMemberRoleTables, resolveRoleIdByName } from "./relation-sync.js";
 
 const LOOKUP_COLLECTIONS = {
@@ -228,10 +227,10 @@ export async function getMemberProfileForm(db, memberId) {
 
   await ensureMemberProfileRecords(db, memberId);
 
-  const member = await enrichMemberWithPresence(db, memberId, {
+  const member = {
     id: memberDoc.id,
     ...(memberDoc.data() || {}),
-  });
+  };
   const employment = (await getSingleByMemberId(db, "employment", memberId)) || {};
   const payRateRow = (await getSingleByMemberId(db, "pay_rates", memberId)) || {};
   const timeSettings = (await getSingleByMemberId(db, "time_settings", memberId)) || {};
@@ -250,9 +249,7 @@ export async function getMemberProfileForm(db, memberId) {
   const weeklyInput = limitToInput(weeklyFromLimits) || limitToInput(weeklyFromMember);
 
   const payRateValue = payRateRow.rate ?? member.pay_rate ?? 0;
-  const trackingDisabled =
-    timeSettings.able_to_track_time === false ||
-    (typeof member.tracking_status === "string" && member.tracking_status.toLowerCase() === "offline");
+  const trackingDisabled = timeSettings.able_to_track_time === false;
 
   return {
     editFirst: typeof member.first_name === "string" ? member.first_name : "",
@@ -349,14 +346,6 @@ export async function updateMemberProfile(db, memberId, body, updatedBy = "") {
     applyWeeklyLimitString(memberUpdates, workLimits.weeklyLimit);
   }
 
-  const ableToTrack = settings.ableToTrack !== false;
-  await upsertMemberPresence(
-    db,
-    memberId,
-    { tracking_status: ableToTrack ? "tracking" : "offline" },
-    actor,
-  );
-
   await memberRef.update(memberUpdates);
 
   const refreshedMember = await memberRef.get();
@@ -424,6 +413,8 @@ export async function updateMemberProfile(db, memberId, body, updatedBy = "") {
     ? workLimits.workDays.filter((d) => Number.isInteger(d))
     : [0, 1, 2, 3, 4];
 
+  const ableToTrack = settings.ableToTrack !== false;
+
   await upsertSingleByMemberId(db, "time_settings", memberId, {
     able_to_track_time: ableToTrack,
     keep_idle_time: idleModeToDb(settings.idleMode),
@@ -449,7 +440,12 @@ export async function updateMemberProfile(db, memberId, body, updatedBy = "") {
  * @param {string} memberId
  */
 export async function deleteMemberProfileData(db, memberId) {
-  await db.collection("member_presence").doc(memberId).delete().catch(() => {});
+  const sessions = await db.collection("activity_sessions").where("member_id", "==", memberId).get();
+  if (!sessions.empty) {
+    const batch = db.batch();
+    for (const doc of sessions.docs) batch.delete(doc.ref);
+    await batch.commit();
+  }
   const collections = [
     "employment",
     "pay_rates",

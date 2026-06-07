@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import {
+  getActivityCaptureMode,
   isActivityScreenshotsEnabled,
   isDesktopAgentEventIngestEnabled,
   isWebActivityCaptureEnabled,
@@ -8,6 +9,15 @@ import { getAuthAdmin, getDb } from "../../config/firebase.js";
 import { readIdToken } from "../../http/auth-token.js";
 import { readJsonBody } from "../../http/read-json-body.js";
 import { sendJson } from "../../http/response.js";
+import {
+  buildMemberMetaMap,
+  fetchActivityDocsScoped,
+  memberOptionsFromMeta,
+  resolveActivityFeedScope,
+  SCREENSHOT_FEED_SELECT,
+} from "./activity-scope.js";
+import { maybeAlertLowActivity, maybeAlertMissingScreenshot } from "./activity-alerts.js";
+import { syncTaskTimeTracking } from "../tasks/task-time-tracking.js";
 
 function toIso(value) {
   if (!value) return null;
@@ -20,12 +30,57 @@ function toIso(value) {
   return null;
 }
 
+function docDayKey(value) {
+  const iso = toIso(value);
+  if (!iso) return null;
+  const d = new Date(iso);
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+function matchesFeedDay(data, timeField, dayFilter) {
+  if (!dayFilter) return true;
+  return docDayKey(data?.[timeField]) === dayFilter;
+}
+
 function parseDomain(url) {
   try {
     return new URL(url).hostname.replace(/^www\./, "");
   } catch {
     return "";
   }
+}
+
+const APP_EXE_DISPLAY_NAMES = {
+  "chrome.exe": "Google Chrome",
+  "msedge.exe": "Microsoft Edge",
+  "firefox.exe": "Mozilla Firefox",
+  "brave.exe": "Brave",
+  "cursor.exe": "Cursor",
+  "code.exe": "VS Code",
+  "explorer.exe": "File Explorer",
+  "python.exe": "Python",
+  "pythonw.exe": "Python",
+};
+
+function isInvalidAppName(name) {
+  const text = String(name || "").trim();
+  if (!text || text.toLowerCase() === "unknown") return true;
+  const lower = text.toLowerCase();
+  return lower.includes("://") || lower.includes("media-stream") || lower.startsWith("current-web-contents");
+}
+
+function normalizeAppName(raw) {
+  const name = String(raw || "").trim();
+  if (isInvalidAppName(name)) return null;
+  const mapped = APP_EXE_DISPLAY_NAMES[name.toLowerCase()];
+  if (mapped) return mapped;
+  if (name.toLowerCase().endsWith(".exe")) {
+    const stem = name.slice(0, -4).replace(/\./g, " ").trim();
+    return stem ? stem.charAt(0).toUpperCase() + stem.slice(1) : null;
+  }
+  return name;
 }
 
 function timestampMs(value) {
@@ -66,20 +121,6 @@ async function resolveMember(db, auth, idToken) {
   return { memberId: doc.id, uid: decoded.uid, name, initials };
 }
 
-async function updateMemberTracking(db, memberId, trackingStatus) {
-  const { upsertMemberPresence } = await import("../members/services/member-presence.service.js");
-  await upsertMemberPresence(
-    db,
-    memberId,
-    { tracking_status: trackingStatus, last_presence_at: new Date() },
-    "activity",
-  );
-  await db.collection("members").doc(memberId).update({
-    updated_at: new Date(),
-    updated_by: "activity",
-  });
-}
-
 async function findOpenSession(db, memberId) {
   const snap = await db.collection("activity_sessions").where("member_id", "==", memberId).limit(40).get();
   const open = snap.docs
@@ -99,6 +140,7 @@ function normalizeSession(id, data) {
     endedAt: toIso(data.ended_at),
     activeSeconds: typeof data.active_seconds === "number" ? data.active_seconds : 0,
     idleSeconds: typeof data.idle_seconds === "number" ? data.idle_seconds : 0,
+    taskId: data.task_id ?? null,
     updatedAt: toIso(data.updated_at),
     screenshotsEnabled: isActivityScreenshotsEnabled(),
   };
@@ -157,6 +199,7 @@ export async function routeActivity(req, res, url, origin) {
     const action = typeof body.action === "string" ? body.action.trim().toLowerCase() : "";
     const activeSeconds = typeof body.activeSeconds === "number" ? Math.max(0, Math.floor(body.activeSeconds)) : undefined;
     const idleSeconds = typeof body.idleSeconds === "number" ? Math.max(0, Math.floor(body.idleSeconds)) : undefined;
+    const taskId = typeof body.taskId === "string" && body.taskId.trim() ? body.taskId.trim() : null;
     if (!idToken) {
       sendJson(res, origin, 401, { success: false, error: "Authorization Bearer token is required" });
       return true;
@@ -185,8 +228,9 @@ export async function routeActivity(req, res, url, origin) {
             status: "active",
             started_at: now,
             ended_at: null,
-            active_seconds: 0,
-            idle_seconds: 0,
+            active_seconds: activeSeconds ?? 0,
+            idle_seconds: idleSeconds ?? 0,
+            task_id: taskId,
             updated_at: now,
           };
           await db.collection("activity_sessions").doc(id).set(row);
@@ -195,28 +239,29 @@ export async function routeActivity(req, res, url, origin) {
           await db.collection("activity_sessions").doc(open.id).update({
             status: "active",
             updated_at: now,
+            ...(taskId ? { task_id: taskId } : {}),
             ...(activeSeconds !== undefined ? { active_seconds: activeSeconds } : {}),
             ...(idleSeconds !== undefined ? { idle_seconds: idleSeconds } : {}),
           });
           open.status = "active";
         }
-        await updateMemberTracking(db, member.memberId, "active");
       } else if (action === "idle") {
         if (open) {
           await db.collection("activity_sessions").doc(open.id).update({
             status: "idle",
             updated_at: now,
+            ...(taskId ? { task_id: taskId } : {}),
             ...(activeSeconds !== undefined ? { active_seconds: activeSeconds } : {}),
             ...(idleSeconds !== undefined ? { idle_seconds: idleSeconds } : {}),
           });
           open.status = "idle";
         }
-        await updateMemberTracking(db, member.memberId, "idle");
       } else if (action === "resume") {
         if (open) {
           await db.collection("activity_sessions").doc(open.id).update({
             status: "active",
             updated_at: now,
+            ...(taskId ? { task_id: taskId } : {}),
             ...(activeSeconds !== undefined ? { active_seconds: activeSeconds } : {}),
             ...(idleSeconds !== undefined ? { idle_seconds: idleSeconds } : {}),
           });
@@ -231,12 +276,12 @@ export async function routeActivity(req, res, url, origin) {
             ended_at: null,
             active_seconds: activeSeconds ?? 0,
             idle_seconds: idleSeconds ?? 0,
+            task_id: taskId,
             updated_at: now,
           };
           await db.collection("activity_sessions").doc(id).set(row);
           open = row;
         }
-        await updateMemberTracking(db, member.memberId, "active");
       } else if (action === "stop") {
         if (open) {
           await db.collection("activity_sessions").doc(open.id).update({
@@ -248,13 +293,30 @@ export async function routeActivity(req, res, url, origin) {
           });
           open = null;
         }
-        await updateMemberTracking(db, member.memberId, "online");
       } else if (action === "sync" && open) {
         await db.collection("activity_sessions").doc(open.id).update({
           updated_at: now,
+          ...(taskId ? { task_id: taskId } : {}),
           ...(activeSeconds !== undefined ? { active_seconds: activeSeconds } : {}),
           ...(idleSeconds !== undefined ? { idle_seconds: idleSeconds } : {}),
         });
+      }
+
+      const syncTaskId = taskId || open?.task_id || null;
+      if (syncTaskId && activeSeconds !== undefined && idleSeconds !== undefined) {
+        try {
+          await syncTaskTimeTracking(db, {
+            taskId: syncTaskId,
+            userId: member.memberId,
+            userName: member.name,
+            action,
+            activeSeconds,
+            idleSeconds,
+            sessionId: open?.id ?? null,
+          });
+        } catch (syncErr) {
+          console.error("[activity/session task sync]", syncErr);
+        }
       }
 
       sendJson(res, origin, 200, {
@@ -328,6 +390,7 @@ export async function routeActivity(req, res, url, origin) {
             member_id: member.memberId,
             session_id: sessionId,
             image_data: imageData,
+            has_image: true,
             app_name: typeof ev.appName === "string" ? ev.appName.slice(0, 200) : "Browser",
             page_title: typeof ev.pageTitle === "string" ? ev.pageTitle.slice(0, 300) : "",
             activity_level:
@@ -371,9 +434,95 @@ export async function routeActivity(req, res, url, origin) {
       }
 
       if (count > 0) await batch.commit();
+
+      const hadScreenshot = events.some((ev) => ev && typeof ev === "object" && ev.type === "screenshot");
+      const hadAppOnly = events.some((ev) => ev && typeof ev === "object" && ev.type === "app");
+      if (hadScreenshot) {
+        for (const ev of events) {
+          if (ev?.type === "screenshot" && typeof ev.activityLevel === "number") {
+            void maybeAlertLowActivity(db, member.memberId, sessionId, ev.activityLevel).catch(() => {});
+          }
+        }
+      } else if (hadAppOnly) {
+        void maybeAlertMissingScreenshot(db, member.memberId, sessionId).catch(() => {});
+      }
+
       sendJson(res, origin, 200, { success: true, data: { inserted: count } });
     } catch (e) {
       sendJson(res, origin, 500, { success: false, error: e instanceof Error ? e.message : "Event ingest failed" });
+    }
+    return true;
+  }
+
+  if (pn === "/api/activity/scope" && req.method === "GET") {
+    const idToken = readIdToken(req, url);
+    if (!idToken) {
+      sendJson(res, origin, 401, { success: false, error: "Authorization Bearer token is required" });
+      return true;
+    }
+    try {
+      const member = await resolveMember(db, auth, idToken);
+      if (!member) {
+        sendJson(res, origin, 404, { success: false, error: "Member not found" });
+        return true;
+      }
+      const projectScopeOnly = url.searchParams.get("projectScopeOnly") === "true";
+      const scope = await resolveActivityFeedScope(db, member.memberId, { projectScopeOnly });
+      const memberMeta = await buildMemberMetaMap(db, scope.allowedMemberIds);
+      const members = memberOptionsFromMeta(scope.allowedMemberIds, memberMeta, member.memberId);
+      sendJson(res, origin, 200, {
+        success: true,
+        data: {
+          viewerMemberId: member.memberId,
+          roleName: scope.roleName,
+          canFilterByProject: scope.canFilterByProject,
+          canSeeAllMembers: scope.canSeeAllMembers,
+          projectScopeOnly: scope.projectScopeOnly,
+          members,
+          defaultMemberId: scope.canSeeAllMembers ? "all" : member.memberId,
+        },
+      });
+    } catch (e) {
+      sendJson(res, origin, 500, { success: false, error: e instanceof Error ? e.message : "Scope failed" });
+    }
+    return true;
+  }
+
+  if (pn.startsWith("/api/activity/screenshot/") && req.method === "GET") {
+    const idToken = readIdToken(req, url);
+    const screenshotId = pn.slice("/api/activity/screenshot/".length).split("/")[0];
+    if (!idToken) {
+      sendJson(res, origin, 401, { success: false, error: "Authorization Bearer token is required" });
+      return true;
+    }
+    if (!screenshotId) {
+      sendJson(res, origin, 400, { success: false, error: "Screenshot id is required" });
+      return true;
+    }
+    try {
+      const member = await resolveMember(db, auth, idToken);
+      if (!member) {
+        sendJson(res, origin, 404, { success: false, error: "Member not found" });
+        return true;
+      }
+      const doc = await db.collection("activity_screenshots").doc(screenshotId).get();
+      if (!doc.exists) {
+        sendJson(res, origin, 404, { success: false, error: "Screenshot not found" });
+        return true;
+      }
+      const d = doc.data() || {};
+      const ownerId = typeof d.member_id === "string" ? d.member_id : "";
+      const scope = await resolveActivityFeedScope(db, member.memberId, { memberId: ownerId });
+      if (scope.forbidden) {
+        sendJson(res, origin, 403, { success: false, error: "Not allowed to view this screenshot" });
+        return true;
+      }
+      sendJson(res, origin, 200, {
+        success: true,
+        data: { id: doc.id, imageData: typeof d.image_data === "string" ? d.image_data : "" },
+      });
+    } catch (e) {
+      sendJson(res, origin, 500, { success: false, error: e instanceof Error ? e.message : "Screenshot load failed" });
     }
     return true;
   }
@@ -382,6 +531,8 @@ export async function routeActivity(req, res, url, origin) {
     const idToken = readIdToken(req, url);
     const feedType = (url.searchParams.get("type") || "screenshots").toLowerCase();
     const memberIdFilter = url.searchParams.get("memberId") || "";
+    const projectScopeOnly = url.searchParams.get("projectScopeOnly") === "true";
+    const dayFilter = String(url.searchParams.get("day") || "").trim();
     if (!idToken) {
       sendJson(res, origin, 401, { success: false, error: "Authorization Bearer token is required" });
       return true;
@@ -393,69 +544,98 @@ export async function routeActivity(req, res, url, origin) {
         return true;
       }
 
-      const targetMemberId = memberIdFilter || member.memberId;
-
-      const membersSnap = await db.collection("members").limit(400).get();
-      const memberMeta = new Map();
-      for (const doc of membersSnap.docs) {
-        const d = doc.data() || {};
-        const first = typeof d.first_name === "string" ? d.first_name : "";
-        const last = typeof d.last_name === "string" ? d.last_name : "";
-        const name = `${first} ${last}`.trim() || "Unknown";
-        const initials =
-          name
-            .split(/\s+/)
-            .map((p) => p[0])
-            .join("")
-            .slice(0, 2)
-            .toUpperCase() || "??";
-        memberMeta.set(doc.id, { name, initials });
+      const scope = await resolveActivityFeedScope(db, member.memberId, {
+        memberId: memberIdFilter,
+        projectScopeOnly,
+      });
+      if (scope.forbidden) {
+        sendJson(res, origin, 403, { success: false, error: "Not allowed to view this member's activity" });
+        return true;
       }
+
+      const memberMeta = await buildMemberMetaMap(
+        db,
+        scope.allowedMemberIds === null
+          ? null
+          : scope.allowedMemberIds.length <= 40
+            ? scope.allowedMemberIds
+            : scope.targetMemberIds ?? [],
+      );
+      const memberOptions = memberOptionsFromMeta(scope.allowedMemberIds, memberMeta, member.memberId);
+      const scopeMeta = {
+        members: memberOptions,
+        scope: {
+          roleName: scope.roleName,
+          canFilterByProject: scope.canFilterByProject,
+          projectScopeOnly: scope.projectScopeOnly,
+        },
+      };
 
       if (feedType === "screenshots") {
         if (!isActivityScreenshotsEnabled()) {
           sendJson(res, origin, 200, {
             success: true,
             data: [],
-            members: [...memberMeta.entries()].map(([id, m]) => ({ id, ...m })),
+            ...scopeMeta,
             screenshotsEnabled: false,
             disabledReason:
-              "Screenshot capture is only for task tracking (not enabled). Activity levels come from presence (mouse/keyboard) in the app.",
+              getActivityCaptureMode() === "agent"
+                ? isDesktopAgentEventIngestEnabled()
+                  ? "Start the Virtual Tracker Agent on this PC (Python-App-Extension), sign in, then run the task timer."
+                  : "Desktop agent ingest is disabled on the server. Set ACTIVITY_DESKTOP_AGENT_INGEST_ENABLED=true."
+                : "Screenshot capture is only for task tracking (not enabled). Activity levels come from presence (mouse/keyboard) in the app.",
           });
           return true;
         }
-        const docs = await fetchActivityDocs(db, "activity_screenshots", targetMemberId, "captured_at", 200);
+        let docs = await fetchActivityDocsScoped(
+          db,
+          "activity_screenshots",
+          scope.targetMemberIds,
+          "captured_at",
+          80,
+          SCREENSHOT_FEED_SELECT,
+        );
+        if (dayFilter) {
+          docs = docs.filter((doc) => matchesFeedDay(doc.data(), "captured_at", dayFilter));
+        }
+        const rowMemberIds = [...new Set(docs.map((doc) => doc.data()?.member_id).filter(Boolean))];
+        const rowMemberMeta =
+          rowMemberIds.length > 0 ? await buildMemberMetaMap(db, rowMemberIds) : new Map();
         const rows = docs.map((doc) => {
           const d = doc.data();
-          const meta = memberMeta.get(d.member_id) || { name: "Unknown", initials: "??" };
+          const meta = rowMemberMeta.get(d.member_id) || { name: "Unknown", initials: "??" };
           const captured = toIso(d.captured_at);
           const date = captured ? new Date(captured) : new Date();
+          const hasImage = d.has_image === true || d.has_image === undefined;
           return {
             id: doc.id,
             memberId: d.member_id,
             member: meta.name,
             avatar: meta.initials,
             project: "Active session",
+            capturedAt: captured || date.toISOString(),
             timestamp: date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
             time: date.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" }),
             activityLevel: d.activity_level ?? 75,
             activeApp: d.app_name || "Browser",
-            imageData: d.image_data || "",
+            hasImage,
             pageTitle: d.page_title || "",
           };
         });
-        sendJson(res, origin, 200, { success: true, data: rows, members: [...memberMeta.entries()].map(([id, m]) => ({ id, ...m })) });
+        sendJson(res, origin, 200, { success: true, data: rows, ...scopeMeta });
         return true;
       }
 
       if (feedType === "apps") {
-        const docs = await fetchActivityDocs(db, "activity_app_logs", targetMemberId, "started_at", 500);
+        const docs = await fetchActivityDocsScoped(db, "activity_app_logs", scope.targetMemberIds, "started_at", 500);
         const byApp = new Map();
         const byMember = new Map();
 
         for (const doc of docs) {
           const d = doc.data();
-          const appName = d.app_name || "Unknown";
+          if (!matchesFeedDay(d, "started_at", dayFilter)) continue;
+          const appName = normalizeAppName(d.app_name || "Unknown");
+          if (!appName) continue;
           const dur = typeof d.duration_seconds === "number" ? d.duration_seconds : 0;
           const meta = memberMeta.get(d.member_id) || { name: "Unknown", initials: "??" };
 
@@ -487,7 +667,7 @@ export async function routeActivity(req, res, url, origin) {
             totalTime: formatDur(r.totalSeconds),
             percentage: Math.round((r.totalSeconds / totalAll) * 100),
             trend: "neutral",
-            trendValue: "0%",
+            trendValue: `${Math.round((r.totalSeconds / totalAll) * 100)}%`,
             sessions: r.sessions,
           }));
 
@@ -512,21 +692,24 @@ export async function routeActivity(req, res, url, origin) {
           };
         });
 
-        sendJson(res, origin, 200, { success: true, data: { apps, members: memberRows }, members: [...memberMeta.entries()].map(([id, m]) => ({ id, ...m })) });
+        sendJson(res, origin, 200, { success: true, data: { apps, members: memberRows }, ...scopeMeta });
         return true;
       }
 
       if (feedType === "urls") {
-        const docs = await fetchActivityDocs(db, "activity_url_logs", targetMemberId, "visited_at", 500);
+        const docs = await fetchActivityDocsScoped(db, "activity_url_logs", scope.targetMemberIds, "visited_at", 500);
         const byUrl = new Map();
 
         for (const doc of docs) {
           const d = doc.data();
-          const key = d.url || d.domain || doc.id;
+          if (!matchesFeedDay(d, "visited_at", dayFilter)) continue;
+          const urlStr = typeof d.url === "string" ? d.url.trim() : "";
+          if (!urlStr || !/^https?:\/\//i.test(urlStr)) continue;
+          const key = urlStr;
           const dur = typeof d.duration_seconds === "number" ? d.duration_seconds : 0;
           const row = byUrl.get(key) || {
-            domain: d.domain || parseDomain(d.url || ""),
-            url: d.url || "",
+            domain: d.domain || parseDomain(urlStr),
+            url: urlStr,
             totalSeconds: 0,
             visits: 0,
             lastVisit: toIso(d.visited_at),
@@ -559,7 +742,7 @@ export async function routeActivity(req, res, url, origin) {
             lastVisit: r.lastVisit ? new Date(r.lastVisit).toLocaleString() : "",
           }));
 
-        sendJson(res, origin, 200, { success: true, data: urls, members: [...memberMeta.entries()].map(([id, m]) => ({ id, ...m })) });
+        sendJson(res, origin, 200, { success: true, data: urls, ...scopeMeta });
         return true;
       }
 
@@ -567,6 +750,37 @@ export async function routeActivity(req, res, url, origin) {
     } catch (e) {
       console.error("[activity/feed]", e);
       sendJson(res, origin, 500, { success: false, error: e instanceof Error ? e.message : "Feed failed" });
+    }
+    return true;
+  }
+
+  if (pn === "/api/activity/agent/status" && req.method === "GET") {
+    const idToken = readIdToken(req, url);
+    if (!idToken) {
+      sendJson(res, origin, 401, { success: false, error: "Authorization Bearer token is required" });
+      return true;
+    }
+    try {
+      const member = await resolveMember(db, auth, idToken);
+      if (!member) {
+        sendJson(res, origin, 404, { success: false, error: "Member not found" });
+        return true;
+      }
+      const memberSnap = await db.collection("members").doc(member.memberId).get();
+      const row = memberSnap.data() || {};
+      sendJson(res, origin, 200, {
+        success: true,
+        data: {
+          captureMode: getActivityCaptureMode(),
+          agentIngestEnabled: isDesktopAgentEventIngestEnabled(),
+          webCaptureEnabled: isWebActivityCaptureEnabled(),
+          linkedAt: toIso(row.desktop_agent_linked_at),
+          agentSource: typeof row.agent_source === "string" ? row.agent_source : null,
+          authPort: Number(process.env.VT_AUTH_PORT || 17389),
+        },
+      });
+    } catch (e) {
+      sendJson(res, origin, 401, { success: false, error: e instanceof Error ? e.message : "Unauthorized" });
     }
     return true;
   }
@@ -593,7 +807,11 @@ export async function routeActivity(req, res, url, origin) {
       await db.collection("members").doc(member.memberId).update({
         ...(body?.source === "web"
           ? { web_capture_linked_at: new Date(), updated_by: "web" }
-          : { desktop_agent_linked_at: new Date(), updated_by: "agent" }),
+          : {
+              desktop_agent_linked_at: new Date(),
+              agent_source: body?.source === "python" ? "python" : "electron",
+              updated_by: body?.source === "python" ? "python" : "agent",
+            }),
         updated_at: new Date(),
       });
       sendJson(res, origin, 200, { success: true, data: { memberId: member.memberId } });

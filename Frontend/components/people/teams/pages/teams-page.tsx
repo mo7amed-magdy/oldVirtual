@@ -14,6 +14,7 @@ import { PeopleTableScroll, TablePagination } from "../../shared/ui"
 import { TeamsTable } from "../tables"
 import { AddTeamModal } from "../modals"
 import { fetchEnrichedTeams, type EnrichedTeam } from "../lib/enrich-teams"
+import { LIST_REFETCH_INTERVAL_MS } from "@/lib/config/firestore-throttle"
 import { TeamsSkeleton } from "../skeletons/teams-skeleton"
 import {
   addTeamMember,
@@ -43,7 +44,7 @@ export function TeamsPage() {
     cacheKey: "people:teams",
     fetch: fetchEnrichedTeams,
     onError: (err) => console.error("Failed to fetch teams:", err),
-    refetchIntervalMs: 50_000,
+    refetchIntervalMs: LIST_REFETCH_INTERVAL_MS,
     refetchOnVisibility: true,
   })
   const { query: search, setQuery: setSearch } = usePageSearch()

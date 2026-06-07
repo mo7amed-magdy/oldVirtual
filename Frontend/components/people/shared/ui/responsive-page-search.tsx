@@ -60,6 +60,7 @@ export function PageSearchInput({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
+        aria-label={placeholder}
         autoFocus={autoFocus}
         className={cn("w-full min-w-0 bg-transparent py-2 pl-10 pr-4 text-sm focus:outline-none", theme.searchInput)}
       />

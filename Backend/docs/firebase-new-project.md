@@ -197,7 +197,7 @@ The old seed script was removed after one run. To populate test members/projects
 | `Firebase Admin is not configured` | Add service account (step 4). |
 | `Firebase web app config is not set` | Fill all `FIREBASE_*` vars in `Backend/.env`. |
 | `PERMISSION_DENIED` / rules | New Firestore starts with production rules; Admin SDK bypasses rules — usually means wrong project/credentials. |
-| `RESOURCE_EXHAUSTED` / quota | Confirm Backend `.env` points to the **new** project; old project still hit if env not updated. |
+| `RESOURCE_EXHAUSTED` / quota | Confirm Backend `.env` points to the **new** project; old project still hit if env not updated. After quota resets, use app throttles (presence light lookup, bootstrap session cache, dev polling) so Spark is not exhausted again — see `Frontend/lib/config/firestore-throttle.ts`. |
 | Login works but no data | Expected — new empty Firestore. |
 | Google sign-in fails | Enable Google provider; add `localhost` to authorized domains. |
 | Index errors in logs | Run `firebase deploy --only firestore:indexes` for the new project. |

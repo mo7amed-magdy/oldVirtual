@@ -20,6 +20,7 @@ import { WidgetDropdown, type WidgetConfig } from "../widgets/widget-dropdown"
 import { DraggableWrapper } from "../shared/dnd/draggable-wrapper"
 import { useAuth } from "@/components/providers/auth-context"
 import { canAccessAllSidebarTabs } from "@/lib/auth/member-role-access"
+import { ActivityFeedProvider } from "@/components/activity/activity-feed-context"
 import {
   MembersWorkedWidget,
   ProjectsWorkedWidget,
@@ -146,6 +147,7 @@ export function DashboardContainer({
   }
 
   return (
+    <ActivityFeedProvider>
     <div className="p-6 space-y-6">
       {/* Header */}
       <div className="sticky top-0 z-30 bg-inherit pt-2 pb-4">
@@ -242,5 +244,6 @@ export function DashboardContainer({
         </motion.div>
       )}
     </div>
+    </ActivityFeedProvider>
   )
 }

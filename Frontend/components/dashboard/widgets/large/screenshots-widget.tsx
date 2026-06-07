@@ -99,7 +99,7 @@ export function ScreenshotsWidget({
         <div className="flex min-h-0 flex-1 flex-col justify-center">
           {!loading && previews.length === 0 ? (
             <p className="text-center text-sm text-slate-500 py-8">
-              No captures yet. Start the desktop agent and timer.
+              No captures yet. Start the agent and timer.
             </p>
           ) : null}
           <div className="grid grid-cols-3 gap-4">

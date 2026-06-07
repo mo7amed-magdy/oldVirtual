@@ -12,6 +12,7 @@ import {
   getClients,
   getProjects,
 } from "@/lib/api"
+import { LIST_REFETCH_INTERVAL_MS } from "@/lib/config/firestore-throttle"
 import type { Project } from "@/lib/api/projects"
 import { getMembers } from "@/lib/api/members"
 import type { Member } from "@/types/people/members"
@@ -105,7 +106,7 @@ export function ClientsPage() {
     },
     loadingKey: "clients",
     staleMs: 60_000,
-    refetchIntervalMs: 50_000,
+    refetchIntervalMs: LIST_REFETCH_INTERVAL_MS,
     refetchOnVisibility: true,
     backgroundRefetchKeys: ["clients"],
     initialData: {

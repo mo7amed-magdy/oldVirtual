@@ -93,11 +93,18 @@ Feature modules follow a common pattern:
 
 ### `modules/activity/`
 
-Presence and activity feed APIs. Screenshots and desktop-agent ingest are disabled unless env flags are set.
+Timer sessions (`activity_sessions` = SSOT for tracking status), activity feed, desktop-agent ingest. Screenshots ingest disabled unless env flags are set.
+
+| File | Purpose |
+|------|---------|
+| `routes.js` | `/api/activity/*` — session, feed, events, agent |
+| `activity-session-status.js` | Open-session index + `trackingStatus` for members list |
+| `activity-scope.js` | Feed scope and scoped Firestore queries |
+| `activity-alerts.js` | Activity-related alerts |
 
 ### `modules/auth/`
 
-Firebase config endpoint, token verify, profile sync, presence ping, member bootstrap on verify.
+Firebase config endpoint, token verify, profile sync, member bootstrap on verify (no presence API).
 
 | File | Purpose |
 |------|---------|
@@ -136,7 +143,7 @@ Org chart / reporting relationships.
 
 ### `modules/members/`
 
-Core member domain: invites, deduplication, profile, presence, entity bootstrap per member.
+Core member domain: invites, deduplication, profile, entity bootstrap per member.
 
 | Path | Purpose |
 |------|---------|
@@ -145,7 +152,6 @@ Core member domain: invites, deduplication, profile, presence, entity bootstrap 
 | `services/ensure-member-linked-records.js` | Full diagram bootstrap on auth verify. |
 | `services/member-entity-bootstrap.js` | Employment, limits, pay_rates, time_settings, onboarding seeds. |
 | `services/member-profile.service.js` | Manage-modal profile load/save/delete. |
-| `services/member-presence.service.js` | `member_presence` collection (tracking status, last seen). |
 | `services/member-dedupe.js` | Merge duplicate `members` for same `firebase_uid`. |
 | `services/member-dedupe-helpers.js` | Dedupe helper for employment, limits, etc. |
 | `services/relation-sync.js` | Roles, project members, invite project sync. |

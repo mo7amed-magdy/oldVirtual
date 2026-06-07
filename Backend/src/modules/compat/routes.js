@@ -21,6 +21,7 @@ import {
   upsertMemberFormSnapshot,
 } from "../members/services/member-profile.service.js";
 import { ensureMemberLinkedRecordsForUserRecord } from "../members/services/ensure-member-linked-records.js";
+import { effectiveTrackingStatusFromSession } from "../activity/activity-session-status.js";
 
 function parseWithVersion(pathname, base) {
   const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -31,30 +32,6 @@ function formatDate(date) {
   if (!date) return ""
   const d = date.toDate ? date.toDate() : new Date(date)
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
-}
-
-/**
- * @param {Record<string, unknown>} doc
- * @returns {"online"|"active"|"tracking"|"idle"|"offline"}
- */
-function effectiveTrackingStatusFromDoc(doc) {
-  const raw = (typeof doc.tracking_status === "string" ? doc.tracking_status : "offline").toLowerCase();
-  const last = doc.last_presence_at;
-  if (last == null) return "offline";
-  let t;
-  if (typeof last === "object" && last !== null && "toDate" in last && typeof /** @type {{ toDate: () => Date }} */ (last).toDate === "function") {
-    t = /** @type {{ toDate: () => Date }} */ (last).toDate();
-  } else if (last instanceof Date) {
-    t = last;
-  } else {
-    t = new Date(/** @type {string|number} */ (last));
-  }
-  if (Number.isNaN(t.getTime())) return "offline";
-  const STALE_MS = 120_000;
-  if (Date.now() - t.getTime() > STALE_MS) return "offline";
-  if (raw === "active" || raw === "tracking") return "active";
-  if (raw === "online" || raw === "idle") return raw;
-  return "offline";
 }
 
 function applyWeeklyLimitUpdate(updates, weeklyLimit) {
@@ -231,7 +208,10 @@ function mapLegacyMember(doc, profilePhotoUrl = "") {
     avatar: avatarUrl ? initials : initials,
     avatarColor: typeof doc.avatar_color === "string" ? doc.avatar_color : "#3b82f6",
     lastIp: doc.ip_address || "",
-    trackingStatus: effectiveTrackingStatusFromDoc(doc),
+    trackingStatus:
+      typeof doc.tracking_status === "string"
+        ? doc.tracking_status
+        : effectiveTrackingStatusFromSession(null),
     role: doc.role_name || doc.role || "User",
     role_name: doc.role_name || doc.role || "User",
     role_id: typeof doc.role_id === "string" ? doc.role_id : "",
@@ -248,9 +228,9 @@ function mapLegacyMember(doc, profilePhotoUrl = "") {
 
 async function mapMembersWithProfilePhotos(db, docs, options = {}) {
   let rows = docs.map((d) => ({ id: d.id, ...d.data() }));
-  if (options.needsPresence !== false) {
-    const { enrichMembersWithPresenceBatch } = await import("../members/services/member-presence.service.js");
-    rows = await enrichMembersWithPresenceBatch(db, rows);
+  if (options.needsSessionStatus !== false) {
+    const { enrichMembersWithSessionStatus } = await import("../activity/activity-session-status.js");
+    rows = await enrichMembersWithSessionStatus(db, rows);
   }
   const photoByUid = new Map();
   if (options.needsPhoto !== false) {
@@ -361,7 +341,11 @@ export async function routeCompatibility(req, res, url, db, origin) {
     const needsRoles = !fieldsToSelect || fieldsToSelect.some(f => ["role", "role_name", "role_id", "roleName", "roleId"].includes(f));
     const needsTeams = !fieldsToSelect || fieldsToSelect.some(f => ["teams", "team_names", "teamNames"].includes(f));
     const needsProjects = !fieldsToSelect || fieldsToSelect.some(f => ["projects"].includes(f));
-    const needsPresence = !fieldsToSelect || fieldsToSelect.some(f => ["trackingStatus", "tracking_status", "lastPresenceAt", "last_presence_at", "lastIp", "ip_address", "ipAddress"].includes(f));
+    const needsSessionStatus =
+      !fieldsToSelect ||
+      fieldsToSelect.some((f) =>
+        ["trackingStatus", "tracking_status", "lastPresenceAt", "last_presence_at"].includes(f),
+      );
     const needsPhoto = !fieldsToSelect || fieldsToSelect.some(f => ["avatarUrl", "photo_url", "photoURL", "avatar"].includes(f));
 
     let membersQuery = db.collection("members").limit(500);
@@ -394,11 +378,6 @@ export async function routeCompatibility(req, res, url, db, origin) {
           firestoreFields.add("pay_period");
         } else if (f === "avatarColor" || f === "avatar_color") {
           firestoreFields.add("avatar_color");
-        } else if (f === "trackingStatus" || f === "tracking_status") {
-          firestoreFields.add("tracking_status");
-          firestoreFields.add("last_presence_at");
-        } else if (f === "lastPresenceAt" || f === "last_presence_at") {
-          firestoreFields.add("last_presence_at");
         } else if (f === "roleName" || f === "role_name" || f === "role") {
           firestoreFields.add("role_name");
         } else if (f === "roleId" || f === "role_id") {
@@ -427,7 +406,7 @@ export async function routeCompatibility(req, res, url, db, origin) {
         "first_name", "last_name", "work_email", "personal_email", "employee_id",
         "ip_address", "status", "date_added", "created_by", "created_by_uid",
         "updated_by", "updated_at", "role_id", "role_name", "role", "pay_rate",
-        "pay_period", "weekly_limit", "tracking_status", "last_presence_at",
+        "pay_period", "weekly_limit",
         "firebase_uid", "phone_number", "mobile", "phone", "avatar_color"
       ];
       const selectFields = Array.from(firestoreFields).filter(f => physicalFields.includes(f));
@@ -455,7 +434,7 @@ export async function routeCompatibility(req, res, url, db, origin) {
     ] = await Promise.all(promises);
 
     let members = await mapMembersWithProfilePhotos(db, snapshot.docs, {
-      needsPresence,
+      needsSessionStatus,
       needsPhoto
     });
     
@@ -619,7 +598,7 @@ export async function routeCompatibility(req, res, url, db, origin) {
     if (typeof body.payRate === "number") updates.pay_rate = body.payRate;
     if (typeof body.payPeriod === "string") updates.pay_period = body.payPeriod;
     applyWeeklyLimitUpdate(updates, body.weeklyLimit);
-    if (typeof body.trackingStatus === "string") updates.tracking_status = body.trackingStatus;
+    /* trackingStatus is derived from activity_sessions — not writable on members */
     updates.updated_at = new Date();
     await db.collection("members").doc(id).update(updates);
     const nextDoc = await db.collection("members").doc(id).get();
